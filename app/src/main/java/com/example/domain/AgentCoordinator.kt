@@ -72,7 +72,7 @@ class AgentCoordinator(
         }
     }
 
-    private fun observePiEvents() {
+    private fun observeAgentEvents() {
         scope.launch {
             agentRuntime.events.collect { event ->
                 eventMutex.withLock {
@@ -94,12 +94,12 @@ class AgentCoordinator(
                 activeAssistantText.clear()
                 activeThinkingText.clear()
                 val task = taskDao.getById(event.taskId)
-                taskDao.updateStatus(event.taskId, TaskStatus.RUNNING, "Pi agent thinking...", unread = false)
+                taskDao.updateStatus(event.taskId, TaskStatus.RUNNING, "Agent thinking...", unread = false)
                 AgentForegroundService.updateRunning(
                     context = context,
                     taskId = event.taskId,
                     title = task?.title ?: "Running agent task",
-                    subtitle = "Pi is analyzing workspace..."
+                    subtitle = "Analyzing workspace..."
                 )
             }
             is AgentStreamEvent.TextDelta -> {
@@ -353,14 +353,14 @@ class AgentCoordinator(
         appendEntry(taskId, TimelineRole.USER, trimmed)
         val wasRunning = task.status == TaskStatus.RUNNING || task.status == TaskStatus.WAITING_APPROVAL
         if (!wasRunning) {
-            taskDao.updateStatus(taskId, TaskStatus.RUNNING, "Resuming Pi session...", unread = false)
+            taskDao.updateStatus(taskId, TaskStatus.RUNNING, "Resuming agent session...", unread = false)
         }
 
         scope.launch {
             if (!wasRunning) {
                 val boot = prepareRuntimeAndSession(task, project, newSession = task.agentSessionFilePath == null)
                 if (boot.isFailure) {
-                    val msg = boot.exceptionOrNull()?.message ?: "Failed to resume Pi session"
+                    val msg = boot.exceptionOrNull()?.message ?: "Failed to resume agent session"
                     appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
                     taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
                     return@launch
