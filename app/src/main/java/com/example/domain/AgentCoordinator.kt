@@ -11,7 +11,7 @@ import com.example.data.local.TaskStatus
 import com.example.data.local.TimelineRole
 import com.example.data.security.KeystoreVault
 import com.example.data.security.SettingsRepository
-import com.example.pi.PiRuntimeManager
+import com.example.domain.AgentRuntime
 import com.example.pi.PiStreamEvent
 import com.example.service.AgentForegroundService
 import com.example.service.AgentNotificationHelper
@@ -40,7 +40,7 @@ class AgentCoordinator(
     private val timelineDao: ChatTimelineDao,
     private val settingsRepository: SettingsRepository,
     private val keystoreVault: KeystoreVault,
-    val piRuntime: PiRuntimeManager,
+    val agentRuntime: AgentRuntime,
     private val diffEngine: GitDiffEngine
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -55,7 +55,7 @@ class AgentCoordinator(
 
     init {
         reconcileInterruptedTasksOnBoot()
-        observePiEvents()
+        observeAgentEvents()
     }
 
     private fun reconcileInterruptedTasksOnBoot() {
@@ -74,7 +74,7 @@ class AgentCoordinator(
 
     private fun observePiEvents() {
         scope.launch {
-            piRuntime.events.collect { event ->
+            agentRuntime.events.collect { event ->
                 eventMutex.withLock {
                     handleEventLocked(event)
                 }
