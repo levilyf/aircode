@@ -203,9 +203,9 @@ fun SettingsScreen(
                 }
             }
 
-            // AI & Pi Runtime
+            // AI & Runtime
             item(key = "sec_ai") {
-                SettingsGroupCard(title = "AI & Pi Runtime", icon = Icons.Outlined.Memory) {
+                SettingsGroupCard(title = "AI & Runtime", icon = Icons.Outlined.Memory) {
                     // Runtime Status Row
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
@@ -213,7 +213,7 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Embedded Pi Engine",
+                                text = "Air Code Runtime",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = ext.textPrimary
                             )
@@ -226,7 +226,7 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = onBootPiRuntime,
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.testTag("settings_boot_pi_button")
+                            modifier = Modifier.testTag("settings_boot_runtime_button")
                         ) {
                             Text(if (piStatus == PiRuntimeStatus.READY) "Sync" else "Initialize")
                         }
@@ -384,8 +384,8 @@ fun SettingsScreen(
                         Icon(Icons.Outlined.Info, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("About Air Code & Pi MIT License", style = MaterialTheme.typography.bodyMedium, color = ext.textPrimary)
-                            Text("v1.0 · Embedded @mariozechner/pi-coding-agent", style = MaterialTheme.typography.bodySmall, color = ext.textSecondary)
+                            Text("About Air Code & Open Source Licenses", style = MaterialTheme.typography.bodyMedium, color = ext.textPrimary)
+                            Text("v1.0 · On-device agent runtime", style = MaterialTheme.typography.bodySmall, color = ext.textSecondary)
                         }
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = ext.textSecondary)
                     }
@@ -510,11 +510,11 @@ fun SettingsScreen(
         }
         AlertDialog(
             onDismissRequest = { showLicenseDialog = false },
-            title = { Text("Air Code & Upstream Pi License") },
+            title = { Text("Open-source licenses") },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        text = "Air Code embeds the open-source Pi coding agent (@mariozechner/pi-coding-agent) running inside an embedded Android Node.js runtime.\n",
+                        text = "Air Code includes third-party open-source components. Their applicable license notices are provided below.\n",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textSecondary
                     )
