@@ -72,9 +72,9 @@ fun AirCodeAppRoot(
     val searchQuery by vm.homeSearchQuery.collectAsStateWithLifecycle()
     val workspaceFilterId by vm.workspaceFilterProjectId.collectAsStateWithLifecycle()
     val credentials by vm.credentials.collectAsStateWithLifecycle()
-    val piStatus by vm.piStatus.collectAsStateWithLifecycle()
-    val piStatusMsg by vm.piStatusMessage.collectAsStateWithLifecycle()
-    val piNodeVer by vm.piNodeVersion.collectAsStateWithLifecycle()
+    val runtimeStatus by vm.runtimeStatus.collectAsStateWithLifecycle()
+    val runtimeStatusMsg by vm.runtimeStatusMessage.collectAsStateWithLifecycle()
+    val runtimeNodeVer by vm.runtimeNodeVersion.collectAsStateWithLifecycle()
     val availableModels by vm.availableModels.collectAsStateWithLifecycle()
     val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
     val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
@@ -214,9 +214,9 @@ fun AirCodeAppRoot(
                         SettingsScreen(
                             settings = settings,
                             credentials = credentials,
-                            piStatus = piStatus,
-                            piStatusMessage = piStatusMsg,
-                            piNodeVersion = piNodeVer,
+                            runtimeStatus = runtimeStatus,
+                            runtimeStatusMessage = runtimeStatusMsg,
+                            runtimeNodeVersion = runtimeNodeVer,
                             availableModels = availableModels,
                             onUpdateTheme = vm::updateThemeMode,
                             onUpdateFontSize = vm::updateFontSize,
