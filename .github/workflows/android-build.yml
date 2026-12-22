@@ -114,7 +114,7 @@ jobs:
           unzip -q "${tmp_dir}/${archive}" -d "${tmp_dir}/extracted"
 
           # Always replace the checked-in Node 18 libraries. Keeping them would
-          # silently reintroduce the Node/Pi engine incompatibility.
+          # silently reintroduce the Node/runtime incompatibility.
           for abi in arm64-v8a armeabi-v7a x86_64; do
             src_so="$(find "${tmp_dir}/extracted" -type f -path "*/${abi}/libnode.so" -print -quit)"
             if [ -z "$src_so" ]; then
