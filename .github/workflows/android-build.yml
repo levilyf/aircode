@@ -35,6 +35,10 @@ jobs:
           unzip -q app/src/main/assets/pi-runtime.zip -d "${RUNNER_TEMP}/pi-runtime-inspect"
           echo "=== settingsManager.set references ==="
           grep -R -n -I -C 3 --include='*.mjs' --include='*.js' --include='*.cjs' 'settingsManager\.set' "${RUNNER_TEMP}/pi-runtime-inspect" | head -240 || true
+          echo "=== Air Code host source ==="
+          sed -n '1,420p' "${RUNNER_TEMP}/pi-runtime-inspect/aircode-host.mjs"
+          echo "=== SettingsManager shellPath API ==="
+          grep -R -n -I -E 'setShellPath|class SettingsManager|shellPath' "${RUNNER_TEMP}/pi-runtime-inspect/node_modules/@mariozechner/pi-coding-agent/dist" | head -100 || true
           echo "=== runtime host entry points ==="
           find "${RUNNER_TEMP}/pi-runtime-inspect" -maxdepth 2 -type f \( -name 'aircode-host.mjs' -o -name 'package.json' \) -print
 
