@@ -5,7 +5,7 @@ import com.example.data.local.AirCodeDatabase
 import com.example.data.security.KeystoreVault
 import com.example.data.security.SettingsRepository
 import com.example.domain.AgentCoordinator
-import com.example.pi.PiRuntimeManager
+import com.example.runtime.EmbeddedAgentRuntime
 import com.example.domain.AgentRuntime
 import com.example.service.AgentNotificationHelper
 import com.example.workspace.GitDiffEngine
@@ -39,7 +39,7 @@ class AirCodeApplication : Application() {
         workspaceManager = WorkspaceManager(this)
         gitDiffEngine = GitDiffEngine()
         terminalSessionManager = TerminalSessionManager()
-        agentRuntime = PiRuntimeManager(this)
+        agentRuntime = EmbeddedAgentRuntime(this)
         agentCoordinator = AgentCoordinator(
             context = this,
             projectDao = database.projectDao(),
