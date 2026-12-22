@@ -150,9 +150,14 @@ class PiRuntimeManager(private val context: Context) {
                 ?: error("Invalid IPC port from embedded Pi host")
 
             connectSocket(port, token)
+            val detectedNodeVersion = _nodeVersion.value
+                ?: error("Embedded Node.js did not report its version")
+            if (!supportsPiNodeVersion(detectedNodeVersion)) {
+                error("Air Code requires Node.js 20.6.0 or newer; detected ${detectedNodeVersion}.")
+            }
             refreshModels()
             _status.value = PiRuntimeStatus.READY
-            _statusMessage.value = "Pi runtime ready (${_nodeVersion.value ?: "Node 18"})"
+            _statusMessage.value = "Agent runtime ready (${detectedNodeVersion})"
             Result.success(Unit)
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to start Pi runtime", t)
@@ -160,6 +165,13 @@ class PiRuntimeManager(private val context: Context) {
             _statusMessage.value = t.message ?: "Failed to initialize Pi runtime"
             Result.failure(t)
         }
+    }
+
+    private fun supportsPiNodeVersion(version: String): Boolean {
+        val match = Regex("""v?(\\d+)\\.(\\d+)\\.(\\d+)""").find(version) ?: return false
+        val major = match.groupValues[1].toIntOrNull() ?: return false
+        val minor = match.groupValues[2].toIntOrNull() ?: return false
+        return major > 20 || (major == 20 && minor >= 6)
     }
 
     private suspend fun extractRuntimeBundleIfNeeded() = withContext(Dispatchers.IO) {
