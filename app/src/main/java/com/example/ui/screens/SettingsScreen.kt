@@ -510,11 +510,11 @@ fun SettingsScreen(
         }
         AlertDialog(
             onDismissRequest = { showLicenseDialog = false },
-            title = { Text("Air Code & Upstream Pi License") },
+            title = { Text("Open-source licenses") },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        text = "Air Code embeds the open-source Pi coding agent (@mariozechner/pi-coding-agent) running inside an embedded Android Node.js runtime.\n",
+                        text = "Air Code includes third-party open-source components. Their applicable license notices are provided below.\n",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textSecondary
                     )
