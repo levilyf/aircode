@@ -23,9 +23,7 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    ndk {
-      abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
-    }
+    // ABI selection is configured by splits below. Do not also set ndk.abiFilters here.
     externalNativeBuild {
       cmake {
         arguments("-DANDROID_STL=c++_shared")
