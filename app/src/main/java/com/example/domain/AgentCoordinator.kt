@@ -358,7 +358,7 @@ class AgentCoordinator(
 
         scope.launch {
             if (!wasRunning) {
-                val boot = prepareRuntimeAndSession(task, project, newSession = task.piSessionFilePath == null)
+                val boot = prepareRuntimeAndSession(task, project, newSession = task.agentSessionFilePath == null)
                 if (boot.isFailure) {
                     val msg = boot.exceptionOrNull()?.message ?: "Failed to resume Pi session"
                     appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
@@ -433,7 +433,7 @@ class AgentCoordinator(
         return agentRuntime.openSession(
             taskId = task.id,
             cwd = project.rootPath,
-            sessionFile = task.piSessionFilePath,
+            sessionFile = task.agentSessionFilePath,
             newSession = newSession,
             provider = task.providerId,
             modelId = sessionModelId
