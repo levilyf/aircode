@@ -1,11 +1,16 @@
 package com.example.domain
 
+import com.example.runtime.AgentRuntimeStatus
+import com.example.runtime.AgentModelInfo
+import com.example.runtime.AgentApprovalRequest
+import com.example.runtime.AgentStreamEvent
+
 import com.example.data.security.ApprovalPolicy
 import com.example.data.security.ProviderCredential
-import com.example.pi.PiApprovalRequest
-import com.example.pi.PiModelInfo
-import com.example.pi.PiRuntimeStatus
-import com.example.pi.PiStreamEvent
+import com.example.runtime.AgentApprovalRequest
+import com.example.runtime.AgentModelInfo
+import com.example.runtime.AgentRuntimeStatus
+import com.example.runtime.AgentStreamEvent
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -16,12 +21,12 @@ import kotlinx.coroutines.flow.StateFlow
  * on this contract rather than a concrete runtime implementation.
  */
 interface AgentRuntime {
-    val status: StateFlow<PiRuntimeStatus>
+    val status: StateFlow<AgentRuntimeStatus>
     val statusMessage: StateFlow<String>
     val nodeVersion: StateFlow<String?>
-    val availableModels: StateFlow<List<PiModelInfo>>
-    val events: SharedFlow<PiStreamEvent>
-    val pendingApproval: StateFlow<PiApprovalRequest?>
+    val availableModels: StateFlow<List<AgentModelInfo>>
+    val events: SharedFlow<AgentStreamEvent>
+    val pendingApproval: StateFlow<AgentApprovalRequest?>
 
     suspend fun ensureStarted(): Result<Unit>
     suspend fun syncCredentials(credentials: Map<String, ProviderCredential>)
