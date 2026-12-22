@@ -28,38 +28,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Inspect bundled agent settings API
+      - name: Verify and adapt embedded runtime host
         run: |
           set -euo pipefail
-          mkdir -p "${RUNNER_TEMP}/pi-runtime-inspect"
-          unzip -q app/src/main/assets/pi-runtime.zip -d "${RUNNER_TEMP}/pi-runtime-inspect"
-          echo "=== settingsManager.set references ==="
-          grep -R -n -I -C 3 --include='*.mjs' --include='*.js' --include='*.cjs' 'settingsManager\.set' "${RUNNER_TEMP}/pi-runtime-inspect" | head -240 || true
-          echo "=== Air Code host source ==="
-          sed -n '1,420p' "${RUNNER_TEMP}/pi-runtime-inspect/aircode-host.mjs"
-          echo "=== SettingsManager shellPath API ==="
-          grep -R -n -I -E 'setShellPath|class SettingsManager|shellPath' "${RUNNER_TEMP}/pi-runtime-inspect/node_modules/@mariozechner/pi-coding-agent/dist" | head -100 || true
-          echo "=== runtime host entry points ==="
-          find "${RUNNER_TEMP}/pi-runtime-inspect" -maxdepth 2 -type f \( -name 'aircode-host.mjs' -o -name 'package.json' \) -print
-
-      - name: Adapt bundled settings API to Air Code host
-        run: |
-          set -euo pipefail
-          runtime_dir="${RUNNER_TEMP}/aircode-runtime-patch"
+          runtime_dir="${RUNNER_TEMP}/aircode-runtime"
           mkdir -p "$runtime_dir"
-          unzip -q app/src/main/assets/pi-runtime.zip -d "$runtime_dir"
+          unzip -q app/src/main/assets/aircode-runtime.zip -d "$runtime_dir"
           host="$runtime_dir/aircode-host.mjs"
           test -f "$host"
           grep -Fq 'settingsManager.set("shellPath", "/system/bin/sh")' "$host"
           sed -i 's/settingsManager\.set("shellPath", "\/system\/bin\/sh")/settingsManager.setShellPath("\/system\/bin\/sh")/' "$host"
           if grep -Fq 'settingsManager.set("shellPath"' "$host"; then
-            echo "Unsupported generic settings setter remains in Air Code host" >&2
+            echo "Unsupported settings API remains in embedded runtime host" >&2
             exit 1
           fi
-          rm -f app/src/main/assets/pi-runtime.zip
-          (cd "$runtime_dir" && zip -qr "$GITHUB_WORKSPACE/app/src/main/assets/pi-runtime.zip" .)
-          echo "Patched Air Code shell-path adapter to the supported SettingsManager API."
-
+          rm -f app/src/main/assets/aircode-runtime.zip
+          (cd "$runtime_dir" && zip -qr "$GITHUB_WORKSPACE/app/src/main/assets/aircode-runtime.zip" .)
+          grep -Fq 'settingsManager.setShellPath("/system/bin/sh")' "$host"
+          echo "Embedded runtime host compatibility verified."
+          
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
