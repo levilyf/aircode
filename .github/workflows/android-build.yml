@@ -52,6 +52,15 @@ jobs:
             "ndk;27.2.12479018" \
             "cmake;3.22.1"
 
+      # Keep the non-production debug signing key stable across CI runs.
+      # GitHub Actions caches are private to repository workflows; never use this
+      # debug key for a Play Store or production release.
+      - name: Restore persistent debug signing key
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: air-code-debug-signing-key-v1
+
       - name: Ensure debug keystore exists
         run: |
           if [ ! -f debug.keystore ]; then
