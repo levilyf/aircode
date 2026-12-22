@@ -47,9 +47,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipInputStream
 
 /**
- * Manages the embedded Node.js (libnode.so) process and the upstream Pi coding-agent
- * JSONL bridge. Never fabricates agent output or progress: every event flows directly
- * from the embedded @mariozechner/pi-coding-agent host.
+ * Manages Air Code's embedded Node.js agent process and its private JSONL bridge.
+ * Agent output and progress are forwarded from the embedded execution engine.
  */
 class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
