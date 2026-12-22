@@ -228,7 +228,7 @@ fun AirCodeAppRoot(
                             onUpdateSelectedModel = vm::updateSelectedModel,
                             onSaveCredential = vm::saveProviderCredential,
                             onClearCredentials = vm::clearAllCredentials,
-                            onBootPiRuntime = vm::initializePiRuntime
+                            onInitializeAgentRuntime = vm::initializeAgentRuntime
                         )
                     }
 
