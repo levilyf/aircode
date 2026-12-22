@@ -253,14 +253,14 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun initializePiRuntime() {
+    fun initializeAgentRuntime() {
         viewModelScope.launch {
             val res = agentRuntime.ensureStarted()
             if (res.isSuccess) {
                 agentRuntime.syncCredentials(vault.getAllCredentials())
                 agentRuntime.setApprovalPolicy(settings.value.approvalPolicy)
             } else {
-                _uiNotice.value = res.exceptionOrNull()?.message ?: "Pi initialization error"
+                _uiNotice.value = res.exceptionOrNull()?.message ?: "Agent initialization error"
             }
         }
     }
