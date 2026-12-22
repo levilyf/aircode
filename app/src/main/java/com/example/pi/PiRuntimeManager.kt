@@ -362,7 +362,7 @@ class PiRuntimeManager(private val context: Context) : AgentRuntime {
     override suspend fun sendPrompt(
         taskId: String,
         message: String,
-        streamingBehavior: String? = null
+        streamingBehavior: String?
     ): Result<Unit> = runCatching {
         ensureStarted().getOrThrow()
         activeTaskId = taskId
