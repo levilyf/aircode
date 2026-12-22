@@ -12,7 +12,7 @@ import com.example.data.local.TimelineRole
 import com.example.data.security.KeystoreVault
 import com.example.data.security.SettingsRepository
 import com.example.domain.AgentRuntime
-import com.example.pi.PiStreamEvent
+import com.example.runtime.AgentStreamEvent
 import com.example.service.AgentForegroundService
 import com.example.service.AgentNotificationHelper
 import com.example.workspace.GitDiffEngine
@@ -30,7 +30,7 @@ import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 /**
- * Coordinates Pi runtime events with Room persistence, Git diff inspection,
+ * Coordinates Air Code runtime events with Room persistence, Git diff inspection,
  * ForegroundService lifecycle, and approval notifications.
  */
 class AgentCoordinator(
@@ -82,14 +82,14 @@ class AgentCoordinator(
         }
     }
 
-    private suspend fun handleEventLocked(event: PiStreamEvent) {
+    private suspend fun handleEventLocked(event: AgentStreamEvent) {
         when (event) {
-            is PiStreamEvent.SessionOpened -> {
+            is AgentStreamEvent.SessionOpened -> {
                 if (event.taskId.isNotBlank()) {
                     taskDao.updatePiSession(event.taskId, event.sessionId, event.sessionFile)
                 }
             }
-            is PiStreamEvent.AgentStart -> {
+            is AgentStreamEvent.AgentStart -> {
                 activeAssistantEntryId = null
                 activeAssistantText.clear()
                 activeThinkingText.clear()
@@ -102,7 +102,7 @@ class AgentCoordinator(
                     subtitle = "Pi is analyzing workspace..."
                 )
             }
-            is PiStreamEvent.TextDelta -> {
+            is AgentStreamEvent.TextDelta -> {
                 val entryId = ensureAssistantEntry(event.taskId)
                 activeAssistantText.append(event.delta)
                 val existing = timelineDao.getMaxSeq(event.taskId)
@@ -118,7 +118,7 @@ class AgentCoordinator(
                     )
                 )
             }
-            is PiStreamEvent.ThinkingDelta -> {
+            is AgentStreamEvent.ThinkingDelta -> {
                 val entryId = ensureAssistantEntry(event.taskId)
                 activeThinkingText.append(event.delta)
                 val existing = timelineDao.getMaxSeq(event.taskId)
@@ -134,7 +134,7 @@ class AgentCoordinator(
                     )
                 )
             }
-            is PiStreamEvent.MessageEnd -> {
+            is AgentStreamEvent.MessageEnd -> {
                 if (event.role == "assistant") {
                     val entryId = activeAssistantEntryId
                     val finalContent = event.fullText.ifBlank { activeAssistantText.toString() }
@@ -165,7 +165,7 @@ class AgentCoordinator(
                     activeThinkingText.clear()
                 }
             }
-            is PiStreamEvent.ToolExecutionStart -> {
+            is AgentStreamEvent.ToolExecutionStart -> {
                 activeAssistantEntryId = null
                 activeAssistantText.clear()
                 activeThinkingText.clear()
@@ -189,13 +189,13 @@ class AgentCoordinator(
                     unread = false
                 )
             }
-            is PiStreamEvent.ToolExecutionUpdate -> {
+            is AgentStreamEvent.ToolExecutionUpdate -> {
                 val existing = timelineDao.findByToolCallId(event.taskId, event.toolCallId)
                 if (existing != null) {
                     timelineDao.upsert(existing.copy(toolOutput = event.partialOutput))
                 }
             }
-            is PiStreamEvent.ToolExecutionEnd -> {
+            is AgentStreamEvent.ToolExecutionEnd -> {
                 val existing = timelineDao.findByToolCallId(event.taskId, event.toolCallId)
                 if (existing != null) {
                     timelineDao.upsert(
@@ -212,7 +212,7 @@ class AgentCoordinator(
                     }
                 }
             }
-            is PiStreamEvent.ApprovalNeeded -> {
+            is AgentStreamEvent.ApprovalNeeded -> {
                 val task = taskDao.getById(event.request.taskId)
                 taskDao.updateStatus(
                     event.request.taskId,
@@ -230,7 +230,7 @@ class AgentCoordinator(
                     )
                 }
             }
-            is PiStreamEvent.AgentEnd -> {
+            is AgentStreamEvent.AgentEnd -> {
                 val task = taskDao.getById(event.taskId)
                 if (task != null && task.status != TaskStatus.STOPPED && task.status != TaskStatus.FAILED) {
                     taskDao.updateStatus(event.taskId, TaskStatus.COMPLETED, "Completed", unread = true)
@@ -247,7 +247,7 @@ class AgentCoordinator(
                 }
                 AgentForegroundService.stop(context)
             }
-            is PiStreamEvent.RuntimeError -> {
+            is AgentStreamEvent.RuntimeError -> {
                 val tid = event.taskId
                 if (!tid.isNullOrBlank()) {
                     appendEntry(tid, TimelineRole.ERROR, event.error, isError = true)
@@ -255,9 +255,9 @@ class AgentCoordinator(
                 }
                 AgentForegroundService.stop(context)
             }
-            is PiStreamEvent.TurnStart,
-            is PiStreamEvent.TurnEnd,
-            is PiStreamEvent.ExtensionNotify -> Unit
+            is AgentStreamEvent.TurnStart,
+            is AgentStreamEvent.TurnEnd,
+            is AgentStreamEvent.ExtensionNotify -> Unit
         }
     }
 
@@ -319,7 +319,7 @@ class AgentCoordinator(
             hasUnreadUpdates = false,
             providerId = providerId,
             modelId = modelId,
-            currentActivitySummary = "Starting Pi runtime..."
+            currentActivitySummary = "Starting Air Code runtime..."
         )
         taskDao.upsert(task)
         projectDao.updateLastOpened(project.id)
@@ -328,7 +328,7 @@ class AgentCoordinator(
         scope.launch {
             val bootResult = prepareRuntimeAndSession(task, project, newSession = true)
             if (bootResult.isFailure) {
-                val msg = bootResult.exceptionOrNull()?.message ?: "Failed to start Pi runtime"
+                val msg = bootResult.exceptionOrNull()?.message ?: "Failed to start Air Code runtime"
                 appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
                 taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
                 return@launch
