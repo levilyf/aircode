@@ -144,15 +144,15 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
             nodeThread.start()
 
             _status.value = AgentRuntimeStatus.CONNECTING_IPC
-            _statusMessage.value = "Connecting to Pi RPC bridge..."
+            _statusMessage.value = "Connecting to agent runtime..."
             val info = waitForIpcInfo(timeoutMs = 20_000L)
             val port = info["port"]?.jsonPrimitive?.intOrNull
-                ?: error("Invalid IPC port from embedded Pi host")
+                ?: error("Invalid IPC port from embedded agent host")
 
             connectSocket(port, token)
             val detectedNodeVersion = _nodeVersion.value
                 ?: error("Embedded Node.js did not report its version")
-            if (!supportsPiNodeVersion(detectedNodeVersion)) {
+            if (!supportsNodeVersion(detectedNodeVersion)) {
                 error("Air Code requires Node.js 20.6.0 or newer; detected ${detectedNodeVersion}.")
             }
             refreshModels()
@@ -167,7 +167,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         }
     }
 
-    private fun supportsPiNodeVersion(version: String): Boolean {
+    private fun supportsNodeVersion(version: String): Boolean {
         val match = Regex("""v?(\d+)\.(\d+)\.(\d+)""").find(version) ?: return false
         val major = match.groupValues[1].toIntOrNull() ?: return false
         val minor = match.groupValues[2].toIntOrNull() ?: return false
@@ -229,7 +229,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
             }
             delay(80)
         }
-        error("Timed out waiting for embedded Pi host to open IPC socket")
+        error("Timed out waiting for embedded agent host to open IPC socket")
     }
 
     private suspend fun connectSocket(port: Int, token: String) = withContext(Dispatchers.IO) {
@@ -247,7 +247,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                     line = reader.readLine()
                 }
             } catch (t: Throwable) {
-                Log.w(TAG, "Pi IPC reader closed: ${t.message}")
+                Log.w(TAG, "Agent runtime IPC reader closed: ${t.message}")
             }
         }
 
@@ -349,7 +349,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
             }
         )
         if (resp["success"]?.jsonPrimitive?.booleanOrNull != true) {
-            error(resp["error"]?.jsonPrimitive?.contentOrNull ?: "Failed to open Pi session")
+            error(resp["error"]?.jsonPrimitive?.contentOrNull ?: "Failed to open agent session")
         }
         val data = resp["data"]?.jsonObject
         val sid = data?.get("sessionId")?.jsonPrimitive?.contentOrNull
@@ -373,7 +373,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
             }
         )
         if (resp["success"]?.jsonPrimitive?.booleanOrNull != true) {
-            error(resp["error"]?.jsonPrimitive?.contentOrNull ?: "Failed to submit prompt to Pi")
+            error(resp["error"]?.jsonPrimitive?.contentOrNull ?: "Failed to submit prompt to agent")
         }
     }
 
@@ -431,7 +431,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
 
     private suspend fun writeJsonLine(payload: JsonObject) = writeMutex.withLock {
         withContext(Dispatchers.IO) {
-            val w = writer ?: error("Pi IPC socket is not connected")
+            val w = writer ?: error("Agent runtime IPC socket is not connected")
             w.write(payload.toString())
             w.newLine()
             w.flush()
