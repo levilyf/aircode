@@ -89,7 +89,7 @@ fun SettingsScreen(
     onUpdateSelectedModel: (String, String) -> Unit,
     onSaveCredential: (ProviderCredential) -> Unit,
     onClearCredentials: () -> Unit,
-    onBootPiRuntime: () -> Unit,
+    onInitializeAgentRuntime: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
@@ -224,7 +224,7 @@ fun SettingsScreen(
                             )
                         }
                         OutlinedButton(
-                            onClick = onBootPiRuntime,
+                            onClick = onInitializeAgentRuntime,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.testTag("settings_boot_runtime_button")
                         ) {
