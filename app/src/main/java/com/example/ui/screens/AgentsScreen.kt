@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.AgentTaskEntity
 import com.example.data.local.ProjectEntity
 import com.example.data.local.TaskStatus
-import com.example.pi.PiApprovalRequest
+import com.example.runtime.AgentApprovalRequest
 import com.example.ui.components.TaskStatusDot
 import com.example.ui.components.formatRelativeTime
 import com.example.ui.theme.LocalAirCodeColors
@@ -52,7 +52,7 @@ import com.example.ui.theme.LocalAirCodeColors
 fun AgentsScreen(
     tasks: List<AgentTaskEntity>,
     projects: List<ProjectEntity>,
-    pendingApproval: PiApprovalRequest?,
+    pendingApproval: AgentApprovalRequest?,
     onOpenTask: (String) -> Unit,
     onStopTask: (String) -> Unit,
     onApprove: (String, Boolean) -> Unit,
