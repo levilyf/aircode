@@ -72,10 +72,10 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val piStatus: StateFlow<PiRuntimeStatus> = agentRuntime.status
-    val piStatusMessage: StateFlow<String> = piRuntime.statusMessage
-    val piNodeVersion: StateFlow<String?> = piRuntime.nodeVersion
-    val availableModels: StateFlow<List<PiModelInfo>> = piRuntime.availableModels
-    val pendingApproval: StateFlow<PiApprovalRequest?> = piRuntime.pendingApproval
+    val piStatusMessage: StateFlow<String> = agentRuntime.statusMessage
+    val piNodeVersion: StateFlow<String?> = agentRuntime.nodeVersion
+    val availableModels: StateFlow<List<PiModelInfo>> = agentRuntime.availableModels
+    val pendingApproval: StateFlow<PiApprovalRequest?> = agentRuntime.pendingApproval
     val workspaceDiffs: StateFlow<Map<String, WorkspaceDiffReport>> = coordinator.workspaceDiffs
     val terminalState: StateFlow<TerminalState> = terminalManager.state
 
@@ -255,10 +255,10 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
 
     fun initializePiRuntime() {
         viewModelScope.launch {
-            val res = piRuntime.ensureStarted()
+            val res = agentRuntime.ensureStarted()
             if (res.isSuccess) {
-                piRuntime.syncCredentials(vault.getAllCredentials())
-                piRuntime.setApprovalPolicy(settings.value.approvalPolicy)
+                agentRuntime.syncCredentials(vault.getAllCredentials())
+                agentRuntime.setApprovalPolicy(settings.value.approvalPolicy)
             } else {
                 _uiNotice.value = res.exceptionOrNull()?.message ?: "Pi initialization error"
             }
@@ -385,14 +385,14 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     fun updateApprovalPolicy(policy: ApprovalPolicy) {
         viewModelScope.launch {
             settingsRepo.updateApprovalPolicy(policy)
-            piRuntime.setApprovalPolicy(policy)
+            agentRuntime.setApprovalPolicy(policy)
         }
     }
 
     fun updateSelectedModel(providerId: String, modelId: String) {
         viewModelScope.launch {
             settingsRepo.updateSelectedModel(providerId, modelId)
-            piRuntime.setModel(providerId, modelId)
+            agentRuntime.setModel(providerId, modelId)
         }
     }
 
@@ -400,7 +400,7 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             vault.saveCredential(credential)
             _credentials.value = vault.getAllCredentials()
-            piRuntime.syncSingleCredential(credential)
+            agentRuntime.syncSingleCredential(credential)
             _uiNotice.value = "Saved ${credential.providerId} credentials to Keystore"
         }
     }
