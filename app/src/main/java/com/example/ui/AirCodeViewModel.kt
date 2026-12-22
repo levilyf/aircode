@@ -60,7 +60,7 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     private val diffEngine = app.gitDiffEngine
     private val terminalManager = app.terminalSessionManager
     private val coordinator = app.agentCoordinator
-    private val piRuntime = app.piRuntimeManager
+    private val agentRuntime = app.agentRuntime
 
     val settings: StateFlow<AppSettings> = settingsRepo.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
@@ -71,7 +71,7 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     val allTasks: StateFlow<List<AgentTaskEntity>> = taskDao.observeAllTasks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val piStatus: StateFlow<PiRuntimeStatus> = piRuntime.status
+    val piStatus: StateFlow<PiRuntimeStatus> = agentRuntime.status
     val piStatusMessage: StateFlow<String> = piRuntime.statusMessage
     val piNodeVersion: StateFlow<String?> = piRuntime.nodeVersion
     val availableModels: StateFlow<List<PiModelInfo>> = piRuntime.availableModels
