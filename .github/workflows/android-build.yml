@@ -101,14 +101,11 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Make Gradle wrapper executable
-        run: chmod +x gradlew
-
       - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
@@ -140,7 +137,7 @@ jobs:
             trap 'rm -f "$keystore_file"' EXIT
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$keystore_file"
             export KEYSTORE_PATH="$keystore_file"
-            ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
+            gradle :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
             echo "RELEASE_BUILT=true" >> "$GITHUB_ENV"
           else
             echo "Release signing secrets not set; skipping release APK/AAB build."
