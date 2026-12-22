@@ -168,7 +168,7 @@ class PiRuntimeManager(private val context: Context) {
     }
 
     private fun supportsPiNodeVersion(version: String): Boolean {
-        val match = Regex("""v?(\\d+)\\.(\\d+)\\.(\\d+)""").find(version) ?: return false
+        val match = Regex("""v?(\d+)\.(\d+)\.(\d+)""").find(version) ?: return false
         val major = match.groupValues[1].toIntOrNull() ?: return false
         val minor = match.groupValues[2].toIntOrNull() ?: return false
         return major > 20 || (major == 20 && minor >= 6)
