@@ -82,7 +82,7 @@ fun AgentsScreen(
                 color = ext.textPrimary
             )
             Text(
-                text = "On-device Pi execution runs inside an Android foreground service while active.",
+                text = "On-device agent execution runs inside an Android foreground service while active.",
                 style = MaterialTheme.typography.bodySmall,
                 color = ext.textSecondary
             )
@@ -207,7 +207,7 @@ fun AgentsScreen(
                             Icon(Icons.Outlined.Info, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Local Pi agents stay active while the foreground notification is running. If Android reclaims the app process, active tasks are marked Stopped accurately on next launch.",
+                                text = "Local agents stay active while the foreground notification is running. If Android reclaims the app process, active tasks are marked Stopped accurately on next launch.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ext.textSecondary
                             )
