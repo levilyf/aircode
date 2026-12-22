@@ -75,7 +75,7 @@ import com.example.data.local.ChatTimelineEntity
 import com.example.data.local.ProjectEntity
 import com.example.data.local.TaskStatus
 import com.example.data.local.TimelineRole
-import com.example.pi.PiApprovalRequest
+import com.example.runtime.AgentApprovalRequest
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.TaskStatusDot
 import com.example.ui.theme.CodeFontFamily
@@ -87,7 +87,7 @@ fun AgentWorkspaceScreen(
     task: AgentTaskEntity?,
     project: ProjectEntity?,
     timeline: List<ChatTimelineEntity>,
-    pendingApproval: PiApprovalRequest?,
+    pendingApproval: AgentApprovalRequest?,
     diffReport: WorkspaceDiffReport?,
     onBack: () -> Unit,
     onSendFollowUp: (String) -> Unit,
