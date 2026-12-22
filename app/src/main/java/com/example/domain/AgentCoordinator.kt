@@ -86,7 +86,7 @@ class AgentCoordinator(
         when (event) {
             is AgentStreamEvent.SessionOpened -> {
                 if (event.taskId.isNotBlank()) {
-                    taskDao.updatePiSession(event.taskId, event.sessionId, event.sessionFile)
+                    taskDao.updateAgentSession(event.taskId, event.sessionId, event.sessionFile)
                 }
             }
             is AgentStreamEvent.AgentStart -> {
