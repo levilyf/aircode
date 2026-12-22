@@ -384,8 +384,8 @@ fun SettingsScreen(
                         Icon(Icons.Outlined.Info, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("About Air Code & Pi MIT License", style = MaterialTheme.typography.bodyMedium, color = ext.textPrimary)
-                            Text("v1.0 · Embedded @mariozechner/pi-coding-agent", style = MaterialTheme.typography.bodySmall, color = ext.textSecondary)
+                            Text("About Air Code & Open Source Licenses", style = MaterialTheme.typography.bodyMedium, color = ext.textPrimary)
+                            Text("v1.0 · On-device agent runtime", style = MaterialTheme.typography.bodySmall, color = ext.textSecondary)
                         }
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = ext.textSecondary)
                     }
