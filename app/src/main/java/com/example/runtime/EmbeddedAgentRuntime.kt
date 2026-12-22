@@ -5,10 +5,6 @@ import android.util.Log
 import com.example.data.security.ApprovalPolicy
 import com.example.data.security.ProviderCredential
 import com.example.domain.AgentRuntime
-import com.example.runtime.AgentRuntimeStatus
-import com.example.runtime.AgentModelInfo
-import com.example.runtime.AgentApprovalRequest
-import com.example.runtime.AgentStreamEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -521,7 +517,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                 }
             }
             "extension_error", "aircode_error" -> {
-                val err = obj["error"]?.jsonPrimitive?.contentOrNull ?: "Pi runtime error"
+                val err = obj["error"]?.jsonPrimitive?.contentOrNull ?: "Air Code runtime error"
                 _events.tryEmit(AgentStreamEvent.RuntimeError(taskId, err))
             }
         }
