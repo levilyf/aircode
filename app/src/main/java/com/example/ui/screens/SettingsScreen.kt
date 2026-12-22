@@ -65,9 +65,9 @@ import com.example.data.security.AppSettings
 import com.example.data.security.ApprovalPolicy
 import com.example.data.security.ProviderCredential
 import com.example.data.security.ThemeMode
-import com.example.pi.PiModelInfo
-import com.example.pi.PiProvidersCatalog
-import com.example.pi.PiRuntimeStatus
+import com.example.runtime.AgentModelInfo
+import com.example.runtime.ModelProvidersCatalog
+import com.example.runtime.AgentRuntimeStatus
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
 
@@ -75,10 +75,10 @@ import com.example.ui.theme.LocalAirCodeColors
 fun SettingsScreen(
     settings: AppSettings,
     credentials: Map<String, ProviderCredential>,
-    piStatus: PiRuntimeStatus,
-    piStatusMessage: String,
-    piNodeVersion: String?,
-    availableModels: List<PiModelInfo>,
+    runtimeStatus: AgentRuntimeStatus,
+    runtimeStatusMessage: String,
+    runtimeNodeVersion: String?,
+    availableModels: List<AgentModelInfo>,
     onUpdateTheme: (ThemeMode) -> Unit,
     onUpdateFontSize: (Int) -> Unit,
     onUpdateTabSize: (Int) -> Unit,
@@ -107,7 +107,7 @@ fun SettingsScreen(
     }
 
     val selectedProvider = remember(settings.selectedProviderId) {
-        PiProvidersCatalog.findProvider(settings.selectedProviderId)
+        ModelProvidersCatalog.findProvider(settings.selectedProviderId)
     }
 
     val providerModels = remember(settings.selectedProviderId, availableModels, credentials) {
@@ -218,9 +218,9 @@ fun SettingsScreen(
                                 color = ext.textPrimary
                             )
                             Text(
-                                text = piStatusMessage + (piNodeVersion?.let { " · $it" } ?: ""),
+                                text = runtimeStatusMessage + (runtimeNodeVersion?.let { " · $it" } ?: ""),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (piStatus == PiRuntimeStatus.ERROR) ext.statusDanger else ext.textSecondary
+                                color = if (runtimeStatus == AgentRuntimeStatus.ERROR) ext.statusDanger else ext.textSecondary
                             )
                         }
                         OutlinedButton(
@@ -228,7 +228,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.testTag("settings_boot_runtime_button")
                         ) {
-                            Text(if (piStatus == PiRuntimeStatus.READY) "Sync" else "Initialize")
+                            Text(if (runtimeStatus == AgentRuntimeStatus.READY) "Sync" else "Initialize")
                         }
                     }
 
@@ -275,7 +275,7 @@ fun SettingsScreen(
                         modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)
                     )
 
-                    PiProvidersCatalog.providers.forEach { provider ->
+                    ModelProvidersCatalog.providers.forEach { provider ->
                         val cred = credentials[provider.id]
                         val isConfigured = cred != null && (cred.apiKey.isNotBlank() || cred.baseUrl.isNotBlank())
                         val isSelected = settings.selectedProviderId == provider.id
@@ -397,7 +397,7 @@ fun SettingsScreen(
     // Credential Editor Dialog
     val editingProviderId = showCredentialProviderId
     if (editingProviderId != null) {
-        val desc = PiProvidersCatalog.findProvider(editingProviderId)
+        val desc = ModelProvidersCatalog.findProvider(editingProviderId)
         val existing = credentials[editingProviderId]
         var apiKey by remember(editingProviderId) { mutableStateOf(existing?.apiKey ?: "") }
         var baseUrl by remember(editingProviderId) { mutableStateOf(existing?.baseUrl ?: "") }
