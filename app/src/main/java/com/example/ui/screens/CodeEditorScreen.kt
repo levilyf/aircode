@@ -1,0 +1,396 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.security.AppSettings
+import com.example.ui.EditorTab
+import com.example.ui.theme.CodeFontFamily
+import com.example.ui.theme.LocalAirCodeColors
+
+@Composable
+fun CodeEditorScreen(
+    tabs: List<EditorTab>,
+    activeTabIndex: Int,
+    settings: AppSettings,
+    onSelectTab: (Int) -> Unit,
+    onCloseTab: (Int) -> Unit,
+    onUpdateContent: (String) -> Unit,
+    onSaveActiveTab: () -> Unit,
+    onOpenExplorer: () -> Unit,
+    onOpenTerminal: () -> Unit,
+    onOpenAgent: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val ext = LocalAirCodeColors.current
+    val activeTab = tabs.getOrNull(activeTabIndex)
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var currentLineIndex by remember { mutableStateOf(0) }
+
+    val codeBg = if (ext.isDark) Color(0xFF0A0C10) else Color(0xFFFAFAFC)
+    val gutterBg = if (ext.isDark) Color(0xFF101319) else Color(0xFFF2F4F8)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(codeBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+    ) {
+        // Top toolbar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.testTag("editor_back_button")) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = ext.textPrimary)
+            }
+            Text(
+                text = activeTab?.name ?: "Code Editor",
+                style = MaterialTheme.typography.titleMedium,
+                color = ext.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = { showSearch = !showSearch },
+                modifier = Modifier.testTag("editor_search_button")
+            ) {
+                Icon(
+                    Icons.Outlined.Search,
+                    contentDescription = "Search in file",
+                    tint = if (showSearch) ext.accentBlue else ext.textPrimary
+                )
+            }
+            IconButton(
+                onClick = onSaveActiveTab,
+                enabled = activeTab?.isDirty == true,
+                modifier = Modifier.testTag("editor_save_button")
+            ) {
+                Icon(
+                    Icons.Outlined.Save,
+                    contentDescription = "Save file",
+                    tint = if (activeTab?.isDirty == true) ext.accentBlue else ext.textSecondary
+                )
+            }
+            IconButton(onClick = onOpenTerminal, modifier = Modifier.testTag("editor_terminal_button")) {
+                Icon(Icons.Outlined.Terminal, contentDescription = "Open Terminal", tint = ext.textPrimary)
+            }
+            IconButton(onClick = onOpenAgent, modifier = Modifier.testTag("editor_agent_button")) {
+                Icon(Icons.Outlined.AutoAwesome, contentDescription = "Open Agent Workspace", tint = ext.accentBlue)
+            }
+        }
+
+        // Multiple file tabs strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            tabs.forEachIndexed { idx, tab ->
+                val selected = idx == activeTabIndex
+                Surface(
+                    onClick = { onSelectTab(idx) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) ext.accentBlueTint else ext.subtleSurface,
+                    border = BorderStroke(0.75.dp, if (selected) ext.accentBlue.copy(alpha = 0.4f) else ext.hairlineBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (tab.isDirty) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(ext.statusWarning)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = tab.name,
+                            fontFamily = CodeFontFamily,
+                            fontSize = 12.sp,
+                            color = if (selected) ext.accentBlue else ext.textPrimary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clickable { onCloseTab(idx) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Close ${tab.name}",
+                                tint = ext.textSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            IconButton(onClick = onOpenExplorer, modifier = Modifier.testTag("editor_add_tab_button")) {
+                Icon(Icons.Rounded.Add, contentDescription = "Open another file", tint = ext.textPrimary)
+            }
+        }
+
+        AnimatedVisibility(visible = showSearch && activeTab != null) {
+            val matchCount = remember(activeTab?.content, searchQuery) {
+                if (searchQuery.isBlank() || activeTab == null) 0
+                else Regex(Regex.escape(searchQuery), RegexOption.IGNORE_CASE).findAll(activeTab.content).count()
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Find in file...") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "$matchCount matches",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ext.textSecondary
+                )
+            }
+        }
+
+        HorizontalDivider(thickness = 0.75.dp, color = ext.hairlineBorder)
+
+        if (activeTab == null) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Outlined.Folder,
+                        contentDescription = null,
+                        tint = ext.textSecondary,
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "No file open",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ext.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TextButton(onClick = onOpenExplorer) {
+                        Text("Browse Project Explorer")
+                    }
+                }
+            }
+        } else {
+            val verticalScroll = rememberScrollState()
+            val horizontalScroll = rememberScrollState()
+            val lines = remember(activeTab.content) { activeTab.content.split('\n') }
+            val fontSize = settings.editorFontSizeSp.sp
+            val lineHeight = (settings.editorFontSizeSp * 1.48f).sp
+            val syntaxTransformation = remember(activeTab.name, searchQuery, ext.isDark) {
+                CodeSyntaxTransformation(
+                    fileName = activeTab.name,
+                    searchQuery = searchQuery,
+                    isDark = ext.isDark
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(verticalScroll)
+            ) {
+                if (settings.editorLineNumbers) {
+                    Column(
+                        modifier = Modifier
+                            .background(gutterBg)
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        lines.forEachIndexed { idx, _ ->
+                            val isCurrent = idx == currentLineIndex
+                            Text(
+                                text = (idx + 1).toString(),
+                                fontFamily = CodeFontFamily,
+                                fontSize = fontSize,
+                                lineHeight = lineHeight,
+                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isCurrent) ext.accentBlue else ext.textSecondary.copy(alpha = 0.65f)
+                            )
+                        }
+                    }
+                }
+
+                val editorModifier = if (settings.editorWordWrap) {
+                    Modifier
+                        .weight(1f)
+                        .padding(12.dp)
+                } else {
+                    Modifier
+                        .weight(1f)
+                        .horizontalScroll(horizontalScroll)
+                        .padding(12.dp)
+                }
+
+                var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+
+                BasicTextField(
+                    value = activeTab.content,
+                    onValueChange = onUpdateContent,
+                    textStyle = TextStyle(
+                        fontFamily = CodeFontFamily,
+                        fontSize = fontSize,
+                        lineHeight = lineHeight,
+                        color = ext.textPrimary
+                    ),
+                    cursorBrush = SolidColor(ext.accentBlue),
+                    visualTransformation = syntaxTransformation,
+                    onTextLayout = { layoutResult = it },
+                    modifier = editorModifier
+                        .clickable {
+                            layoutResult?.let { lr ->
+                                currentLineIndex = currentLineIndex.coerceIn(0, (lr.lineCount - 1).coerceAtLeast(0))
+                            }
+                        }
+                        .testTag("code_editor_input")
+                )
+            }
+        }
+    }
+}
+
+private class CodeSyntaxTransformation(
+    private val fileName: String,
+    private val searchQuery: String,
+    private val isDark: Boolean
+) : VisualTransformation {
+    private val keywordColor = if (isDark) Color(0xFFC792EA) else Color(0xFF7C3AED)
+    private val stringColor = if (isDark) Color(0xFFA5E844) else Color(0xFF15803D)
+    private val commentColor = if (isDark) Color(0xFF6B7280) else Color(0xFF9CA3AF)
+    private val numberColor = if (isDark) Color(0xFFF78C6C) else Color(0xFFC2410C)
+    private val typeColor = if (isDark) Color(0xFF82AAFF) else Color(0xFF1D4ED8)
+    private val searchBg = if (isDark) Color(0xFF534317) else Color(0xFFFEF08A)
+
+    override fun filter(text: AnnotatedString): TransformedText {
+        val raw = text.text
+        val highlighted = buildAnnotatedString {
+            append(raw)
+
+            val keywords = Regex(
+                "\\b(fun|val|var|class|interface|object|enum|sealed|data|return|if|else|when|for|while|import|package|suspend|private|public|override|const|let|function|export|async|await|type|def|True|False|None|null|true|false)\\b"
+            )
+            for (m in keywords.findAll(raw)) {
+                addStyle(SpanStyle(color = keywordColor, fontWeight = FontWeight.Medium), m.range.first, m.range.last + 1)
+            }
+
+            val types = Regex("\\b[A-Z][A-Za-z0-9_]*\\b")
+            for (m in types.findAll(raw)) {
+                addStyle(SpanStyle(color = typeColor), m.range.first, m.range.last + 1)
+            }
+
+            val numbers = Regex("\\b\\d+(?:\\.\\d+)?\\b")
+            for (m in numbers.findAll(raw)) {
+                addStyle(SpanStyle(color = numberColor), m.range.first, m.range.last + 1)
+            }
+
+            val strings = Regex("\"([^\"\\\\]|\\\\.)*\"|'([^'\\\\]|\\\\.)*'")
+            for (m in strings.findAll(raw)) {
+                addStyle(SpanStyle(color = stringColor), m.range.first, m.range.last + 1)
+            }
+
+            val comments = Regex("//[^\\n]*|/\\*[\\s\\S]*?\\*/|#[^\\n]*")
+            for (m in comments.findAll(raw)) {
+                addStyle(SpanStyle(color = commentColor), m.range.first, m.range.last + 1)
+            }
+
+            if (searchQuery.isNotBlank()) {
+                val qRegex = Regex(Regex.escape(searchQuery), RegexOption.IGNORE_CASE)
+                for (m in qRegex.findAll(raw)) {
+                    addStyle(SpanStyle(background = searchBg), m.range.first, m.range.last + 1)
+                }
+            }
+        }
+        return TransformedText(highlighted, OffsetMapping.Identity)
+    }
+}

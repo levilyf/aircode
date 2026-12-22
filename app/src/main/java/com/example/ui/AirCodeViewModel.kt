@@ -1,0 +1,415 @@
+package com.example.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.AirCodeApplication
+import com.example.data.local.AgentTaskEntity
+import com.example.data.local.ChatTimelineEntity
+import com.example.data.local.ProjectEntity
+import com.example.data.local.TaskStatus
+import com.example.data.security.AppSettings
+import com.example.data.security.ApprovalPolicy
+import com.example.data.security.ProviderCredential
+import com.example.data.security.ThemeMode
+import com.example.pi.PiApprovalRequest
+import com.example.pi.PiModelInfo
+import com.example.pi.PiRuntimeStatus
+import com.example.workspace.FileTreeNode
+import com.example.workspace.ProjectTemplate
+import com.example.workspace.SearchMatch
+import com.example.workspace.TerminalState
+import com.example.workspace.WorkspaceDiffReport
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class TaskFilter(val label: String) {
+    ALL("All"),
+    ACTIVE("Active"),
+    WAITING("Waiting"),
+    PINNED("Pinned"),
+    UNREAD("Unread")
+}
+
+data class EditorTab(
+    val path: String,
+    val name: String,
+    val content: String,
+    val savedContent: String
+) {
+    val isDirty: Boolean get() = content != savedContent
+}
+
+class AirCodeViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as AirCodeApplication
+    private val db = app.database
+    private val projectDao = db.projectDao()
+    private val taskDao = db.agentTaskDao()
+    private val timelineDao = db.chatTimelineDao()
+    private val settingsRepo = app.settingsRepository
+    private val vault = app.keystoreVault
+    private val workspaceManager = app.workspaceManager
+    private val diffEngine = app.gitDiffEngine
+    private val terminalManager = app.terminalSessionManager
+    private val coordinator = app.agentCoordinator
+    private val piRuntime = app.piRuntimeManager
+
+    val settings: StateFlow<AppSettings> = settingsRepo.settingsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
+
+    val projects: StateFlow<List<ProjectEntity>> = projectDao.observeProjects()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allTasks: StateFlow<List<AgentTaskEntity>> = taskDao.observeAllTasks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val piStatus: StateFlow<PiRuntimeStatus> = piRuntime.status
+    val piStatusMessage: StateFlow<String> = piRuntime.statusMessage
+    val piNodeVersion: StateFlow<String?> = piRuntime.nodeVersion
+    val availableModels: StateFlow<List<PiModelInfo>> = piRuntime.availableModels
+    val pendingApproval: StateFlow<PiApprovalRequest?> = piRuntime.pendingApproval
+    val workspaceDiffs: StateFlow<Map<String, WorkspaceDiffReport>> = coordinator.workspaceDiffs
+    val terminalState: StateFlow<TerminalState> = terminalManager.state
+
+    private val _credentials = MutableStateFlow<Map<String, ProviderCredential>>(emptyMap())
+    val credentials: StateFlow<Map<String, ProviderCredential>> = _credentials.asStateFlow()
+
+    private val _taskFilter = MutableStateFlow(TaskFilter.ALL)
+    val taskFilter: StateFlow<TaskFilter> = _taskFilter.asStateFlow()
+
+    private val _homeSearchQuery = MutableStateFlow("")
+    val homeSearchQuery: StateFlow<String> = _homeSearchQuery.asStateFlow()
+
+    private val _workspaceFilterProjectId = MutableStateFlow<String?>(null)
+    val workspaceFilterProjectId: StateFlow<String?> = _workspaceFilterProjectId.asStateFlow()
+
+    private val _editorTabs = MutableStateFlow<List<EditorTab>>(emptyList())
+    val editorTabs: StateFlow<List<EditorTab>> = _editorTabs.asStateFlow()
+
+    private val _activeEditorTabIndex = MutableStateFlow(0)
+    val activeEditorTabIndex: StateFlow<Int> = _activeEditorTabIndex.asStateFlow()
+
+    private val _uiNotice = MutableStateFlow<String?>(null)
+    val uiNotice: StateFlow<String?> = _uiNotice.asStateFlow()
+
+    val filteredTasks: StateFlow<List<AgentTaskEntity>> = combine(
+        allTasks,
+        _taskFilter,
+        _homeSearchQuery,
+        _workspaceFilterProjectId
+    ) { tasks, filter, query, projFilter ->
+        tasks.filter { task ->
+            val matchesProj = projFilter == null || task.projectId == projFilter
+            val matchesFilter = when (filter) {
+                TaskFilter.ALL -> true
+                TaskFilter.ACTIVE -> task.status == TaskStatus.RUNNING || task.status == TaskStatus.WAITING_APPROVAL
+                TaskFilter.WAITING -> task.status == TaskStatus.WAITING_APPROVAL
+                TaskFilter.PINNED -> task.isPinned
+                TaskFilter.UNREAD -> task.hasUnreadUpdates
+            }
+            val q = query.trim()
+            val matchesQuery = q.isEmpty() ||
+                task.title.contains(q, ignoreCase = true) ||
+                task.currentActivitySummary.contains(q, ignoreCase = true)
+            matchesProj && matchesFilter && matchesQuery
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        viewModelScope.launch {
+            _credentials.value = vault.getAllCredentials()
+        }
+    }
+
+    fun clearUiNotice() {
+        _uiNotice.value = null
+    }
+
+    fun setTaskFilter(filter: TaskFilter) {
+        _taskFilter.value = filter
+    }
+
+    fun setHomeSearchQuery(query: String) {
+        _homeSearchQuery.value = query
+    }
+
+    fun setWorkspaceFilter(projectId: String?) {
+        _workspaceFilterProjectId.value = projectId
+        viewModelScope.launch { settingsRepo.updateActiveProjectId(projectId) }
+    }
+
+    fun observeTask(taskId: String): Flow<AgentTaskEntity?> = taskDao.observeTask(taskId)
+
+    fun observeTimeline(taskId: String): Flow<List<ChatTimelineEntity>> = timelineDao.observeTimeline(taskId)
+
+    fun markTaskRead(taskId: String) {
+        viewModelScope.launch { taskDao.setUnread(taskId, false) }
+    }
+
+    fun toggleTaskPinned(taskId: String, currentlyPinned: Boolean) {
+        viewModelScope.launch { taskDao.setPinned(taskId, !currentlyPinned) }
+    }
+
+    fun deleteTask(taskId: String) {
+        viewModelScope.launch { taskDao.deleteById(taskId) }
+    }
+
+    fun createProject(name: String, template: ProjectTemplate, onCreated: (ProjectEntity) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = workspaceManager.createProject(name, template)
+            result.onSuccess { project ->
+                projectDao.upsert(project)
+                settingsRepo.updateActiveProjectId(project.id)
+                coordinator.refreshProjectDiffs(project)
+                onCreated(project)
+            }.onFailure { err ->
+                _uiNotice.value = err.message ?: "Failed to create workspace"
+            }
+        }
+    }
+
+    fun cloneRepository(url: String, customName: String?, onCloned: (ProjectEntity) -> Unit = {}) {
+        viewModelScope.launch {
+            _uiNotice.value = "Cloning repository..."
+            val result = workspaceManager.cloneGitRepository(url, customName)
+            result.onSuccess { project ->
+                projectDao.upsert(project)
+                settingsRepo.updateActiveProjectId(project.id)
+                coordinator.refreshProjectDiffs(project)
+                _uiNotice.value = "Cloned ${project.name}"
+                onCloned(project)
+            }.onFailure { err ->
+                _uiNotice.value = "Clone failed: ${err.message}"
+            }
+        }
+    }
+
+    fun importFileToProject(project: ProjectEntity, uri: Uri, onImported: () -> Unit = {}) {
+        viewModelScope.launch {
+            workspaceManager.importDocumentIntoWorkspace(project, uri)
+                .onSuccess { file ->
+                    coordinator.refreshProjectDiffs(project)
+                    _uiNotice.value = "Imported ${file.name}"
+                    onImported()
+                }
+                .onFailure { err ->
+                    _uiNotice.value = "Import failed: ${err.message}"
+                }
+        }
+    }
+
+    fun deleteProject(project: ProjectEntity) {
+        viewModelScope.launch {
+            projectDao.deleteById(project.id)
+            workspaceManager.deleteProjectDirectory(project.rootPath)
+            if (settings.value.activeProjectId == project.id) {
+                settingsRepo.updateActiveProjectId(null)
+            }
+        }
+    }
+
+    fun startNewTask(
+        projectId: String,
+        prompt: String,
+        providerId: String,
+        modelId: String,
+        onTaskStarted: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val project = projectDao.getById(projectId)
+            if (project == null) {
+                _uiNotice.value = "Select or create a workspace first"
+                return@launch
+            }
+            val result = coordinator.startNewTask(project, prompt, providerId, modelId)
+            result.onSuccess { taskId -> onTaskStarted(taskId) }
+                .onFailure { err -> _uiNotice.value = err.message ?: "Unable to start task" }
+        }
+    }
+
+    fun sendFollowUp(taskId: String, message: String) {
+        viewModelScope.launch {
+            coordinator.sendMessageInTask(taskId, message)
+        }
+    }
+
+    fun stopTask(taskId: String) {
+        viewModelScope.launch {
+            coordinator.stopTask(taskId)
+        }
+    }
+
+    fun respondToApproval(requestId: String, approved: Boolean) {
+        viewModelScope.launch {
+            coordinator.approveRequest(requestId, approved)
+        }
+    }
+
+    fun initializePiRuntime() {
+        viewModelScope.launch {
+            val res = piRuntime.ensureStarted()
+            if (res.isSuccess) {
+                piRuntime.syncCredentials(vault.getAllCredentials())
+                piRuntime.setApprovalPolicy(settings.value.approvalPolicy)
+            } else {
+                _uiNotice.value = res.exceptionOrNull()?.message ?: "Pi initialization error"
+            }
+        }
+    }
+
+    // Explorer, Editor, Terminal, Git Diffs
+    suspend fun listDirectory(projectRoot: String, dirPath: String, depth: Int): List<FileTreeNode> {
+        val report = diffEngine.inspectWorkspaceChanges(projectRoot)
+        return workspaceManager.listChildren(projectRoot, dirPath, depth, report.statusMap)
+    }
+
+    suspend fun searchFiles(projectRoot: String, query: String): List<SearchMatch> =
+        workspaceManager.searchWorkspaceFiles(projectRoot, query)
+
+    fun createFileOrFolder(project: ProjectEntity, parentDir: String, name: String, isDir: Boolean, onDone: () -> Unit) {
+        viewModelScope.launch {
+            workspaceManager.createFileOrFolder(parentDir, name, isDir)
+                .onSuccess { created ->
+                    coordinator.refreshProjectDiffs(project)
+                    if (!isDir) openFileInEditor(created.absolutePath)
+                    onDone()
+                }
+                .onFailure { _uiNotice.value = it.message ?: "Failed to create" }
+        }
+    }
+
+    fun openFileInEditor(filePath: String) {
+        viewModelScope.launch {
+            val existingIdx = _editorTabs.value.indexOfFirst { it.path == filePath }
+            if (existingIdx >= 0) {
+                _activeEditorTabIndex.value = existingIdx
+                return@launch
+            }
+            workspaceManager.readFile(filePath).onSuccess { text ->
+                val name = filePath.substringAfterLast('/')
+                val newTab = EditorTab(path = filePath, name = name, content = text, savedContent = text)
+                val updated = _editorTabs.value + newTab
+                _editorTabs.value = updated
+                _activeEditorTabIndex.value = updated.lastIndex
+            }.onFailure {
+                _uiNotice.value = it.message ?: "Could not open file"
+            }
+        }
+    }
+
+    fun selectEditorTab(index: Int) {
+        if (index in _editorTabs.value.indices) {
+            _activeEditorTabIndex.value = index
+        }
+    }
+
+    fun closeEditorTab(index: Int) {
+        val current = _editorTabs.value
+        if (index !in current.indices) return
+        val updated = current.toMutableList().apply { removeAt(index) }
+        _editorTabs.value = updated
+        _activeEditorTabIndex.value = (_activeEditorTabIndex.value.coerceAtMost((updated.size - 1).coerceAtLeast(0)))
+    }
+
+    fun updateActiveEditorContent(newContent: String) {
+        val idx = _activeEditorTabIndex.value
+        val current = _editorTabs.value
+        if (idx !in current.indices) return
+        val updated = current.toMutableList()
+        updated[idx] = updated[idx].copy(content = newContent)
+        _editorTabs.value = updated
+    }
+
+    fun saveActiveEditorTab(project: ProjectEntity?) {
+        val idx = _activeEditorTabIndex.value
+        val current = _editorTabs.value
+        if (idx !in current.indices) return
+        val tab = current[idx]
+        viewModelScope.launch {
+            workspaceManager.writeFile(tab.path, tab.content)
+                .onSuccess {
+                    val updated = _editorTabs.value.toMutableList()
+                    if (idx in updated.indices) {
+                        updated[idx] = updated[idx].copy(savedContent = tab.content)
+                        _editorTabs.value = updated
+                    }
+                    project?.let { coordinator.refreshProjectDiffs(it) }
+                    _uiNotice.value = "Saved ${tab.name}"
+                }
+                .onFailure { _uiNotice.value = it.message ?: "Save failed" }
+        }
+    }
+
+    fun refreshDiffs(project: ProjectEntity) {
+        viewModelScope.launch { coordinator.refreshProjectDiffs(project) }
+    }
+
+    fun commitWorkspace(project: ProjectEntity, message: String) {
+        viewModelScope.launch {
+            diffEngine.commitAll(project.rootPath, message)
+                .onSuccess {
+                    coordinator.refreshProjectDiffs(project)
+                    _uiNotice.value = "Committed changes to ${project.defaultBranch}"
+                }
+                .onFailure { _uiNotice.value = "Commit failed: ${it.message}" }
+        }
+    }
+
+    fun prepareTerminal(project: ProjectEntity) {
+        terminalManager.setWorkingDirectory(project.rootPath)
+    }
+
+    fun runTerminalCommand(project: ProjectEntity, command: String) {
+        terminalManager.executeCommand(command, project.rootPath)
+        viewModelScope.launch { coordinator.refreshProjectDiffs(project) }
+    }
+
+    fun stopTerminalProcess() = terminalManager.stopProcess()
+    fun clearTerminal() = terminalManager.clear()
+
+    // Settings & Credentials
+    fun updateThemeMode(mode: ThemeMode) = viewModelScope.launch { settingsRepo.updateThemeMode(mode) }
+    fun updateFontSize(size: Int) = viewModelScope.launch { settingsRepo.updateEditorFontSize(size) }
+    fun updateTabSize(size: Int) = viewModelScope.launch { settingsRepo.updateEditorTabSize(size) }
+    fun updateWordWrap(enabled: Boolean) = viewModelScope.launch { settingsRepo.updateWordWrap(enabled) }
+    fun updateLineNumbers(enabled: Boolean) = viewModelScope.launch { settingsRepo.updateLineNumbers(enabled) }
+    fun updateNotificationsEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepo.updateNotificationsEnabled(enabled) }
+    fun updateApprovalPolicy(policy: ApprovalPolicy) {
+        viewModelScope.launch {
+            settingsRepo.updateApprovalPolicy(policy)
+            piRuntime.setApprovalPolicy(policy)
+        }
+    }
+
+    fun updateSelectedModel(providerId: String, modelId: String) {
+        viewModelScope.launch {
+            settingsRepo.updateSelectedModel(providerId, modelId)
+            piRuntime.setModel(providerId, modelId)
+        }
+    }
+
+    fun saveProviderCredential(credential: ProviderCredential) {
+        viewModelScope.launch {
+            vault.saveCredential(credential)
+            _credentials.value = vault.getAllCredentials()
+            piRuntime.syncSingleCredential(credential)
+            _uiNotice.value = "Saved ${credential.providerId} credentials to Keystore"
+        }
+    }
+
+    fun clearAllCredentials() {
+        viewModelScope.launch {
+            vault.clearAll()
+            _credentials.value = emptyMap()
+            _uiNotice.value = "Cleared saved API keys"
+        }
+    }
+}

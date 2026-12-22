@@ -1,0 +1,6 @@
+{
+  "name": "Air Code",
+  "description": "A coding agent, in your pocket. Native Android coding-agent companion powered by the open-source Pi coding agent.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

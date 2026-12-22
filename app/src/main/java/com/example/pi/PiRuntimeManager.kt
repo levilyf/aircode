@@ -1,0 +1,541 @@
+package com.example.pi
+
+import android.content.Context
+import android.util.Log
+import com.example.data.security.ApprovalPolicy
+import com.example.data.security.ProviderCredential
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.io.BufferedReader
+import java.io.BufferedWriter
+import java.io.File
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.security.SecureRandom
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.ZipInputStream
+
+/**
+ * Manages the embedded Node.js (libnode.so) process and the upstream Pi coding-agent
+ * JSONL bridge. Never fabricates agent output or progress: every event flows directly
+ * from the embedded @mariozechner/pi-coding-agent host.
+ */
+class PiRuntimeManager(private val context: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val json = Json { ignoreUnknownKeys = true }
+    private val startMutex = Mutex()
+    private val writeMutex = Mutex()
+
+    private val _status = MutableStateFlow(PiRuntimeStatus.NOT_STARTED)
+    val status: StateFlow<PiRuntimeStatus> = _status.asStateFlow()
+
+    private val _statusMessage = MutableStateFlow("Runtime not started")
+    val statusMessage: StateFlow<String> = _statusMessage.asStateFlow()
+
+    private val _nodeVersion = MutableStateFlow<String?>(null)
+    val nodeVersion: StateFlow<String?> = _nodeVersion.asStateFlow()
+
+    private val _availableModels = MutableStateFlow<List<PiModelInfo>>(emptyList())
+    val availableModels: StateFlow<List<PiModelInfo>> = _availableModels.asStateFlow()
+
+    private val _events = MutableSharedFlow<PiStreamEvent>(extraBufferCapacity = 128)
+    val events: SharedFlow<PiStreamEvent> = _events.asSharedFlow()
+
+    private val _pendingApproval = MutableStateFlow<PiApprovalRequest?>(null)
+    val pendingApproval: StateFlow<PiApprovalRequest?> = _pendingApproval.asStateFlow()
+
+    @Volatile
+    private var activeTaskId: String = ""
+
+    private var socket: Socket? = null
+    private var writer: BufferedWriter? = null
+    private val pendingResponses = ConcurrentHashMap<String, CompletableDeferred<JsonObject>>()
+
+    private val runtimeDir = File(context.filesDir, "pi-runtime")
+    private val agentDir = File(context.filesDir, "pi-agent")
+    private val defaultWorkspaceDir = File(context.filesDir, "workspaces")
+    private val ipcInfoFile = File(context.filesDir, "pi-ipc.json")
+
+    suspend fun ensureStarted(): Result<Unit> = startMutex.withLock {
+        if (_status.value == PiRuntimeStatus.READY && socket?.isConnected == true && socket?.isClosed == false) {
+            return Result.success(Unit)
+        }
+
+        return try {
+            _status.value = PiRuntimeStatus.EXTRACTING_ASSETS
+            _statusMessage.value = "Preparing embedded Pi runtime..."
+            extractRuntimeBundleIfNeeded()
+
+            _status.value = PiRuntimeStatus.STARTING_NODE
+            _statusMessage.value = "Loading embedded Node.js engine..."
+            val loadResult = NodeNativeBridge.ensureLoaded()
+            if (loadResult.isFailure) {
+                val err = loadResult.exceptionOrNull()?.message ?: "Failed to load libnode.so"
+                _status.value = PiRuntimeStatus.ERROR
+                _statusMessage.value = err
+                return Result.failure(IllegalStateException(err))
+            }
+
+            if (ipcInfoFile.exists()) ipcInfoFile.delete()
+            agentDir.mkdirs()
+            defaultWorkspaceDir.mkdirs()
+
+            val tokenBytes = ByteArray(24)
+            SecureRandom().nextBytes(tokenBytes)
+            val token = tokenBytes.joinToString("") { "%02x".format(it) }
+
+            NodeNativeBridge.nativeSetEnv("HOME", context.filesDir.absolutePath)
+            NodeNativeBridge.nativeSetEnv("TMPDIR", context.cacheDir.absolutePath)
+            NodeNativeBridge.nativeSetEnv("PI_OFFLINE", "1")
+            NodeNativeBridge.nativeSetEnv("NODE_NO_WARNINGS", "1")
+
+            val hostScript = File(runtimeDir, "aircode-host.mjs").absolutePath
+            val nodeThread = Thread(
+                {
+                    val code = NodeNativeBridge.nativeStartNodeWithArguments(
+                        arrayOf(
+                            "node",
+                            hostScript,
+                            ipcInfoFile.absolutePath,
+                            agentDir.absolutePath,
+                            defaultWorkspaceDir.absolutePath,
+                            token
+                        )
+                    )
+                    Log.w(TAG, "Embedded Node.js exited with code=$code")
+                    if (_status.value != PiRuntimeStatus.ERROR) {
+                        _status.value = PiRuntimeStatus.ERROR
+                        _statusMessage.value = "Embedded Node.js runtime exited (code $code)"
+                    }
+                },
+                "aircode-node-runtime"
+            )
+            nodeThread.isDaemon = true
+            nodeThread.start()
+
+            _status.value = PiRuntimeStatus.CONNECTING_IPC
+            _statusMessage.value = "Connecting to Pi RPC bridge..."
+            val info = waitForIpcInfo(timeoutMs = 20_000L)
+            val port = info["port"]?.jsonPrimitive?.intOrNull
+                ?: error("Invalid IPC port from embedded Pi host")
+
+            connectSocket(port, token)
+            refreshModels()
+            _status.value = PiRuntimeStatus.READY
+            _statusMessage.value = "Pi runtime ready (${_nodeVersion.value ?: "Node 18"})"
+            Result.success(Unit)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to start Pi runtime", t)
+            _status.value = PiRuntimeStatus.ERROR
+            _statusMessage.value = t.message ?: "Failed to initialize Pi runtime"
+            Result.failure(t)
+        }
+    }
+
+    private suspend fun extractRuntimeBundleIfNeeded() = withContext(Dispatchers.IO) {
+        val bundledVersion = context.assets.open("pi-runtime.version").bufferedReader().use { it.readText().trim() }
+        val installedVersionFile = File(runtimeDir, ".aircode-version")
+        val installedVersion = if (installedVersionFile.exists()) installedVersionFile.readText().trim() else ""
+        if (installedVersion == bundledVersion && File(runtimeDir, "aircode-host.mjs").exists()) {
+            return@withContext
+        }
+
+        if (runtimeDir.exists()) {
+            runtimeDir.deleteRecursively()
+        }
+        runtimeDir.mkdirs()
+
+        val canonicalRoot = runtimeDir.canonicalPath
+        context.assets.open("pi-runtime.zip").use { assetStream ->
+            ZipInputStream(assetStream.buffered()).use { zis ->
+                val buffer = ByteArray(16 * 1024)
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    val outFile = File(runtimeDir, entry.name)
+                    if (!outFile.canonicalPath.startsWith(canonicalRoot)) {
+                        throw SecurityException("Unsafe zip entry: ${entry.name}")
+                    }
+                    if (entry.isDirectory) {
+                        outFile.mkdirs()
+                    } else {
+                        outFile.parentFile?.mkdirs()
+                        outFile.outputStream().use { fos ->
+                            var len = zis.read(buffer)
+                            while (len > 0) {
+                                fos.write(buffer, 0, len)
+                                len = zis.read(buffer)
+                            }
+                        }
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+            }
+        }
+        installedVersionFile.writeText(bundledVersion)
+    }
+
+    private suspend fun waitForIpcInfo(timeoutMs: Long): JsonObject {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (ipcInfoFile.exists() && ipcInfoFile.length() > 10) {
+                val raw = ipcInfoFile.readText(Charsets.UTF_8)
+                val parsed = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull()
+                if (parsed != null && parsed.containsKey("port")) {
+                    return parsed
+                }
+            }
+            delay(80)
+        }
+        error("Timed out waiting for embedded Pi host to open IPC socket")
+    }
+
+    private suspend fun connectSocket(port: Int, token: String) = withContext(Dispatchers.IO) {
+        val sock = Socket()
+        sock.connect(InetSocketAddress("127.0.0.1", port), 5_000)
+        socket = sock
+        writer = BufferedWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8))
+
+        val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+        scope.launch {
+            try {
+                var line = reader.readLine()
+                while (line != null) {
+                    handleIncomingJsonLine(line)
+                    line = reader.readLine()
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Pi IPC reader closed: ${t.message}")
+            }
+        }
+
+        val authResponse = sendRawCommand(
+            buildJsonObject {
+                put("type", "auth")
+                put("token", token)
+            },
+            overrideId = "auth"
+        )
+        _nodeVersion.value = authResponse["data"]?.jsonObject?.get("nodeVersion")?.jsonPrimitive?.contentOrNull
+    }
+
+    suspend fun syncCredentials(credentials: Map<String, ProviderCredential>) {
+        if (_status.value != PiRuntimeStatus.READY) return
+        credentials.values.forEach { cred ->
+            runCatching {
+                sendCommand(
+                    buildJsonObject {
+                        put("type", "set_provider_auth")
+                        put("provider", cred.providerId)
+                        put("apiKey", cred.apiKey)
+                        if (cred.baseUrl.isNotBlank()) put("baseUrl", cred.baseUrl)
+                        if (cred.customModelId.isNotBlank()) put("customModelId", cred.customModelId)
+                    }
+                )
+            }
+        }
+        refreshModels()
+    }
+
+    suspend fun syncSingleCredential(cred: ProviderCredential) {
+        if (_status.value != PiRuntimeStatus.READY) return
+        runCatching {
+            sendCommand(
+                buildJsonObject {
+                    put("type", "set_provider_auth")
+                    put("provider", cred.providerId)
+                    put("apiKey", cred.apiKey)
+                    if (cred.baseUrl.isNotBlank()) put("baseUrl", cred.baseUrl)
+                    if (cred.customModelId.isNotBlank()) put("customModelId", cred.customModelId)
+                }
+            )
+            refreshModels()
+        }
+    }
+
+    suspend fun setApprovalPolicy(policy: ApprovalPolicy) {
+        if (_status.value != PiRuntimeStatus.READY) return
+        runCatching {
+            sendCommand(
+                buildJsonObject {
+                    put("type", "set_approval_policy")
+                    put("policy", policy.wireValue)
+                }
+            )
+        }
+    }
+
+    suspend fun refreshModels() {
+        runCatching {
+            val resp = sendCommand(buildJsonObject { put("type", "get_available_models") })
+            val modelsArr = resp["data"]?.jsonObject?.get("models")?.jsonArray ?: return
+            val parsed = modelsArr.mapNotNull { elem ->
+                val obj = elem.jsonObject
+                val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val provider = obj["provider"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                PiModelInfo(
+                    id = id,
+                    name = obj["name"]?.jsonPrimitive?.contentOrNull ?: id,
+                    provider = provider,
+                    reasoning = obj["reasoning"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    contextWindow = obj["contextWindow"]?.jsonPrimitive?.intOrNull ?: 0,
+                    hasAuth = obj["hasAuth"]?.jsonPrimitive?.booleanOrNull ?: false
+                )
+            }
+            _availableModels.value = parsed
+        }
+    }
+
+    suspend fun openSession(
+        taskId: String,
+        cwd: String,
+        sessionFile: String?,
+        newSession: Boolean,
+        provider: String?,
+        modelId: String?
+    ): Result<Pair<String?, String?>> = runCatching {
+        ensureStarted().getOrThrow()
+        activeTaskId = taskId
+        val resp = sendCommand(
+            buildJsonObject {
+                put("type", "open_session")
+                put("cwd", cwd)
+                if (!sessionFile.isNullOrBlank()) put("sessionFile", sessionFile)
+                put("newSession", newSession)
+                if (!provider.isNullOrBlank()) put("provider", provider)
+                if (!modelId.isNullOrBlank()) put("modelId", modelId)
+            }
+        )
+        if (resp["success"]?.jsonPrimitive?.booleanOrNull != true) {
+            error(resp["error"]?.jsonPrimitive?.contentOrNull ?: "Failed to open Pi session")
+        }
+        val data = resp["data"]?.jsonObject
+        val sid = data?.get("sessionId")?.jsonPrimitive?.contentOrNull
+        val sfile = data?.get("sessionFile")?.jsonPrimitive?.contentOrNull
+        _events.tryEmit(PiStreamEvent.SessionOpened(taskId, sid, sfile))
+        sid to sfile
+    }
+
+    suspend fun sendPrompt(
+        taskId: String,
+        message: String,
+        streamingBehavior: String? = null
+    ): Result<Unit> = runCatching {
+        ensureStarted().getOrThrow()
+        activeTaskId = taskId
+        val resp = sendCommand(
+            buildJsonObject {
+                put("type", "prompt")
+                put("message", message)
+                if (streamingBehavior != null) put("streamingBehavior", streamingBehavior)
+            }
+        )
+        if (resp["success"]?.jsonPrimitive?.booleanOrNull != true) {
+            error(resp["error"]?.jsonPrimitive?.contentOrNull ?: "Failed to submit prompt to Pi")
+        }
+    }
+
+    suspend fun setModel(provider: String, modelId: String): Result<Unit> = runCatching {
+        if (_status.value != PiRuntimeStatus.READY) return@runCatching
+        val resp = sendCommand(
+            buildJsonObject {
+                put("type", "set_model")
+                put("provider", provider)
+                put("modelId", modelId)
+            }
+        )
+        if (resp["success"]?.jsonPrimitive?.booleanOrNull != true) {
+            error(resp["error"]?.jsonPrimitive?.contentOrNull ?: "Failed to switch model")
+        }
+    }
+
+    suspend fun abortRun(): Result<Unit> = runCatching {
+        if (_status.value != PiRuntimeStatus.READY) return@runCatching
+        _pendingApproval.value?.let { pending ->
+            respondToApproval(pending.id, approved = false)
+        }
+        sendCommand(buildJsonObject { put("type", "abort") })
+    }
+
+    suspend fun respondToApproval(requestId: String, approved: Boolean) {
+        if (_pendingApproval.value?.id == requestId) {
+            _pendingApproval.value = null
+        }
+        writeJsonLine(
+            buildJsonObject {
+                put("type", "extension_ui_response")
+                put("id", requestId)
+                put("confirmed", approved)
+            }
+        )
+    }
+
+    private suspend fun sendCommand(payload: JsonObject): JsonObject {
+        val id = UUID.randomUUID().toString()
+        val withId = JsonObject(payload + ("id" to JsonPrimitive(id)))
+        return sendRawCommand(withId, overrideId = id)
+    }
+
+    private suspend fun sendRawCommand(payload: JsonObject, overrideId: String): JsonObject {
+        val deferred = CompletableDeferred<JsonObject>()
+        pendingResponses[overrideId] = deferred
+        writeJsonLine(payload)
+        return try {
+            withTimeout(30_000L) { deferred.await() }
+        } finally {
+            pendingResponses.remove(overrideId)
+        }
+    }
+
+    private suspend fun writeJsonLine(payload: JsonObject) = writeMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val w = writer ?: error("Pi IPC socket is not connected")
+            w.write(payload.toString())
+            w.newLine()
+            w.flush()
+        }
+    }
+
+    private fun handleIncomingJsonLine(line: String) {
+        val obj = runCatching { json.parseToJsonElement(line).jsonObject }.getOrNull() ?: return
+        val type = obj["type"]?.jsonPrimitive?.contentOrNull ?: return
+
+        if (type == "response") {
+            val cmd = obj["command"]?.jsonPrimitive?.contentOrNull
+            val id = obj["id"]?.jsonPrimitive?.contentOrNull
+            val key = if (cmd == "auth") "auth" else id
+            if (key != null) {
+                pendingResponses.remove(key)?.complete(obj)
+            }
+            return
+        }
+
+        val taskId = activeTaskId
+
+        when (type) {
+            "agent_start" -> _events.tryEmit(PiStreamEvent.AgentStart(taskId))
+            "agent_end" -> _events.tryEmit(PiStreamEvent.AgentEnd(taskId))
+            "turn_start" -> _events.tryEmit(PiStreamEvent.TurnStart(taskId))
+            "turn_end" -> _events.tryEmit(PiStreamEvent.TurnEnd(taskId))
+            "message_update" -> {
+                val ame = obj["assistantMessageEvent"]?.jsonObject ?: return
+                val ameType = ame["type"]?.jsonPrimitive?.contentOrNull
+                val delta = ame["delta"]?.jsonPrimitive?.contentOrNull ?: ""
+                when (ameType) {
+                    "text_delta" -> if (delta.isNotEmpty()) _events.tryEmit(PiStreamEvent.TextDelta(taskId, delta))
+                    "thinking_delta" -> if (delta.isNotEmpty()) _events.tryEmit(PiStreamEvent.ThinkingDelta(taskId, delta))
+                }
+            }
+            "message_end" -> {
+                val msg = obj["message"]?.jsonObject ?: return
+                val role = msg["role"]?.jsonPrimitive?.contentOrNull ?: "assistant"
+                val text = extractTextContent(msg["content"])
+                val err = msg["errorMessage"]?.jsonPrimitive?.contentOrNull
+                _events.tryEmit(PiStreamEvent.MessageEnd(taskId, role, text, err))
+            }
+            "tool_execution_start" -> {
+                val callId = obj["toolCallId"]?.jsonPrimitive?.contentOrNull ?: UUID.randomUUID().toString()
+                val toolName = obj["toolName"]?.jsonPrimitive?.contentOrNull ?: "tool"
+                val argsSummary = summarizeToolArgs(toolName, obj["args"])
+                _events.tryEmit(PiStreamEvent.ToolExecutionStart(taskId, callId, toolName, argsSummary))
+            }
+            "tool_execution_update" -> {
+                val callId = obj["toolCallId"]?.jsonPrimitive?.contentOrNull ?: return
+                val toolName = obj["toolName"]?.jsonPrimitive?.contentOrNull ?: "tool"
+                val partial = extractTextContent(obj["partialResult"]?.jsonObject?.get("content"))
+                _events.tryEmit(PiStreamEvent.ToolExecutionUpdate(taskId, callId, toolName, partial))
+            }
+            "tool_execution_end" -> {
+                val callId = obj["toolCallId"]?.jsonPrimitive?.contentOrNull ?: return
+                val toolName = obj["toolName"]?.jsonPrimitive?.contentOrNull ?: "tool"
+                val isError = obj["isError"]?.jsonPrimitive?.booleanOrNull ?: false
+                val output = extractTextContent(obj["result"]?.jsonObject?.get("content"))
+                _events.tryEmit(PiStreamEvent.ToolExecutionEnd(taskId, callId, toolName, output, isError))
+            }
+            "extension_ui_request" -> {
+                val method = obj["method"]?.jsonPrimitive?.contentOrNull
+                val reqId = obj["id"]?.jsonPrimitive?.contentOrNull ?: return
+                when (method) {
+                    "confirm" -> {
+                        val req = PiApprovalRequest(
+                            id = reqId,
+                            taskId = taskId,
+                            title = obj["title"]?.jsonPrimitive?.contentOrNull ?: "Approval required",
+                            message = obj["message"]?.jsonPrimitive?.contentOrNull ?: ""
+                        )
+                        _pendingApproval.value = req
+                        _events.tryEmit(PiStreamEvent.ApprovalNeeded(req))
+                    }
+                    "notify" -> {
+                        val msg = obj["message"]?.jsonPrimitive?.contentOrNull ?: return
+                        val notifyType = obj["notifyType"]?.jsonPrimitive?.contentOrNull
+                        _events.tryEmit(PiStreamEvent.ExtensionNotify(msg, notifyType))
+                    }
+                }
+            }
+            "extension_error", "aircode_error" -> {
+                val err = obj["error"]?.jsonPrimitive?.contentOrNull ?: "Pi runtime error"
+                _events.tryEmit(PiStreamEvent.RuntimeError(taskId, err))
+            }
+        }
+    }
+
+    private fun extractTextContent(element: JsonElement?): String {
+        if (element == null) return ""
+        if (element is JsonPrimitive) return element.contentOrNull ?: ""
+        if (element is JsonArray) {
+            return element.mapNotNull { item ->
+                val obj = item as? JsonObject ?: return@mapNotNull null
+                if (obj["type"]?.jsonPrimitive?.contentOrNull == "text") {
+                    obj["text"]?.jsonPrimitive?.contentOrNull
+                } else null
+            }.joinToString("\n")
+        }
+        return ""
+    }
+
+    private fun summarizeToolArgs(toolName: String, args: JsonElement?): String {
+        val obj = args as? JsonObject ?: return ""
+        return when (toolName) {
+            "bash" -> obj["command"]?.jsonPrimitive?.contentOrNull ?: ""
+            "read", "write", "edit" -> obj["path"]?.jsonPrimitive?.contentOrNull ?: ""
+            "find" -> obj["pattern"]?.jsonPrimitive?.contentOrNull ?: ""
+            "grep" -> obj["pattern"]?.jsonPrimitive?.contentOrNull ?: ""
+            else -> obj.entries.joinToString(", ") { "${it.key}=${it.value.toString().take(48)}" }
+        }
+    }
+
+    companion object {
+        private const val TAG = "PiRuntimeManager"
+    }
+}

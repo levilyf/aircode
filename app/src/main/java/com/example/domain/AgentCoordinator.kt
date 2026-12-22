@@ -1,0 +1,442 @@
+package com.example.domain
+
+import android.content.Context
+import com.example.data.local.AgentTaskDao
+import com.example.data.local.AgentTaskEntity
+import com.example.data.local.ChatTimelineDao
+import com.example.data.local.ChatTimelineEntity
+import com.example.data.local.ProjectDao
+import com.example.data.local.ProjectEntity
+import com.example.data.local.TaskStatus
+import com.example.data.local.TimelineRole
+import com.example.data.security.KeystoreVault
+import com.example.data.security.SettingsRepository
+import com.example.pi.PiRuntimeManager
+import com.example.pi.PiStreamEvent
+import com.example.service.AgentForegroundService
+import com.example.service.AgentNotificationHelper
+import com.example.workspace.GitDiffEngine
+import com.example.workspace.WorkspaceDiffReport
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+
+/**
+ * Coordinates Pi runtime events with Room persistence, Git diff inspection,
+ * ForegroundService lifecycle, and approval notifications.
+ */
+class AgentCoordinator(
+    private val context: Context,
+    private val projectDao: ProjectDao,
+    private val taskDao: AgentTaskDao,
+    private val timelineDao: ChatTimelineDao,
+    private val settingsRepository: SettingsRepository,
+    private val keystoreVault: KeystoreVault,
+    val piRuntime: PiRuntimeManager,
+    private val diffEngine: GitDiffEngine
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val eventMutex = Mutex()
+
+    private var activeAssistantEntryId: String? = null
+    private val activeAssistantText = StringBuilder()
+    private val activeThinkingText = StringBuilder()
+
+    private val _workspaceDiffs = MutableStateFlow<Map<String, WorkspaceDiffReport>>(emptyMap())
+    val workspaceDiffs: StateFlow<Map<String, WorkspaceDiffReport>> = _workspaceDiffs.asStateFlow()
+
+    init {
+        reconcileInterruptedTasksOnBoot()
+        observePiEvents()
+    }
+
+    private fun reconcileInterruptedTasksOnBoot() {
+        scope.launch {
+            val stale = taskDao.getActiveTasksOnce()
+            stale.forEach { task ->
+                taskDao.updateStatus(
+                    taskId = task.id,
+                    status = TaskStatus.STOPPED,
+                    summary = "Stopped when Android terminated the previous session",
+                    unread = true
+                )
+            }
+        }
+    }
+
+    private fun observePiEvents() {
+        scope.launch {
+            piRuntime.events.collect { event ->
+                eventMutex.withLock {
+                    handleEventLocked(event)
+                }
+            }
+        }
+    }
+
+    private suspend fun handleEventLocked(event: PiStreamEvent) {
+        when (event) {
+            is PiStreamEvent.SessionOpened -> {
+                if (event.taskId.isNotBlank()) {
+                    taskDao.updatePiSession(event.taskId, event.sessionId, event.sessionFile)
+                }
+            }
+            is PiStreamEvent.AgentStart -> {
+                activeAssistantEntryId = null
+                activeAssistantText.clear()
+                activeThinkingText.clear()
+                val task = taskDao.getById(event.taskId)
+                taskDao.updateStatus(event.taskId, TaskStatus.RUNNING, "Pi agent thinking...", unread = false)
+                AgentForegroundService.updateRunning(
+                    context = context,
+                    taskId = event.taskId,
+                    title = task?.title ?: "Running agent task",
+                    subtitle = "Pi is analyzing workspace..."
+                )
+            }
+            is PiStreamEvent.TextDelta -> {
+                val entryId = ensureAssistantEntry(event.taskId)
+                activeAssistantText.append(event.delta)
+                val existing = timelineDao.getMaxSeq(event.taskId)
+                timelineDao.upsert(
+                    ChatTimelineEntity(
+                        id = entryId,
+                        taskId = event.taskId,
+                        seq = existing,
+                        role = TimelineRole.ASSISTANT,
+                        content = activeAssistantText.toString(),
+                        thinking = activeThinkingText.toString(),
+                        isCompleted = false
+                    )
+                )
+            }
+            is PiStreamEvent.ThinkingDelta -> {
+                val entryId = ensureAssistantEntry(event.taskId)
+                activeThinkingText.append(event.delta)
+                val existing = timelineDao.getMaxSeq(event.taskId)
+                timelineDao.upsert(
+                    ChatTimelineEntity(
+                        id = entryId,
+                        taskId = event.taskId,
+                        seq = existing,
+                        role = TimelineRole.ASSISTANT,
+                        content = activeAssistantText.toString(),
+                        thinking = activeThinkingText.toString(),
+                        isCompleted = false
+                    )
+                )
+            }
+            is PiStreamEvent.MessageEnd -> {
+                if (event.role == "assistant") {
+                    val entryId = activeAssistantEntryId
+                    val finalContent = event.fullText.ifBlank { activeAssistantText.toString() }
+                    if (entryId != null && (finalContent.isNotBlank() || event.errorMessage != null)) {
+                        val seq = timelineDao.getMaxSeq(event.taskId)
+                        timelineDao.upsert(
+                            ChatTimelineEntity(
+                                id = entryId,
+                                taskId = event.taskId,
+                                seq = seq,
+                                role = if (event.errorMessage != null && finalContent.isBlank()) TimelineRole.ERROR else TimelineRole.ASSISTANT,
+                                content = event.errorMessage ?: finalContent,
+                                thinking = activeThinkingText.toString(),
+                                isError = event.errorMessage != null,
+                                isCompleted = true
+                            )
+                        )
+                    } else if (event.errorMessage != null) {
+                        appendEntry(
+                            taskId = event.taskId,
+                            role = TimelineRole.ERROR,
+                            content = event.errorMessage,
+                            isError = true
+                        )
+                    }
+                    activeAssistantEntryId = null
+                    activeAssistantText.clear()
+                    activeThinkingText.clear()
+                }
+            }
+            is PiStreamEvent.ToolExecutionStart -> {
+                activeAssistantEntryId = null
+                activeAssistantText.clear()
+                activeThinkingText.clear()
+                val nextSeq = timelineDao.getMaxSeq(event.taskId) + 1
+                timelineDao.upsert(
+                    ChatTimelineEntity(
+                        id = "tool_${event.taskId}_${event.toolCallId}",
+                        taskId = event.taskId,
+                        seq = nextSeq,
+                        role = TimelineRole.TOOL,
+                        toolCallId = event.toolCallId,
+                        toolName = event.toolName,
+                        toolArgsJson = event.argsSummary,
+                        isCompleted = false
+                    )
+                )
+                taskDao.updateStatus(
+                    event.taskId,
+                    TaskStatus.RUNNING,
+                    "Running ${event.toolName}: ${event.argsSummary.take(48)}",
+                    unread = false
+                )
+            }
+            is PiStreamEvent.ToolExecutionUpdate -> {
+                val existing = timelineDao.findByToolCallId(event.taskId, event.toolCallId)
+                if (existing != null) {
+                    timelineDao.upsert(existing.copy(toolOutput = event.partialOutput))
+                }
+            }
+            is PiStreamEvent.ToolExecutionEnd -> {
+                val existing = timelineDao.findByToolCallId(event.taskId, event.toolCallId)
+                if (existing != null) {
+                    timelineDao.upsert(
+                        existing.copy(
+                            toolOutput = event.output,
+                            isError = event.isError,
+                            isCompleted = true
+                        )
+                    )
+                }
+                taskDao.getById(event.taskId)?.let { task ->
+                    projectDao.getById(task.projectId)?.let { project ->
+                        refreshProjectDiffs(project)
+                    }
+                }
+            }
+            is PiStreamEvent.ApprovalNeeded -> {
+                val task = taskDao.getById(event.request.taskId)
+                taskDao.updateStatus(
+                    event.request.taskId,
+                    TaskStatus.WAITING_APPROVAL,
+                    "Waiting approval: ${event.request.title}",
+                    unread = true
+                )
+                val settings = settingsRepository.settingsFlow.first()
+                if (settings.notificationsEnabled) {
+                    AgentNotificationHelper.postTaskAlert(
+                        context = context,
+                        title = "Approval required",
+                        body = "${task?.title ?: "Agent"}: ${event.request.message.take(80)}",
+                        taskId = event.request.taskId
+                    )
+                }
+            }
+            is PiStreamEvent.AgentEnd -> {
+                val task = taskDao.getById(event.taskId)
+                if (task != null && task.status != TaskStatus.STOPPED && task.status != TaskStatus.FAILED) {
+                    taskDao.updateStatus(event.taskId, TaskStatus.COMPLETED, "Completed", unread = true)
+                    val settings = settingsRepository.settingsFlow.first()
+                    if (settings.notificationsEnabled) {
+                        AgentNotificationHelper.postTaskAlert(
+                            context = context,
+                            title = "Task finished",
+                            body = task.title,
+                            taskId = event.taskId
+                        )
+                    }
+                    projectDao.getById(task.projectId)?.let { refreshProjectDiffs(it) }
+                }
+                AgentForegroundService.stop(context)
+            }
+            is PiStreamEvent.RuntimeError -> {
+                val tid = event.taskId
+                if (!tid.isNullOrBlank()) {
+                    appendEntry(tid, TimelineRole.ERROR, event.error, isError = true)
+                    taskDao.updateStatus(tid, TaskStatus.FAILED, event.error.take(80), unread = true)
+                }
+                AgentForegroundService.stop(context)
+            }
+            is PiStreamEvent.TurnStart,
+            is PiStreamEvent.TurnEnd,
+            is PiStreamEvent.ExtensionNotify -> Unit
+        }
+    }
+
+    private suspend fun ensureAssistantEntry(taskId: String): String {
+        val current = activeAssistantEntryId
+        if (current != null) return current
+        val newId = "msg_${UUID.randomUUID()}"
+        val nextSeq = timelineDao.getMaxSeq(taskId) + 1
+        timelineDao.upsert(
+            ChatTimelineEntity(
+                id = newId,
+                taskId = taskId,
+                seq = nextSeq,
+                role = TimelineRole.ASSISTANT,
+                content = "",
+                isCompleted = false
+            )
+        )
+        activeAssistantEntryId = newId
+        return newId
+    }
+
+    private suspend fun appendEntry(
+        taskId: String,
+        role: TimelineRole,
+        content: String,
+        isError: Boolean = false
+    ) {
+        val nextSeq = timelineDao.getMaxSeq(taskId) + 1
+        timelineDao.upsert(
+            ChatTimelineEntity(
+                id = "entry_${UUID.randomUUID()}",
+                taskId = taskId,
+                seq = nextSeq,
+                role = role,
+                content = content,
+                isError = isError,
+                isCompleted = true
+            )
+        )
+    }
+
+    suspend fun startNewTask(
+        project: ProjectEntity,
+        promptText: String,
+        providerId: String,
+        modelId: String
+    ): Result<String> {
+        val trimmed = promptText.trim()
+        require(trimmed.isNotEmpty()) { "Prompt cannot be empty" }
+
+        val taskId = UUID.randomUUID().toString()
+        val title = trimmed.lineSequence().firstOrNull()?.take(56) ?: "Agent task"
+        val task = AgentTaskEntity(
+            id = taskId,
+            projectId = project.id,
+            title = title,
+            status = TaskStatus.RUNNING,
+            hasUnreadUpdates = false,
+            providerId = providerId,
+            modelId = modelId,
+            currentActivitySummary = "Starting Pi runtime..."
+        )
+        taskDao.upsert(task)
+        projectDao.updateLastOpened(project.id)
+        appendEntry(taskId, TimelineRole.USER, trimmed)
+
+        scope.launch {
+            val bootResult = prepareRuntimeAndSession(task, project, newSession = true)
+            if (bootResult.isFailure) {
+                val msg = bootResult.exceptionOrNull()?.message ?: "Failed to start Pi runtime"
+                appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
+                taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
+                return@launch
+            }
+            val sendResult = piRuntime.sendPrompt(taskId, trimmed)
+            if (sendResult.isFailure) {
+                val msg = sendResult.exceptionOrNull()?.message ?: "Failed to send prompt"
+                appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
+                taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
+            }
+        }
+
+        return Result.success(taskId)
+    }
+
+    suspend fun sendMessageInTask(taskId: String, message: String) {
+        val trimmed = message.trim()
+        if (trimmed.isEmpty()) return
+        val task = taskDao.getById(taskId) ?: return
+        val project = projectDao.getById(task.projectId) ?: return
+
+        appendEntry(taskId, TimelineRole.USER, trimmed)
+        val wasRunning = task.status == TaskStatus.RUNNING || task.status == TaskStatus.WAITING_APPROVAL
+        if (!wasRunning) {
+            taskDao.updateStatus(taskId, TaskStatus.RUNNING, "Resuming Pi session...", unread = false)
+        }
+
+        scope.launch {
+            if (!wasRunning) {
+                val boot = prepareRuntimeAndSession(task, project, newSession = task.piSessionFilePath == null)
+                if (boot.isFailure) {
+                    val msg = boot.exceptionOrNull()?.message ?: "Failed to resume Pi session"
+                    appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
+                    taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
+                    return@launch
+                }
+            }
+            val result = piRuntime.sendPrompt(
+                taskId = taskId,
+                message = trimmed,
+                streamingBehavior = if (wasRunning) "steer" else null
+            )
+            if (result.isFailure) {
+                val msg = result.exceptionOrNull()?.message ?: "Failed to send message"
+                appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
+                taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
+            }
+        }
+    }
+
+    suspend fun stopTask(taskId: String) {
+        taskDao.updateStatus(taskId, TaskStatus.STOPPED, "Stopped by user", unread = false)
+        piRuntime.abortRun()
+        AgentForegroundService.stop(context)
+    }
+
+    suspend fun approveRequest(requestId: String, approved: Boolean) {
+        val req = piRuntime.pendingApproval.value
+        piRuntime.respondToApproval(requestId, approved)
+        if (req != null) {
+            taskDao.updateStatus(
+                req.taskId,
+                TaskStatus.RUNNING,
+                if (approved) "Approved — continuing execution" else "Denied by user",
+                unread = false
+            )
+        }
+    }
+
+    suspend fun refreshProjectDiffs(project: ProjectEntity): WorkspaceDiffReport {
+        val report = diffEngine.inspectWorkspaceChanges(project.rootPath)
+        _workspaceDiffs.value = _workspaceDiffs.value + (project.id to report)
+        return report
+    }
+
+    private suspend fun prepareRuntimeAndSession(
+        task: AgentTaskEntity,
+        project: ProjectEntity,
+        newSession: Boolean
+    ): Result<Unit> {
+        val start = piRuntime.ensureStarted()
+        if (start.isFailure) return start
+
+        val creds = keystoreVault.getAllCredentials()
+        piRuntime.syncCredentials(creds)
+        val settings = settingsRepository.settingsFlow.first()
+        piRuntime.setApprovalPolicy(settings.approvalPolicy)
+
+        val cred = creds[task.providerId]
+        if (cred == null || (cred.apiKey.isBlank() && task.providerId != "openai-compatible")) {
+            return Result.failure(
+                IllegalStateException("Missing API key for ${task.providerId}. Configure credentials in Settings -> AI.")
+            )
+        }
+
+        val sessionModelId = if (task.providerId == "openai-compatible" && cred.customModelId.isNotBlank()) {
+            cred.customModelId
+        } else {
+            task.modelId
+        }
+
+        return piRuntime.openSession(
+            taskId = task.id,
+            cwd = project.rootPath,
+            sessionFile = task.piSessionFilePath,
+            newSession = newSession,
+            provider = task.providerId,
+            modelId = sessionModelId
+        ).map { }
+    }
+}
