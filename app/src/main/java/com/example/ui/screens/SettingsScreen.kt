@@ -203,9 +203,9 @@ fun SettingsScreen(
                 }
             }
 
-            // AI & Pi Runtime
+            // AI & Runtime
             item(key = "sec_ai") {
-                SettingsGroupCard(title = "AI & Pi Runtime", icon = Icons.Outlined.Memory) {
+                SettingsGroupCard(title = "AI & Runtime", icon = Icons.Outlined.Memory) {
                     // Runtime Status Row
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
@@ -213,7 +213,7 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Embedded Pi Engine",
+                                text = "Air Code Runtime",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = ext.textPrimary
                             )
@@ -226,7 +226,7 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = onBootPiRuntime,
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.testTag("settings_boot_pi_button")
+                            modifier = Modifier.testTag("settings_boot_runtime_button")
                         ) {
                             Text(if (piStatus == PiRuntimeStatus.READY) "Sync" else "Initialize")
                         }
