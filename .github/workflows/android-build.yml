@@ -28,6 +28,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Inspect bundled agent settings API
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/pi-runtime-inspect"
+          unzip -q app/src/main/assets/pi-runtime.zip -d "${RUNNER_TEMP}/pi-runtime-inspect"
+          echo "=== settingsManager.set references ==="
+          grep -R -n -I -C 3 --include='*.mjs' --include='*.js' --include='*.cjs' 'settingsManager\.set' "${RUNNER_TEMP}/pi-runtime-inspect" | head -240 || true
+          echo "=== runtime host entry points ==="
+          find "${RUNNER_TEMP}/pi-runtime-inspect" -maxdepth 2 -type f \( -name 'aircode-host.mjs' -o -name 'package.json' \) -print
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
