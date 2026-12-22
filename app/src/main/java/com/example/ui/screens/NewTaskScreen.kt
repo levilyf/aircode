@@ -48,7 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ProjectEntity
-import com.example.pi.PiProvidersCatalog
+import com.example.runtime.ModelProvidersCatalog
 import com.example.ui.components.AirCodeMark
 import com.example.ui.theme.LocalAirCodeColors
 
@@ -87,7 +87,7 @@ fun NewTaskScreen(
         }
     }
 
-    val providerDesc = remember(selectedProviderId) { PiProvidersCatalog.findProvider(selectedProviderId) }
+    val providerDesc = remember(selectedProviderId) { ModelProvidersCatalog.findProvider(selectedProviderId) }
 
     Column(
         modifier = modifier
@@ -138,7 +138,7 @@ fun NewTaskScreen(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Pi runs directly on-device inside your workspace.",
+                text = "Air Code runs directly on-device inside your workspace.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = ext.textSecondary
             )
@@ -192,7 +192,7 @@ fun NewTaskScreen(
                     expanded = showModelMenu,
                     onDismissRequest = { showModelMenu = false }
                 ) {
-                    PiProvidersCatalog.providers.forEach { provider ->
+                    ModelProvidersCatalog.providers.forEach { provider ->
                         provider.defaultModels.take(2).forEach { model ->
                             DropdownMenuItem(
                                 text = { Text("${provider.displayName} · $model") },
@@ -353,7 +353,7 @@ fun NewTaskScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.ArrowUpward,
-                                contentDescription = "Start Pi agent",
+                                contentDescription = "Start agent",
                                 tint = if (canSubmit) MaterialTheme.colorScheme.onPrimary else ext.textSecondary,
                                 modifier = Modifier.size(20.dp)
                             )
