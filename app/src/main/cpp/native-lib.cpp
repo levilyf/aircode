@@ -104,7 +104,10 @@ Java_com_example_pi_NodeNativeBridge_nativeStartNodeWithArguments(
     }
 
     std::vector<char> argsBuffer(totalLength);
-    std::vector<char*> argv(argc);
+    // node::Start follows the C argv contract: argv[argc] must be nullptr.
+    // The previous argc-sized vector left that sentinel out of bounds, allowing
+    // native argument parsing to read past the vector and potentially crash.
+    std::vector<char*> argv(static_cast<size_t>(argc) + 1, nullptr);
     char* current = argsBuffer.data();
     for (jsize i = 0; i < argc; i++) {
         std::memcpy(current, argStrings[i].c_str(), argStrings[i].size() + 1);
