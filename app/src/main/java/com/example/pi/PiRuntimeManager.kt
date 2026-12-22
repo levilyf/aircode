@@ -50,29 +50,29 @@ import java.util.zip.ZipInputStream
  * JSONL bridge. Never fabricates agent output or progress: every event flows directly
  * from the embedded @mariozechner/pi-coding-agent host.
  */
-class PiRuntimeManager(private val context: Context) {
+class PiRuntimeManager(private val context: Context) : AgentRuntime {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
     private val startMutex = Mutex()
     private val writeMutex = Mutex()
 
     private val _status = MutableStateFlow(PiRuntimeStatus.NOT_STARTED)
-    val status: StateFlow<PiRuntimeStatus> = _status.asStateFlow()
+    override val status: StateFlow<PiRuntimeStatus> = _status.asStateFlow()
 
     private val _statusMessage = MutableStateFlow("Runtime not started")
-    val statusMessage: StateFlow<String> = _statusMessage.asStateFlow()
+    override val statusMessage: StateFlow<String> = _statusMessage.asStateFlow()
 
     private val _nodeVersion = MutableStateFlow<String?>(null)
-    val nodeVersion: StateFlow<String?> = _nodeVersion.asStateFlow()
+    override val nodeVersion: StateFlow<String?> = _nodeVersion.asStateFlow()
 
     private val _availableModels = MutableStateFlow<List<PiModelInfo>>(emptyList())
-    val availableModels: StateFlow<List<PiModelInfo>> = _availableModels.asStateFlow()
+    override val availableModels: StateFlow<List<PiModelInfo>> = _availableModels.asStateFlow()
 
     private val _events = MutableSharedFlow<PiStreamEvent>(extraBufferCapacity = 128)
-    val events: SharedFlow<PiStreamEvent> = _events.asSharedFlow()
+    override val events: SharedFlow<PiStreamEvent> = _events.asSharedFlow()
 
     private val _pendingApproval = MutableStateFlow<PiApprovalRequest?>(null)
-    val pendingApproval: StateFlow<PiApprovalRequest?> = _pendingApproval.asStateFlow()
+    override val pendingApproval: StateFlow<PiApprovalRequest?> = _pendingApproval.asStateFlow()
 
     @Volatile
     private var activeTaskId: String = ""
@@ -86,7 +86,7 @@ class PiRuntimeManager(private val context: Context) {
     private val defaultWorkspaceDir = File(context.filesDir, "workspaces")
     private val ipcInfoFile = File(context.filesDir, "pi-ipc.json")
 
-    suspend fun ensureStarted(): Result<Unit> = startMutex.withLock {
+    override suspend fun ensureStarted(): Result<Unit> = startMutex.withLock {
         if (_status.value == PiRuntimeStatus.READY && socket?.isConnected == true && socket?.isClosed == false) {
             return Result.success(Unit)
         }
@@ -261,7 +261,7 @@ class PiRuntimeManager(private val context: Context) {
         _nodeVersion.value = authResponse["data"]?.jsonObject?.get("nodeVersion")?.jsonPrimitive?.contentOrNull
     }
 
-    suspend fun syncCredentials(credentials: Map<String, ProviderCredential>) {
+    override suspend fun syncCredentials(credentials: Map<String, ProviderCredential>) {
         if (_status.value != PiRuntimeStatus.READY) return
         credentials.values.forEach { cred ->
             runCatching {
@@ -279,7 +279,7 @@ class PiRuntimeManager(private val context: Context) {
         refreshModels()
     }
 
-    suspend fun syncSingleCredential(cred: ProviderCredential) {
+    override suspend fun syncSingleCredential(cred: ProviderCredential) {
         if (_status.value != PiRuntimeStatus.READY) return
         runCatching {
             sendCommand(
@@ -295,7 +295,7 @@ class PiRuntimeManager(private val context: Context) {
         }
     }
 
-    suspend fun setApprovalPolicy(policy: ApprovalPolicy) {
+    override suspend fun setApprovalPolicy(policy: ApprovalPolicy) {
         if (_status.value != PiRuntimeStatus.READY) return
         runCatching {
             sendCommand(
@@ -307,7 +307,7 @@ class PiRuntimeManager(private val context: Context) {
         }
     }
 
-    suspend fun refreshModels() {
+    override suspend fun refreshModels() {
         runCatching {
             val resp = sendCommand(buildJsonObject { put("type", "get_available_models") })
             val modelsArr = resp["data"]?.jsonObject?.get("models")?.jsonArray ?: return
@@ -328,7 +328,7 @@ class PiRuntimeManager(private val context: Context) {
         }
     }
 
-    suspend fun openSession(
+    override suspend fun openSession(
         taskId: String,
         cwd: String,
         sessionFile: String?,
@@ -358,7 +358,7 @@ class PiRuntimeManager(private val context: Context) {
         sid to sfile
     }
 
-    suspend fun sendPrompt(
+    override suspend fun sendPrompt(
         taskId: String,
         message: String,
         streamingBehavior: String? = null
@@ -377,7 +377,7 @@ class PiRuntimeManager(private val context: Context) {
         }
     }
 
-    suspend fun setModel(provider: String, modelId: String): Result<Unit> = runCatching {
+    override suspend fun setModel(provider: String, modelId: String): Result<Unit> = runCatching {
         if (_status.value != PiRuntimeStatus.READY) return@runCatching
         val resp = sendCommand(
             buildJsonObject {
@@ -391,7 +391,7 @@ class PiRuntimeManager(private val context: Context) {
         }
     }
 
-    suspend fun abortRun(): Result<Unit> = runCatching {
+    override suspend fun abortRun(): Result<Unit> = runCatching {
         if (_status.value != PiRuntimeStatus.READY) return@runCatching
         _pendingApproval.value?.let { pending ->
             respondToApproval(pending.id, approved = false)
@@ -399,7 +399,7 @@ class PiRuntimeManager(private val context: Context) {
         sendCommand(buildJsonObject { put("type", "abort") })
     }
 
-    suspend fun respondToApproval(requestId: String, approved: Boolean) {
+    override suspend fun respondToApproval(requestId: String, approved: Boolean) {
         if (_pendingApproval.value?.id == requestId) {
             _pendingApproval.value = null
         }
