@@ -505,7 +505,7 @@ fun SettingsScreen(
     if (showLicenseDialog) {
         val licenseText = remember {
             runCatching {
-                context.resources.openRawResource(R.raw.pi_license).bufferedReader().use { it.readText() }
+                context.resources.openRawResource(R.raw.third_party_agent_license).bufferedReader().use { it.readText() }
             }.getOrDefault("MIT License — Copyright (c) 2026 Earendil Inc. (badlogic/pi-mono)")
         }
         AlertDialog(
