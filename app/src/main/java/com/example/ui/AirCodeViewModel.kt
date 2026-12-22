@@ -13,9 +13,9 @@ import com.example.data.security.AppSettings
 import com.example.data.security.ApprovalPolicy
 import com.example.data.security.ProviderCredential
 import com.example.data.security.ThemeMode
-import com.example.pi.PiApprovalRequest
-import com.example.pi.PiModelInfo
-import com.example.pi.PiRuntimeStatus
+import com.example.runtime.AgentApprovalRequest
+import com.example.runtime.AgentModelInfo
+import com.example.runtime.AgentRuntimeStatus
 import com.example.workspace.FileTreeNode
 import com.example.workspace.ProjectTemplate
 import com.example.workspace.SearchMatch
@@ -71,11 +71,11 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     val allTasks: StateFlow<List<AgentTaskEntity>> = taskDao.observeAllTasks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val piStatus: StateFlow<PiRuntimeStatus> = agentRuntime.status
-    val piStatusMessage: StateFlow<String> = agentRuntime.statusMessage
-    val piNodeVersion: StateFlow<String?> = agentRuntime.nodeVersion
-    val availableModels: StateFlow<List<PiModelInfo>> = agentRuntime.availableModels
-    val pendingApproval: StateFlow<PiApprovalRequest?> = agentRuntime.pendingApproval
+    val runtimeStatus: StateFlow<AgentRuntimeStatus> = agentRuntime.status
+    val runtimeStatusMessage: StateFlow<String> = agentRuntime.statusMessage
+    val runtimeNodeVersion: StateFlow<String?> = agentRuntime.nodeVersion
+    val availableModels: StateFlow<List<AgentModelInfo>> = agentRuntime.availableModels
+    val pendingApproval: StateFlow<AgentApprovalRequest?> = agentRuntime.pendingApproval
     val workspaceDiffs: StateFlow<Map<String, WorkspaceDiffReport>> = coordinator.workspaceDiffs
     val terminalState: StateFlow<TerminalState> = terminalManager.state
 
