@@ -6,6 +6,7 @@ import com.example.data.security.KeystoreVault
 import com.example.data.security.SettingsRepository
 import com.example.domain.AgentCoordinator
 import com.example.pi.PiRuntimeManager
+import com.example.domain.AgentRuntime
 import com.example.service.AgentNotificationHelper
 import com.example.workspace.GitDiffEngine
 import com.example.workspace.TerminalSessionManager
@@ -24,7 +25,7 @@ class AirCodeApplication : Application() {
         private set
     lateinit var terminalSessionManager: TerminalSessionManager
         private set
-    lateinit var piRuntimeManager: PiRuntimeManager
+    lateinit var agentRuntime: AgentRuntime
         private set
     lateinit var agentCoordinator: AgentCoordinator
         private set
@@ -38,7 +39,7 @@ class AirCodeApplication : Application() {
         workspaceManager = WorkspaceManager(this)
         gitDiffEngine = GitDiffEngine()
         terminalSessionManager = TerminalSessionManager()
-        piRuntimeManager = PiRuntimeManager(this)
+        agentRuntime = PiRuntimeManager(this)
         agentCoordinator = AgentCoordinator(
             context = this,
             projectDao = database.projectDao(),
@@ -46,7 +47,7 @@ class AirCodeApplication : Application() {
             timelineDao = database.chatTimelineDao(),
             settingsRepository = settingsRepository,
             keystoreVault = keystoreVault,
-            piRuntime = piRuntimeManager,
+            agentRuntime = agentRuntime,
             diffEngine = gitDiffEngine
         )
     }
