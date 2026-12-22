@@ -59,7 +59,7 @@ interface AgentTaskDao {
     )
 
     @Query("UPDATE agent_tasks SET piSessionId = :sessionId, piSessionFilePath = :sessionFilePath, updatedAt = :updatedAt WHERE id = :taskId")
-    suspend fun updatePiSession(
+    suspend fun updateAgentSession(
         taskId: String,
         sessionId: String?,
         sessionFilePath: String?,
