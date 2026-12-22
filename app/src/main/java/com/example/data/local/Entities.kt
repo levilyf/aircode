@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -41,8 +42,8 @@ data class ProjectEntity(
 data class AgentTaskEntity(
     @PrimaryKey val id: String,
     val projectId: String,
-    val piSessionId: String? = null,
-    val piSessionFilePath: String? = null,
+    @ColumnInfo(name = "piSessionId") val agentSessionId: String? = null,
+    @ColumnInfo(name = "piSessionFilePath") val agentSessionFilePath: String? = null,
     val title: String,
     val status: TaskStatus = TaskStatus.IDLE,
     val isPinned: Boolean = false,
