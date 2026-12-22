@@ -333,7 +333,7 @@ class AgentCoordinator(
                 taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
                 return@launch
             }
-            val sendResult = piRuntime.sendPrompt(taskId, trimmed)
+            val sendResult = agentRuntime.sendPrompt(taskId, trimmed)
             if (sendResult.isFailure) {
                 val msg = sendResult.exceptionOrNull()?.message ?: "Failed to send prompt"
                 appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
@@ -366,7 +366,7 @@ class AgentCoordinator(
                     return@launch
                 }
             }
-            val result = piRuntime.sendPrompt(
+            val result = agentRuntime.sendPrompt(
                 taskId = taskId,
                 message = trimmed,
                 streamingBehavior = if (wasRunning) "steer" else null
@@ -381,13 +381,13 @@ class AgentCoordinator(
 
     suspend fun stopTask(taskId: String) {
         taskDao.updateStatus(taskId, TaskStatus.STOPPED, "Stopped by user", unread = false)
-        piRuntime.abortRun()
+        agentRuntime.abortRun()
         AgentForegroundService.stop(context)
     }
 
     suspend fun approveRequest(requestId: String, approved: Boolean) {
-        val req = piRuntime.pendingApproval.value
-        piRuntime.respondToApproval(requestId, approved)
+        val req = agentRuntime.pendingApproval.value
+        agentRuntime.respondToApproval(requestId, approved)
         if (req != null) {
             taskDao.updateStatus(
                 req.taskId,
@@ -409,13 +409,13 @@ class AgentCoordinator(
         project: ProjectEntity,
         newSession: Boolean
     ): Result<Unit> {
-        val start = piRuntime.ensureStarted()
+        val start = agentRuntime.ensureStarted()
         if (start.isFailure) return start
 
         val creds = keystoreVault.getAllCredentials()
-        piRuntime.syncCredentials(creds)
+        agentRuntime.syncCredentials(creds)
         val settings = settingsRepository.settingsFlow.first()
-        piRuntime.setApprovalPolicy(settings.approvalPolicy)
+        agentRuntime.setApprovalPolicy(settings.approvalPolicy)
 
         val cred = creds[task.providerId]
         if (cred == null || (cred.apiKey.isBlank() && task.providerId != "openai-compatible")) {
@@ -430,7 +430,7 @@ class AgentCoordinator(
             task.modelId
         }
 
-        return piRuntime.openSession(
+        return agentRuntime.openSession(
             taskId = task.id,
             cwd = project.rootPath,
             sessionFile = task.piSessionFilePath,
