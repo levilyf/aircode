@@ -65,8 +65,12 @@ class WorkspaceManager(private val context: Context) {
                 }
                 val repoName = customName?.takeIf { it.isNotBlank() }
                     ?: trimmed.substringAfterLast('/').removeSuffix(".git").ifBlank { "cloned-repo" }
+                val safeRepoName = repoName.trim()
+                    .replace(Regex("[^a-zA-Z0-9._-]"), "-")
+                    .trim('.', '-')
+                    .ifBlank { "cloned-repo" }
                 val id = UUID.randomUUID().toString()
-                val root = File(workspacesRoot, "${repoName}-${id.take(6)}").apply { mkdirs() }
+                val root = resolveWorkspaceChild("${safeRepoName}-${id.take(6)}").apply { mkdirs() }
 
                 val git = Git.cloneRepository()
                     .setURI(trimmed)
@@ -90,7 +94,13 @@ class WorkspaceManager(private val context: Context) {
         withContext(Dispatchers.IO) {
             runCatching {
                 val fileName = resolveDisplayName(uri) ?: "imported_${System.currentTimeMillis()}"
-                val dest = File(project.rootPath, fileName)
+                val root = File(project.rootPath).canonicalFile
+                val safeFileName = File(fileName).name
+                require(safeFileName.isNotBlank() && safeFileName != "." && safeFileName != "..") {
+                    "Invalid imported file name"
+                }
+                val dest = File(root, safeFileName).canonicalFile
+                require(dest.parentFile == root) { "Imported file must stay inside the workspace" }
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     dest.outputStream().use { output -> input.copyTo(output) }
                 } ?: error("Unable to open selected file")
@@ -102,8 +112,15 @@ class WorkspaceManager(private val context: Context) {
         withContext(Dispatchers.IO) {
             runCatching {
                 val clean = name.trim()
-                require(clean.isNotBlank() && !clean.contains("..")) { "Invalid name" }
-                val target = File(parentDir, clean)
+                val segments = clean.split('/', '\\')
+                require(clean.isNotBlank() && segments.none { it.isBlank() || it == "." || it == ".." }) {
+                    "Invalid name"
+                }
+                val parent = File(parentDir).canonicalFile
+                val target = File(parent, clean).canonicalFile
+                require(isWithinDirectory(parent, target) && target != parent) {
+                    "Entry must stay inside the workspace"
+                }
                 if (isDirectory) {
                     target.mkdirs()
                 } else {
@@ -120,10 +137,14 @@ class WorkspaceManager(private val context: Context) {
         depth: Int,
         gitStatusMap: Map<String, String>
     ): List<FileTreeNode> = withContext(Dispatchers.IO) {
-        val root = File(projectRoot)
-        val dir = File(directoryPath)
-        if (!dir.exists() || !dir.isDirectory) return@withContext emptyList()
-        val children = dir.listFiles()?.filter { it.name != ".git" } ?: return@withContext emptyList()
+        val root = File(projectRoot).canonicalFile
+        val dir = File(directoryPath).canonicalFile
+        if (!isWithinDirectory(root, dir) || !dir.exists() || !dir.isDirectory) {
+            return@withContext emptyList()
+        }
+        val children = dir.listFiles()
+            ?.filter { it.name != ".git" && isWithinDirectory(root, it) }
+            ?: return@withContext emptyList()
         children
             .sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
             .map { file ->
@@ -144,13 +165,13 @@ class WorkspaceManager(private val context: Context) {
         withContext(Dispatchers.IO) {
             val q = query.trim()
             if (q.isEmpty()) return@withContext emptyList()
-            val root = File(projectRoot)
+            val root = File(projectRoot).canonicalFile
             if (!root.exists()) return@withContext emptyList()
 
             val results = mutableListOf<SearchMatch>()
             root.walkTopDown()
-                .onEnter { it.name != ".git" && it.name != "node_modules" && it.name != "build" }
-                .filter { it.isFile && it.length() < 512 * 1024 }
+                .onEnter { it.name != ".git" && it.name != "node_modules" && it.name != "build" && isWithinDirectory(root, it) }
+                .filter { isWithinDirectory(root, it) && it.isFile && it.length() < 512 * 1024 }
                 .forEach { file ->
                     if (results.size >= 150) return@forEach
                     val rel = file.relativeTo(root).path.replace(File.separatorChar, '/')
@@ -187,7 +208,26 @@ class WorkspaceManager(private val context: Context) {
     }
 
     suspend fun deleteProjectDirectory(rootPath: String) = withContext(Dispatchers.IO) {
-        File(rootPath).deleteRecursively()
+        val workspaceRoot = workspacesRoot.canonicalFile
+        val target = File(rootPath).canonicalFile
+        if (target != workspaceRoot && isWithinDirectory(workspaceRoot, target)) {
+            target.deleteRecursively()
+        }
+    }
+
+    private fun resolveWorkspaceChild(name: String): File {
+        val root = workspacesRoot.canonicalFile
+        val target = File(root, name).canonicalFile
+        require(isWithinDirectory(root, target) && target != root) {
+            "Workspace path must stay inside the workspaces directory"
+        }
+        return target
+    }
+
+    private fun isWithinDirectory(root: File, candidate: File): Boolean {
+        val rootPath = root.canonicalFile.path
+        val candidatePath = candidate.canonicalFile.path
+        return candidatePath == rootPath || candidatePath.startsWith(rootPath + File.separator)
     }
 
     private fun seedTemplate(root: File, projectName: String, template: ProjectTemplate) {

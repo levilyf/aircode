@@ -189,13 +189,14 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         runtimeDir.mkdirs()
 
         val canonicalRoot = runtimeDir.canonicalPath
+        val canonicalRootPrefix = canonicalRoot + File.separator
         context.assets.open("aircode-runtime.zip").use { assetStream ->
             ZipInputStream(assetStream.buffered()).use { zis ->
                 val buffer = ByteArray(16 * 1024)
                 var entry = zis.nextEntry
                 while (entry != null) {
-                    val outFile = File(runtimeDir, entry.name)
-                    if (!outFile.canonicalPath.startsWith(canonicalRoot)) {
+                    val outFile = File(runtimeDir, entry.name).canonicalFile
+                    if (!outFile.path.startsWith(canonicalRootPrefix)) {
                         throw SecurityException("Unsafe zip entry: ${entry.name}")
                     }
                     if (entry.isDirectory) {
