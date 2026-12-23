@@ -118,7 +118,7 @@ class WorkspaceManager(private val context: Context) {
                 }
                 val parent = File(parentDir).canonicalFile
                 val target = File(parent, clean).canonicalFile
-                require(isWithinDirectory(parent, target) && target != parent) {
+                require(isPathWithinDirectory(parent, target) && target != parent) {
                     "Entry must stay inside the workspace"
                 }
                 if (isDirectory) {
@@ -139,11 +139,11 @@ class WorkspaceManager(private val context: Context) {
     ): List<FileTreeNode> = withContext(Dispatchers.IO) {
         val root = File(projectRoot).canonicalFile
         val dir = File(directoryPath).canonicalFile
-        if (!isWithinDirectory(root, dir) || !dir.exists() || !dir.isDirectory) {
+        if (!isPathWithinDirectory(root, dir) || !dir.exists() || !dir.isDirectory) {
             return@withContext emptyList()
         }
         val children = dir.listFiles()
-            ?.filter { it.name != ".git" && isWithinDirectory(root, it) }
+            ?.filter { it.name != ".git" && isPathWithinDirectory(root, it) }
             ?: return@withContext emptyList()
         children
             .sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
@@ -170,8 +170,8 @@ class WorkspaceManager(private val context: Context) {
 
             val results = mutableListOf<SearchMatch>()
             root.walkTopDown()
-                .onEnter { it.name != ".git" && it.name != "node_modules" && it.name != "build" && isWithinDirectory(root, it) }
-                .filter { isWithinDirectory(root, it) && it.isFile && it.length() < 512 * 1024 }
+                .onEnter { it.name != ".git" && it.name != "node_modules" && it.name != "build" && isPathWithinDirectory(root, it) }
+                .filter { isPathWithinDirectory(root, it) && it.isFile && it.length() < 512 * 1024 }
                 .forEach { file ->
                     if (results.size >= 150) return@forEach
                     val rel = file.relativeTo(root).path.replace(File.separatorChar, '/')
@@ -210,7 +210,7 @@ class WorkspaceManager(private val context: Context) {
     suspend fun deleteProjectDirectory(rootPath: String) = withContext(Dispatchers.IO) {
         val workspaceRoot = workspacesRoot.canonicalFile
         val target = File(rootPath).canonicalFile
-        if (target != workspaceRoot && isWithinDirectory(workspaceRoot, target)) {
+        if (target != workspaceRoot && isPathWithinDirectory(workspaceRoot, target)) {
             target.deleteRecursively()
         }
     }
@@ -218,17 +218,13 @@ class WorkspaceManager(private val context: Context) {
     private fun resolveWorkspaceChild(name: String): File {
         val root = workspacesRoot.canonicalFile
         val target = File(root, name).canonicalFile
-        require(isWithinDirectory(root, target) && target != root) {
+        require(isPathWithinDirectory(root, target) && target != root) {
             "Workspace path must stay inside the workspaces directory"
         }
         return target
     }
 
-    private fun isWithinDirectory(root: File, candidate: File): Boolean {
-        val rootPath = root.canonicalFile.path
-        val candidatePath = candidate.canonicalFile.path
-        return candidatePath == rootPath || candidatePath.startsWith(rootPath + File.separator)
-    }
+
 
     private fun seedTemplate(root: File, projectName: String, template: ProjectTemplate) {
         when (template) {
@@ -297,4 +293,10 @@ class WorkspaceManager(private val context: Context) {
         }
         return uri.lastPathSegment?.substringAfterLast('/')
     }
+}
+
+internal fun isPathWithinDirectory(root: File, candidate: File): Boolean {
+    val rootPath = root.canonicalFile.path
+    val candidatePath = candidate.canonicalFile.path
+    return candidatePath == rootPath || candidatePath.startsWith(rootPath + File.separator)
 }

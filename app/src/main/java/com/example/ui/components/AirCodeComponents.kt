@@ -227,12 +227,12 @@ fun TaskStatusDot(
         label = "pulse_alpha"
     )
 
-    when (status) {
-        TaskStatus.RUNNING -> {
-            Box(
-                modifier = modifier.size(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
+    Box(
+        modifier = modifier.size(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        when (status) {
+            TaskStatus.RUNNING -> {
                 Box(
                     modifier = Modifier
                         .size(10.dp)
@@ -240,32 +240,47 @@ fun TaskStatusDot(
                         .background(ext.accentBlue.copy(alpha = pulseAlpha))
                 )
             }
-        }
-        TaskStatus.WAITING_APPROVAL -> {
-            Box(
-                modifier = modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(ext.statusWarning)
-            )
-        }
-        TaskStatus.FAILED -> {
-            Box(
-                modifier = modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(ext.statusDanger)
-            )
-        }
-        else -> {
-            if (hasUnread) {
+            TaskStatus.WAITING_APPROVAL -> {
                 Box(
-                    modifier = modifier
-                        .size(8.dp)
+                    modifier = Modifier
+                        .size(10.dp)
                         .clip(CircleShape)
-                        .background(ext.accentBlue)
+                        .background(ext.statusWarning)
                 )
             }
+            TaskStatus.FAILED -> {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(ext.statusDanger)
+                )
+            }
+            else -> {
+                if (hasUnread) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(ext.accentBlue)
+                    )
+                }
+            }
+        }
+
+        if (hasUnread && (
+                status == TaskStatus.RUNNING ||
+                    status == TaskStatus.WAITING_APPROVAL ||
+                    status == TaskStatus.FAILED
+            )
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(ext.accentBlue)
+            )
         }
     }
 }
