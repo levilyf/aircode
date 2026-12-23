@@ -63,9 +63,12 @@ fun AgentsScreen(
 
     val activeTasks = remember(tasks) { tasks.filter { it.status == TaskStatus.RUNNING } }
     val waitingTasks = remember(tasks) { tasks.filter { it.status == TaskStatus.WAITING_APPROVAL } }
+    val idleTasks = remember(tasks) { tasks.filter { it.status == TaskStatus.IDLE } }
     val finishedTasks = remember(tasks) {
         tasks.filter {
-            it.status != TaskStatus.RUNNING && it.status != TaskStatus.WAITING_APPROVAL
+            it.status == TaskStatus.COMPLETED ||
+                it.status == TaskStatus.FAILED ||
+                it.status == TaskStatus.STOPPED
         }
     }
 
@@ -202,10 +205,29 @@ fun AgentsScreen(
                     }
                 }
 
+                if (idleTasks.isNotEmpty()) {
+                    item(key = "hdr_idle_agents") {
+                        Text(
+                            text = "Idle",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ext.textSecondary,
+                            modifier = Modifier.padding(top = 12.dp)
+                        )
+                    }
+                    items(idleTasks, key = { "i_${it.id}" }) { task ->
+                        ActivityTaskRow(
+                            task = task,
+                            projectName = projectMap[task.projectId]?.name ?: "Workspace",
+                            onOpen = { onOpenTask(task.id) },
+                            onStop = null
+                        )
+                    }
+                }
+
                 if (finishedTasks.isNotEmpty()) {
                     item(key = "hdr_completed_agents") {
                         Text(
-                            text = "Completed & Stopped",
+                            text = "Finished",
                             style = MaterialTheme.typography.labelMedium,
                             color = ext.textSecondary,
                             modifier = Modifier.padding(top = 12.dp)

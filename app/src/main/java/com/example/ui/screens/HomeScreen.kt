@@ -619,12 +619,42 @@ private fun TaskListRow(
             Spacer(modifier = Modifier.width(8.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (task.status == TaskStatus.RUNNING ||
-                    task.status == TaskStatus.WAITING_APPROVAL ||
-                    task.status == TaskStatus.FAILED ||
-                    task.hasUnreadUpdates
-                ) {
-                    TaskStatusDot(status = task.status, hasUnread = task.hasUnreadUpdates)
+                val statusLabel = when (task.status) {
+                    TaskStatus.RUNNING -> "Running"
+                    TaskStatus.WAITING_APPROVAL -> "Needs approval"
+                    TaskStatus.FAILED -> "Failed"
+                    TaskStatus.COMPLETED -> "Completed"
+                    TaskStatus.STOPPED -> "Stopped"
+                    TaskStatus.IDLE -> ""
+                }
+                if (statusLabel.isNotBlank()) {
+                    val statusColor = when (task.status) {
+                        TaskStatus.RUNNING -> ext.accentBlue
+                        TaskStatus.WAITING_APPROVAL -> ext.statusWarning
+                        TaskStatus.FAILED -> ext.statusDanger
+                        TaskStatus.COMPLETED -> ext.statusSuccess
+                        TaskStatus.STOPPED -> ext.textSecondary
+                        TaskStatus.IDLE -> ext.textSecondary
+                    }
+                    val statusBackground = when (task.status) {
+                        TaskStatus.RUNNING -> ext.accentBlueTint
+                        TaskStatus.WAITING_APPROVAL -> ext.statusWarning.copy(alpha = 0.12f)
+                        TaskStatus.FAILED -> ext.statusDanger.copy(alpha = 0.12f)
+                        TaskStatus.COMPLETED -> ext.statusSuccess.copy(alpha = 0.12f)
+                        TaskStatus.STOPPED -> ext.subtleSurface
+                        TaskStatus.IDLE -> ext.subtleSurface
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = statusBackground
+                    ) {
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
+                    }
                 } else {
                     Text(
                         text = formatRelativeTime(task.updatedAt),
