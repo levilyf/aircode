@@ -562,10 +562,10 @@ fun ProjectExplorerScreen(
                                 }
                             }
                             .padding(
-                                start = (16 + node.depth * 18).dp,
+                                start = (16 + node.depth * 16).dp,
                                 end = 16.dp,
-                                top = 10.dp,
-                                bottom = 10.dp
+                                top = 8.dp,
+                                bottom = 8.dp
                             )
                             .testTag("explorer_node_${node.relativePath}"),
                         verticalAlignment = Alignment.CenterVertically

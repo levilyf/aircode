@@ -113,12 +113,24 @@ fun CodeEditorScreen(
             IconButton(onClick = onBack, modifier = Modifier.testTag("editor_back_button")) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = ext.textPrimary)
             }
-            Text(
-                text = activeTab?.name ?: "Code Editor",
-                style = MaterialTheme.typography.titleMedium,
-                color = ext.textPrimary,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = activeTab?.name ?: "Code Editor",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ext.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (activeTab != null) {
+                    Text(
+                        text = activeTab.path,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ext.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             IconButton(
                 onClick = { showSearch = !showSearch },
                 modifier = Modifier.testTag("editor_search_button")
