@@ -33,7 +33,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.ui.AirCodeViewModel
-import com.example.ui.components.FloatingTabBar
+import com.example.ui.components.AppBottomNavigation
 import com.example.ui.components.TopTab
 import com.example.ui.navigation.AirCodeRoute
 import com.example.ui.screens.AgentWorkspaceScreen
@@ -110,7 +110,7 @@ fun AirCodeAppRoot(
                     hostState = snackbarHostState,
                     modifier = Modifier
                         .navigationBarsPadding()
-                        .padding(bottom = if (topTab != null) 64.dp else 12.dp)
+                        .padding(bottom = if (topTab != null) 78.dp else 12.dp)
                 )
             }
         ) { _ ->
@@ -277,6 +277,7 @@ fun AirCodeAppRoot(
 
                     composable<AirCodeRoute.NewTask> { entry ->
                         val projects by vm.projects.collectAsStateWithLifecycle()
+                        val availableModels by vm.availableModels.collectAsStateWithLifecycle()
                         val route = entry.toRoute<AirCodeRoute.NewTask>()
                         NewTaskScreen(
                             initialPrompt = route.initialPrompt,
@@ -284,6 +285,7 @@ fun AirCodeAppRoot(
                             projects = projects,
                             selectedProviderId = settings.selectedProviderId,
                             selectedModelId = settings.selectedModelId,
+                            availableModels = availableModels,
                             onSelectModel = vm::updateSelectedModel,
                             onImportAttachment = { proj, uri -> vm.importFileToProject(proj, uri) },
                             onCreateWorkspaceShortcut = {
@@ -444,14 +446,8 @@ fun AirCodeAppRoot(
 
                 // Compact phones use the floating tab bar; expanded Android layouts use a navigation rail.
                 if (topTab != null && !expandedNavigation) {
-                    val allTasks by vm.allTasks.collectAsStateWithLifecycle()
-                    val activeAgentCount = allTasks.count {
-                        it.status == com.example.data.local.TaskStatus.RUNNING ||
-                            it.status == com.example.data.local.TaskStatus.WAITING_APPROVAL
-                    }
-                    FloatingTabBar(
+                    AppBottomNavigation(
                         selectedTab = topTab,
-                        waitingOrRunningCount = activeAgentCount,
                         onSelectTab = { target ->
                             val destination = when (target) {
                                 TopTab.HOME -> AirCodeRoute.Home

@@ -17,14 +17,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -119,14 +119,13 @@ enum class TopTab(
 ) {
     HOME("Home", Icons.Rounded.Home, Icons.Outlined.Home, "nav_home"),
     PROJECTS("Projects", Icons.Rounded.Folder, Icons.Outlined.Folder, "nav_projects"),
-    AGENTS("Agents", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_agents"),
+    AGENTS("Agents", Icons.Rounded.Terminal, Icons.Outlined.Terminal, "nav_agents"),
     SETTINGS("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
 }
 
 @Composable
-fun FloatingTabBar(
+fun AppBottomNavigation(
     selectedTab: TopTab,
-    waitingOrRunningCount: Int,
     onSelectTab: (TopTab) -> Unit,
     modifier: Modifier = Modifier
 ) {

@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ProjectEntity
+import com.example.runtime.AgentModelInfo
 import com.example.runtime.ModelProvidersCatalog
 import com.example.ui.theme.LocalAirCodeColors
 
@@ -59,6 +60,7 @@ fun NewTaskScreen(
     projects: List<ProjectEntity>,
     selectedProviderId: String,
     selectedModelId: String,
+    availableModels: List<AgentModelInfo>,
     onSelectModel: (String, String) -> Unit,
     onImportAttachment: (ProjectEntity, Uri) -> Unit,
     onCreateWorkspaceShortcut: () -> Unit,
@@ -197,9 +199,16 @@ fun NewTaskScreen(
                     onDismissRequest = { showModelMenu = false }
                 ) {
                     ModelProvidersCatalog.providers.forEach { provider ->
-                        provider.defaultModels.forEach { model ->
+                        val modelOptions = (
+                            availableModels.filter { it.provider == provider.id }.map { it.id } +
+                                provider.defaultModels
+                            ).distinct()
+                        modelOptions.forEach { model ->
+                            val modelName = availableModels.firstOrNull {
+                                it.provider == provider.id && it.id == model
+                            }?.name?.takeIf { it.isNotBlank() } ?: model
                             DropdownMenuItem(
-                                text = { Text("${provider.displayName} · $model") },
+                                text = { Text("${provider.displayName} · $modelName") },
                                 onClick = {
                                     onSelectModel(provider.id, model)
                                     showModelMenu = false

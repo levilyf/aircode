@@ -315,7 +315,7 @@ fun HomeScreen(
             // Main list content
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = horizontalGutter, end = horizontalGutter, top = 4.dp, bottom = 24.dp)
+                contentPadding = PaddingValues(start = horizontalGutter, end = horizontalGutter, top = 4.dp, bottom = 104.dp)
             ) {
                 item(key = "home_overview") {
                     Column(
