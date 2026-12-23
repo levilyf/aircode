@@ -1803,3 +1803,103 @@ This document now covers two connected interface areas:
 2. **Agent Workspace:** The conversation header, generated title, overflow menu, live status, activity inspection, tool rendering, approvals, Markdown, and Pi runtime integration.
 
 The remaining product areas should be specified in separate sections or companion documents after their actual Antigravity reference behaviour and Air Code runtime capabilities are investigated. Do not treat the current document as the complete Air Code app specification.
+
+---
+
+# 24. Composer execution-permission selector
+
+**Decision:** The composer includes a compact permission selector beside the Send button. The user chooses one of two execution policies before submitting a task.
+
+## 24.1 Placement and appearance
+
+- Place the permission selector in the composer action row, immediately to the left of the Send button.
+- Use a small icon-led pill or compact icon button with a clear selected-state indicator.
+- The selected policy must be visible before the task is sent. Do not hide the active policy only inside a menu.
+- Tapping the control opens a minimal two-option menu or bottom sheet.
+- The menu should explain the practical difference in plain language.
+- Keep the Send button visually distinct and at the far right.
+- On narrow screens, the selector may collapse to an icon plus short label, but its meaning must remain discoverable through an accessible label and the opened menu.
+
+## 24.2 Available policies
+
+### Option A: Run without approval prompts
+
+Suggested label: **Run without restrictions**
+
+Description: The agent does not pause to ask for user approval before executing actions.
+
+Behaviour:
+- Do not show approval prompts for tool operations merely because they are potentially risky.
+- Let the agent proceed using the permissions already granted to the app/runtime and the configured workspace/provider capabilities.
+- Continue to show live activity, tool calls, file changes, command output and errors.
+- Keep Stop available while execution is active.
+- Do not imply that this mode grants permissions the operating system, runtime, provider or workspace has not granted.
+
+### Option B: Ask before risky commands
+
+Suggested label: **Ask before risky commands**
+
+Description: The agent can perform ordinary work, but pauses for confirmation before operations classified as risky.
+
+Behaviour:
+- Ordinary read operations, normal edits, and routine build/test commands may proceed without a prompt, according to the configured tool policy.
+- Ask before destructive file operations, destructive shell commands, sensitive system changes, publishing/deployment, or external actions that can have significant consequences.
+- Display the exact operation, target and relevant scope in the approval surface.
+- Require an explicit Allow or Deny action.
+- Resume only after the runtime confirms the approval decision.
+- Keep the conversation status at **Waiting for approval** until resolved.
+
+This is the recommended default for new users.
+
+## 24.3 Policy persistence and scope
+
+- The selected policy is attached to the task/session at creation time.
+- The chosen policy is visible in the conversation's task metadata.
+- The composer remembers the user's most recently selected policy for the next task, unless the user changes it.
+- Changing the policy in an existing conversation applies to future operations only. It must not retroactively approve an operation already waiting for approval.
+- If the runtime cannot safely change policy during an active operation, disable the selector or explain that the change applies to the next task.
+- The UI must not silently fall back from Ask before risky commands to Run without approval prompts.
+
+## 24.4 Runtime enforcement and safety boundary
+
+The selector is a user-facing policy choice, not a substitute for actual runtime enforcement.
+
+- Pass the selected policy into the agent/runtime session configuration using the existing supported permission mechanism where available.
+- Inspect the Pi-derived runtime's real approval and tool permission APIs before implementing the mapping.
+- Do not implement permission enforcement only in Compose UI.
+- Do not claim that Run without restrictions bypasses Android sandboxing, filesystem access controls, provider restrictions, network permissions, or other operating-system/runtime boundaries.
+- If a tool is unavailable or blocked by a hard system boundary, show the actual restriction and do not present it as an approval prompt that can be bypassed.
+- Record which policy was active when an operation was initiated, where the runtime supports audit metadata.
+
+## 24.5 Accessibility and clarity
+
+- Give the selector an accessible name that includes the selected policy.
+- Do not rely on icon colour alone to communicate the mode.
+- Use a warning/help description for Run without restrictions, since it removes confirmation pauses.
+- Keep the selected option visibly checked in the menu.
+- Avoid ambiguous labels such as just **Safe** or **Auto**.
+
+## 24.6 Acceptance criteria
+
+- [ ] Permission selector appears immediately left of Send in the composer action row.
+- [ ] It offers exactly two choices: Run without restrictions and Ask before risky commands.
+- [ ] The active choice is visible before sending.
+- [ ] Ask before risky commands is the default for first-time users.
+- [ ] The chosen policy is attached to the new task/session.
+- [ ] The selected policy persists as the next-task preference.
+- [ ] Risky operations pause for explicit approval in the ask-first mode.
+- [ ] Run without restrictions removes approval prompts but does not claim to bypass hard OS/runtime/provider boundaries.
+- [ ] The permission decision is enforced by the runtime, not merely represented in the UI.
+- [ ] Changing policy never silently approves an already pending request.
+
+## 24.7 Related decisions now locked
+
+The following decisions are confirmed for this specification:
+
+- Conversation title: generate from the initial prompt using the selected model, with a safe local fallback.
+- Live activity: open a bottom sheet from the current status; allow expansion to a full-screen history when needed.
+- Model usage: display all usage and capability information actually available from the provider/runtime; label unavailable metrics rather than inventing estimates.
+- Actions attachment: provide agent customization/task actions such as skills, goals and plans, with further supported actions discovered from the actual runtime and product capabilities.
+- Delete conversation: delete conversation history only; preserve project files.
+- No-project tasks: support a dedicated temporary workspace, with a later path to save or convert it into a project.
+- Permissions: provide the two composer policies defined in this section.
