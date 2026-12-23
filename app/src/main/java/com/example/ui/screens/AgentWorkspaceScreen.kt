@@ -189,7 +189,7 @@ fun AgentWorkspaceScreen(
             if (project != null && diffReport != null && diffReport.files.isNotEmpty()) {
                 Surface(
                     onClick = { onOpenReviewChanges(project.id) },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = ext.subtleSurface,
                     border = BorderStroke(0.75.dp, ext.hairlineBorder),
                     modifier = Modifier
@@ -305,7 +305,7 @@ fun AgentWorkspaceScreen(
                             horizontalArrangement = Arrangement.End
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = ext.subtleSurface,
                                 modifier = Modifier.widthIn(max = 310.dp)
                             ) {
@@ -329,7 +329,7 @@ fun AgentWorkspaceScreen(
 
                     TimelineRole.ERROR -> {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = ext.diffDeletedBg,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -445,7 +445,7 @@ fun AgentWorkspaceScreen(
                         ) {
                             OutlinedButton(
                                 onClick = { onApprove(req.id, false) },
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.testTag("approval_deny_button")
                             ) {
                                 Text("Deny")
@@ -453,7 +453,7 @@ fun AgentWorkspaceScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Button(
                                 onClick = { onApprove(req.id, true) },
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = ext.accentBlue),
                                 modifier = Modifier.testTag("approval_allow_button")
                             ) {
@@ -467,7 +467,7 @@ fun AgentWorkspaceScreen(
 
         // Compact message composer
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(0.75.dp, ext.hairlineBorder),
             modifier = Modifier

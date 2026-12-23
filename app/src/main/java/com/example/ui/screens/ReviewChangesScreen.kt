@@ -122,7 +122,7 @@ fun ReviewChangesScreen(
             if (files.isNotEmpty() && project?.isGitRepo == true) {
                 OutlinedButton(
                     onClick = { showCommitDialog = true },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.testTag("review_commit_button")
                 ) {
                     Text("Commit")

@@ -130,7 +130,7 @@ fun ProjectsScreen(
             }
             OutlinedButton(
                 onClick = { showCloneDialog = true },
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag("projects_clone_button")
             ) {
                 Icon(Icons.Outlined.AccountTree, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -140,7 +140,7 @@ fun ProjectsScreen(
             Spacer(modifier = Modifier.width(8.dp))
             Button(
                 onClick = { showCreateDialog = true },
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag("projects_new_button")
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -385,7 +385,7 @@ private fun CompactActionPill(
     val ext = LocalAirCodeColors.current
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = ext.subtleSurface,
         border = BorderStroke(0.75.dp, ext.hairlineBorder)
     ) {
