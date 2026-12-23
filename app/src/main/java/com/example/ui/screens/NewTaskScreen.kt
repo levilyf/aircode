@@ -140,13 +140,13 @@ fun NewTaskScreen(
                 .padding(top = 18.dp, bottom = 14.dp)
         ) {
             Text(
-                text = "What are we working on?",
+                text = "Start with a prompt",
                 style = MaterialTheme.typography.headlineLarge,
                 color = ext.textPrimary
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Describe the change, question, or task. Your workspace stays on this device; model requests use the provider you choose.",
+                text = "Describe what you want changed, built, or investigated.",
                 style = MaterialTheme.typography.bodySmall,
                 color = ext.textSecondary
             )
@@ -287,7 +287,7 @@ fun NewTaskScreen(
 
         // Prominent rounded prompt composer
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, ext.hairlineBorder),
             modifier = Modifier
@@ -314,7 +314,7 @@ fun NewTaskScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(112.dp)
+                        .height(168.dp)
                 ) {
                     if (prompt.isEmpty()) {
                         Text(
