@@ -1903,3 +1903,80 @@ The following decisions are confirmed for this specification:
 - Delete conversation: delete conversation history only; preserve project files.
 - No-project tasks: support a dedicated temporary workspace, with a later path to save or convert it into a project.
 - Permissions: provide the two composer policies defined in this section.
+
+## 25. Editable Plan Mode and execution tracking
+
+Plan Mode is a first-class task workflow. It separates deciding what to do from changing project files, so the user can review and shape the work before implementation begins.
+
+### 25.1 Entry points and presentation
+
+- Expose **Create a plan** from the Agent Workspace Actions menu.
+- The agent analyses the request and produces an ordered, structured plan before implementation.
+- Present the plan in the Agent Workspace as a dedicated plan view or panel alongside the conversation. It must remain easy to return to while execution is underway.
+- Keep runtime activity and event history available from the existing activity bottom sheet, which can expand to a full-screen history.
+- Do not create a separate orchestration engine for Plan Mode. Reuse the existing Pi-derived agent/runtime capabilities and add only the product-level plan state and UI required.
+
+### 25.2 Plan creation and editing
+
+- A plan consists of ordered, individually addressable steps.
+- Each step should have a concise title and, when useful, a short description or completion condition.
+- Before execution, the user can add, remove, reorder, and rewrite individual steps.
+- The user must be able to review the complete plan before starting implementation.
+- The agent may explain or propose changes to the plan, but must not silently rewrite the approved scope.
+- Preserve the latest user-edited plan as the source of truth for the execution request.
+
+### 25.3 Explicit execution approval
+
+- Provide a clear **Start implementation** action after the plan is ready.
+- Project-file modifications and implementation work must not begin before the user explicitly selects **Start implementation**.
+- Creating, discussing, or editing a plan must remain a planning-only phase.
+- If the user asks to change the plan before execution, update the plan and keep the task in planning state.
+- Apply the selected composer permission policy when implementation starts; Plan Mode approval is separate from risky-command approval.
+
+### 25.4 Live execution progress
+
+- Show per-step execution states: **Pending**, **In progress**, **Completed**, and **Blocked**.
+- Update step states as execution proceeds, using actual runtime events and results rather than fabricated progress.
+- Make the current step clear and preserve completed steps as visible history.
+- For blocked steps, show the reason and the relevant next action or approval requirement when known.
+- Keep the plan accessible during execution so the user can inspect overall progress without losing the conversation.
+
+### 25.5 Scope changes during execution
+
+- If the agent discovers additional work or a material change in scope, it must surface the proposed plan change to the user.
+- Do not silently add, remove, or materially rewrite approved steps.
+- Clearly distinguish the original approved plan from proposed changes.
+- Continue with already approved work only where it remains safe and coherent; pause work that depends on the unapproved scope change.
+- Record accepted plan changes in the plan and activity history.
+
+### 25.6 State and lifecycle
+
+- Keep planning state distinct from execution state.
+- Persist the plan and its step states with the task so they can be restored when the conversation is reopened.
+- A plan may be revised before execution. Once execution starts, preserve the approved version and record subsequent accepted changes rather than overwriting history.
+- Plan Mode must work for both project-backed tasks and project-independent tasks in the dedicated temporary workspace.
+
+### 25.7 Acceptance criteria
+
+- [ ] **Create a plan** is available from the Agent Workspace Actions menu.
+- [ ] The agent produces an ordered plan before implementation begins.
+- [ ] Users can add, remove, reorder, and rewrite plan steps.
+- [ ] The full plan is reviewable before execution.
+- [ ] No project files are modified before explicit **Start implementation** approval.
+- [ ] Starting implementation executes the user-approved plan and applies the selected composer permission policy.
+- [ ] Each step visibly updates through Pending, In progress, Completed, or Blocked based on real execution state.
+- [ ] Blocked steps show a useful reason when available.
+- [ ] Material scope changes are proposed for user approval and are not silently added.
+- [ ] Plans and progress survive conversation reopening.
+- [ ] Plan Mode works with both project-backed and temporary-workspace tasks.
+
+### 25.8 Locked product decisions
+
+- Plan Mode is editable, not a read-only generated checklist.
+- Users can add, remove, reorder, and rewrite individual steps.
+- **Start implementation** is the explicit boundary between planning and implementation.
+- No project-file changes before that approval.
+- Execution progress is visible per step with Pending, In progress, Completed, and Blocked states.
+- Newly discovered scope changes must be shown for approval rather than silently added.
+- Entry point: Agent Workspace Actions menu.
+- Presentation: accessible from the Agent Workspace during execution; activity history remains in the activity sheet.
