@@ -441,7 +441,63 @@ fun HomeScreen(
             }
         }
 
-        // Search and task creation are available in the top bar; no overlay covers the task list.
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.75.dp, ext.hairlineBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalGutter, vertical = 8.dp)
+                .testTag("home_quick_prompt")
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (quickPrompt.isEmpty()) {
+                        Text(
+                            text = "Ask anything, or start a task",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ext.textSecondary
+                        )
+                    }
+                    BasicTextField(
+                        value = quickPrompt,
+                        onValueChange = { quickPrompt = it },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = ext.textPrimary),
+                        cursorBrush = SolidColor(ext.accentBlue),
+                        maxLines = 3,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                            .testTag("home_quick_prompt_input")
+                    )
+                }
+                val canStart = quickPrompt.isNotBlank()
+                Surface(
+                    onClick = {
+                        onOpenNewTask(quickPrompt.trim())
+                        quickPrompt = ""
+                    },
+                    shape = CircleShape,
+                    color = if (canStart) ext.accentBlue else ext.subtleSurface,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("home_quick_prompt_submit")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowUpward,
+                            contentDescription = "Start task",
+                            tint = if (canStart) Color.White else ext.textSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+        }
 
     }
 }
