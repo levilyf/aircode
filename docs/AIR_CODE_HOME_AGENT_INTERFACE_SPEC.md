@@ -1,20 +1,18 @@
-# Air Code --- Home / Agent Entry Interface Specification
+# Air Code --- App Home, Agent Entry and Agent Workspace Interface Specification
 
 **Document type:** Product UI/UX specification\
 **Status:** Draft for design approval\
 **Platform:** Android, mobile-first\
 **Primary reference:** User-provided Google Antigravity Mobile
 promotional screenshot (`1000616017.jpg`)\
-**Scope:** Home screen, greeting/hero, persistent task composer, context
-attachment menu, project selector, model selector, model management,
-provider configuration, and model usage details.
+**Scope:** App Home (conversation dashboard), Agent Entry, Agent Workspace, task composer, context attachment, project/model selection, provider configuration, permissions, activity, and Plan Mode.
 
 ------------------------------------------------------------------------
 
 ## 1. Product intent
 
-The Air Code home screen is the starting point for creating and
-directing an AI coding task. It should feel calm, spacious, personal,
+The Agent Entry screen is the focused starting point for creating and
+directing a new AI coding task. It is distinct from the app Home screen, which is the conversation dashboard specified in Section 26. It should feel calm, spacious, personal,
 and immediately usable.
 
 The reference image establishes the visual direction:
@@ -36,9 +34,7 @@ model concepts.
 
 ### Primary user outcome
 
-A user should be able to open Air Code, understand that it is ready,
-select a project and model if needed, attach context, write a task, and
-start the agent without navigating through several setup screens.
+A user should be able to enter Agent Entry, select a project and model if needed, attach context, write a task, and start the agent without navigating through several setup screens.
 
 ### Design principle
 
@@ -1980,3 +1976,193 @@ Plan Mode is a first-class task workflow. It separates deciding what to do from 
 - Newly discovered scope changes must be shown for approval rather than silently added.
 - Entry point: Agent Workspace Actions menu.
 - Presentation: accessible from the Agent Workspace during execution; activity history remains in the activity sheet.
+
+
+------------------------------------------------------------------------
+
+## 26. App Home — conversation dashboard
+
+### 26.1 Purpose and screen identity
+
+The app Home screen is the first screen shown when Air Code opens. It is the user's conversation dashboard, not the Agent Entry screen and not the Agent Workspace.
+
+Its primary job is to help users return to existing coding conversations, understand which project those conversations belong to, and start a new conversation quickly.
+
+Keep the interface focused on conversations. Do not turn Home into a generic analytics dashboard or fill it with unrelated project-statistic cards.
+
+### 26.2 Top app bar
+
+The top app bar contains three primary elements:
+
+1. **Air Code logo and workspace selector** on the left.
+2. **Conversation filter** icon.
+3. **Profile** icon.
+
+The logo is the product identity. The workspace selector sits beside it and displays the currently selected scope. The default selection is **All workspaces**.
+
+The app bar must remain compact and consistent in both light and dark themes.
+
+### 26.3 Workspace and project selector
+
+Tapping the workspace selector opens a bottom sheet containing the available workspace scopes and project actions.
+
+The selector supports:
+
+- **All workspaces** — the default scope. Shows conversations across all projects and project-independent conversations.
+- **Individual projects** — selecting a project filters the Home conversation list to conversations associated with that project only.
+- **Add project** — starts the create-project flow.
+- **Clone from GitHub** — starts a repository import/clone flow and then makes the resulting project available in the selector.
+
+Use the term **project** consistently in the UI unless the underlying product model explicitly introduces a separate workspace concept. In this specification, “All workspaces” is the user's global conversation scope, while individual selectable entries are projects. Do not introduce a confusing second hierarchy of workspace containers without a product requirement.
+
+The bottom sheet should:
+
+- Clearly identify the current selection.
+- Show All workspaces at the top.
+- List available projects with readable names and optional repository/branch metadata where useful.
+- Provide clearly separated Add project and Clone from GitHub actions.
+- Support long project lists with scrolling and a clear selected state.
+- Close after a scope is selected, returning to the filtered Home list.
+- Preserve the current selection while navigating into a conversation and back.
+
+### 26.4 Conversation list
+
+The main content area displays the user's conversations as a vertically scrolling list.
+
+When **All workspaces** is selected:
+
+- Show conversations from every project.
+- Also include project-independent conversations that use the temporary/no-project workspace.
+- Each conversation item should identify its title and provide enough secondary context to distinguish it, such as project name and last activity time.
+- Avoid repeating the project name if the conversation is already grouped under a clearly labelled project section. Prefer one consistent presentation pattern rather than mixing grouping and redundant metadata.
+
+When an individual project is selected:
+
+- Show only conversations associated with that project.
+- Do not show conversations from other projects or project-independent tasks.
+- Keep the selected project visible in the app bar so the current filter scope is always clear.
+
+Conversation rows should have a clear title, concise project context when needed, and a human-readable last-activity timestamp. The entire row should be a comfortable touch target and open the existing conversation in Agent Workspace.
+
+Sort conversations by most recently active by default. The filter control can change the sort order as specified below.
+
+### 26.5 Empty states
+
+**All workspaces empty state**
+
+When the user has no conversations anywhere, show a calm, useful empty state explaining that conversations will appear here after they start working with Air Code. Include a primary action to start a conversation, which opens Agent Entry with **No project** selected.
+
+**Individual project empty state**
+
+When the selected project has no related conversations, show:
+
+- A project-aware empty-state title, for example: **No conversations in this project yet**.
+- A short supporting line explaining that conversations created for this project will appear here.
+- A clear primary button: **Create a conversation**.
+
+Tapping **Create a conversation** opens Agent Entry with the selected project already active. Do not make the user select the same project again.
+
+The empty state must not imply that the project has no files or no code. It only means that no conversations are associated with that project.
+
+### 26.6 Conversation filter and sorting
+
+Tapping the filter icon opens a compact menu or bottom sheet with conversation sorting options.
+
+Supported sort options:
+
+- **Name** — alphabetical by conversation title.
+- **Newest first** — most recently created conversations first.
+- **Oldest first** — earliest-created conversations first.
+- **Recently updated** — most recently active conversations first.
+- **Least recently updated** — least recently active conversations first.
+
+Clearly distinguish creation date from last-activity date. Do not label both simply as “date”.
+
+The selected sort option should be visibly indicated and persist when the user changes project scope or leaves and returns to Home. Sorting must not change the underlying conversation data.
+
+### 26.7 Profile entry point
+
+Tapping the profile icon opens the Profile screen.
+
+The Profile screen is intentionally outside the scope of this Home specification and will be planned separately. Do not invent profile fields, account settings, billing screens, or authentication flows here.
+
+### 26.8 Persistent new-conversation composer
+
+A compact prompt composer is anchored near the bottom of Home, above the system navigation/gesture area and respecting keyboard insets.
+
+It should use the same visual language and core composer treatment as the Agent Workspace composer, but its purpose on Home is to start a **new** conversation. It is not the existing-conversation reply composer.
+
+The composer should look like an inviting, lightweight prompt field rather than a large dashboard card. Keep the conversation list scrollable behind/above it, with enough bottom content padding that the last conversation row is never obscured.
+
+When the user taps the prompt field or begins entering text:
+
+1. Open Agent Entry as a new conversation.
+2. Carry the currently selected project scope into Agent Entry.
+3. If **All workspaces** is selected, open Agent Entry with **No project** selected. Do not guess a project from the most recent conversation.
+4. If an individual project is selected, open Agent Entry with that project preselected.
+5. Preserve any text the user entered in the Home composer and transfer it into the Agent Entry composer.
+
+Tapping the Home composer must not create a conversation or start the agent by itself. The user still reviews the Agent Entry context and explicitly sends the task.
+
+### 26.9 Navigation and back behaviour
+
+- Home is the primary landing destination after app launch, subject to any required first-run onboarding or authentication gate defined elsewhere.
+- The main app navigation uses the previously locked bottom navigation architecture for primary destinations: Home, Projects, Agents, and Settings.
+- The Profile screen is opened from the Home app bar and is not automatically added as a fifth bottom-navigation destination.
+- The bottom navigation remains visible on primary top-level screens and is hidden in focused workflows such as Agent Entry, Agent Workspace, Editor, Terminal, and Review Changes.
+- Opening a conversation from Home enters Agent Workspace for that conversation.
+- Back from a conversation returns to Home with the previous project scope and sort selection preserved.
+- Back from Agent Entry returns to the originating screen without losing the selected project scope.
+
+### 26.10 State, filtering and data rules
+
+- The selected project scope and sort preference should survive normal navigation and process recreation.
+- All-workspaces results include project-linked and project-independent conversations.
+- Project-specific results must be filtered by the selected project ID, not by matching project names.
+- A conversation belongs to at most one project unless the data model explicitly supports multi-project conversations in a future product decision.
+- Deleting a conversation removes its conversation/history data according to the existing delete policy; it must not delete project files.
+- Empty states must be based on the actual filtered conversation query, not a stale cached count.
+- Loading, refresh, and error states must be designed without flashing an incorrect empty state while data is still loading.
+
+### 26.11 Visual and interaction guidance
+
+- Maintain the established Antigravity-inspired direction, with light and dark themes.
+- Use a compact app bar, clear project scope label, readable conversation rows, and a restrained persistent composer.
+- Do not reuse the Agent Entry hero, centered logo greeting, or large task-launch layout on the app Home screen.
+- Do not add redundant project selector pills above the Home composer; project scope is controlled by the app-bar selector.
+- Use a bottom sheet for the workspace/project selector, as requested.
+- Keep icon-only controls accessible with content descriptions and touch targets of at least 48 dp.
+- Use clear selected, pressed, loading, empty, and error states. Avoid excessive chips, pills, nested cards, and decorative gradients.
+
+### 26.12 Acceptance criteria
+
+- [ ] App launch opens the conversation dashboard Home screen.
+- [ ] The app bar shows the Air Code logo with a workspace selector, filter control, and profile control.
+- [ ] All workspaces is the default scope.
+- [ ] The selector bottom sheet lists All workspaces and available projects.
+- [ ] The selector offers Add project and Clone from GitHub actions.
+- [ ] All workspaces shows conversations from all projects plus project-independent conversations.
+- [ ] Selecting a project shows only conversations associated with that project.
+- [ ] A project with no conversations shows a project-specific empty state and a Create a conversation button.
+- [ ] Create a conversation opens Agent Entry with that project selected.
+- [ ] The filter supports name, newest/oldest creation date, and newest/oldest last-activity sorting.
+- [ ] The profile icon opens the separately planned Profile screen.
+- [ ] The bottom Home composer opens Agent Entry as a new conversation.
+- [ ] From All workspaces, the new conversation starts with No project selected.
+- [ ] From a selected project, the new conversation starts with that project selected.
+- [ ] Text entered into the Home composer is carried into Agent Entry.
+- [ ] Opening and returning from conversations preserves the selected scope and sort preference.
+- [ ] Home uses the main bottom navigation; focused agent workflows hide it.
+
+### 26.13 Locked Home decisions
+
+- Home is the app-opening conversation dashboard, not Agent Entry.
+- The top app bar contains the Air Code logo/workspace selector, filter icon, and profile icon.
+- All workspaces is the default scope.
+- The workspace selector opens a bottom sheet with All workspaces, projects, Add project, and Clone from GitHub.
+- The conversation list is filtered by the selected scope.
+- All workspaces includes all project conversations and project-independent conversations.
+- A selected project shows only its own conversations.
+- A project with no conversations shows a project-specific empty state and a Create a conversation action.
+- The bottom prompt composer starts a new conversation through Agent Entry and inherits the selected scope; All workspaces maps to No project.
+- The Profile screen will be specified separately.
