@@ -280,7 +280,7 @@ fun AgentWorkspaceScreen(
             }
         }
 
-        // Conversation & real Pi execution timeline
+        // Conversation and live agent execution timeline
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f),
@@ -366,7 +366,7 @@ fun AgentWorkspaceScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = task?.currentActivitySummary?.ifBlank { "Pi is working..." } ?: "Pi is working...",
+                            text = task?.currentActivitySummary?.ifBlank { "Air Code is working..." } ?: "Pi is working...",
                             style = MaterialTheme.typography.bodySmall,
                             color = ext.textSecondary
                         )
@@ -516,7 +516,7 @@ fun AgentWorkspaceScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Stop,
-                                contentDescription = "Stop Pi agent",
+                                contentDescription = "Stop agent",
                                 tint = Color.White,
                                 modifier = Modifier.size(20.dp)
                             )

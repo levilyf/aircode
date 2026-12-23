@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -111,13 +113,20 @@ fun HomeScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        val expandedLayout = maxWidth >= 600.dp
+        val horizontalGutter = if (expandedLayout) 28.dp else 18.dp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = if (expandedLayout) 1120.dp else Dp.Unspecified)
+                .align(Alignment.TopCenter)
+        ) {
             // Top bar matching Antigravity reference
             Row(
                 modifier = Modifier
@@ -287,7 +296,7 @@ fun HomeScreen(
             // Main list content
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 168.dp)
+                contentPadding = PaddingValues(start = horizontalGutter, end = horizontalGutter, top = 4.dp, bottom = if (expandedLayout) 104.dp else 168.dp)
             ) {
                 if (!hasAnyCredential) {
                     item(key = "setup_banner") {
@@ -406,7 +415,7 @@ fun HomeScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 18.dp, end = 18.dp, bottom = 84.dp)
+                .padding(start = horizontalGutter, end = horizontalGutter, bottom = if (expandedLayout) 20.dp else 84.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -602,9 +611,9 @@ private fun HomeEmptyState(
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = if (hasProjects) {
-                "Describe a task below to launch Pi directly inside your project."
+                "Describe a task to start an agent run in this project."
             } else {
-                "Create a local project or clone a Git repository to start coding with Pi."
+                "Create a local project or clone a Git repository to start building with Air Code."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = ext.textSecondary
