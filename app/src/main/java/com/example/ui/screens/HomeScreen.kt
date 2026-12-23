@@ -441,7 +441,7 @@ fun HomeScreen(
                     }
 
                     if (idleTasks.isNotEmpty()) {
-                        item(key = "hdr_idle") { SectionLabel("Idle & Recent activity") }
+                        item(key = "hdr_idle") { SectionLabel("Recent activity") }
                         items(idleTasks, key = { "idle_${it.id}" }) { task ->
                             TaskListRow(
                                 task = task,

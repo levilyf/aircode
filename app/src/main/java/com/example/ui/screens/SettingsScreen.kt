@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -107,6 +108,15 @@ fun SettingsScreen(
         onUpdateNotifications(granted)
     }
 
+    val runtimeStatusColor = when (runtimeStatus) {
+        AgentRuntimeStatus.READY -> ext.statusSuccess
+        AgentRuntimeStatus.ERROR -> ext.statusDanger
+        AgentRuntimeStatus.EXTRACTING_ASSETS,
+        AgentRuntimeStatus.STARTING_NODE,
+        AgentRuntimeStatus.CONNECTING_IPC -> ext.accentBlue
+        AgentRuntimeStatus.NOT_STARTED -> ext.textSecondary
+    }
+
     val selectedProvider = remember(settings.selectedProviderId) {
         ModelProvidersCatalog.findProvider(settings.selectedProviderId)
     }
@@ -127,11 +137,14 @@ fun SettingsScreen(
             text = "Settings",
             style = MaterialTheme.typography.headlineMedium,
             color = ext.textPrimary,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
+            modifier = Modifier
+                .widthIn(max = 960.dp)
+                .align(Alignment.CenterHorizontally)
+                .padding(horizontal = 20.dp, vertical = 14.dp)
         )
 
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).widthIn(max = 960.dp).align(Alignment.CenterHorizontally),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
@@ -162,11 +175,19 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Font Size", style = MaterialTheme.typography.bodyMedium, color = ext.textPrimary, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { onUpdateFontSize(settings.editorFontSizeSp - 1) }) {
+                        IconButton(
+                            onClick = { onUpdateFontSize(settings.editorFontSizeSp - 1) },
+                            enabled = settings.editorFontSizeSp > 10,
+                            modifier = Modifier.testTag("settings_font_decrease")
+                        ) {
                             Text("−", style = MaterialTheme.typography.titleMedium)
                         }
                         Text("${settings.editorFontSizeSp}sp", fontFamily = CodeFontFamily, color = ext.textPrimary)
-                        IconButton(onClick = { onUpdateFontSize(settings.editorFontSizeSp + 1) }) {
+                        IconButton(
+                            onClick = { onUpdateFontSize(settings.editorFontSizeSp + 1) },
+                            enabled = settings.editorFontSizeSp < 22,
+                            modifier = Modifier.testTag("settings_font_increase")
+                        ) {
                             Text("+", style = MaterialTheme.typography.titleMedium)
                         }
                     }
@@ -176,7 +197,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Tab Size", style = MaterialTheme.typography.bodyMedium, color = ext.textPrimary, modifier = Modifier.weight(1f))
-                        listOf(2, 4).forEach { tab ->
+                        listOf(2, 4, 8).forEach { tab ->
                             FilterChip(
                                 selected = settings.editorTabSize == tab,
                                 onClick = { onUpdateTabSize(tab) },
@@ -221,15 +242,24 @@ fun SettingsScreen(
                             Text(
                                 text = runtimeStatusMessage + (runtimeNodeVersion?.let { " · $it" } ?: ""),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (runtimeStatus == AgentRuntimeStatus.ERROR) ext.statusDanger else ext.textSecondary
+                                color = runtimeStatusColor
                             )
                         }
                         OutlinedButton(
                             onClick = onInitializeAgentRuntime,
+                            enabled = runtimeStatus != AgentRuntimeStatus.EXTRACTING_ASSETS &&
+                                runtimeStatus != AgentRuntimeStatus.STARTING_NODE &&
+                                runtimeStatus != AgentRuntimeStatus.CONNECTING_IPC,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.testTag("settings_boot_runtime_button")
                         ) {
-                            Text(if (runtimeStatus == AgentRuntimeStatus.READY) "Sync" else "Initialize")
+                            Text(
+                                when (runtimeStatus) {
+                                    AgentRuntimeStatus.READY -> "Sync"
+                                    AgentRuntimeStatus.ERROR -> "Retry"
+                                    else -> "Initialize"
+                                }
+                            )
                         }
                     }
 

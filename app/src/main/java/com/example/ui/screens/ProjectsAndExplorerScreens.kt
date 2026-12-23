@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -60,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -108,6 +111,8 @@ fun ProjectsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 1080.dp)
+                .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -145,7 +150,7 @@ fun ProjectsScreen(
         }
 
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).widthIn(max = 1080.dp).align(Alignment.CenterHorizontally),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 104.dp)
         ) {
             if (projects.isEmpty()) {
@@ -245,7 +250,10 @@ fun ProjectsScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             CompactActionPill("Files", Icons.Outlined.Folder) { onOpenExplorer(project.id) }
                             CompactActionPill("Terminal", Icons.Outlined.Terminal) { onOpenTerminal(project.id) }
                             CompactActionPill("Diffs", Icons.Outlined.CompareArrows) { onOpenReviewChanges(project.id) }
@@ -472,6 +480,8 @@ fun ProjectExplorerScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 1080.dp)
+                .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -512,14 +522,17 @@ fun ProjectExplorerScreen(
             }
         }
 
-        TabRow(selectedTabIndex = selectedTab) {
+        TabRow(
+            selectedTabIndex = selectedTab,
+            modifier = Modifier.widthIn(max = 1080.dp).align(Alignment.CenterHorizontally)
+        ) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Files") })
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Search") })
         }
 
         if (selectedTab == 0) {
             LazyColumn(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).widthIn(max = 1080.dp).align(Alignment.CenterHorizontally),
                 contentPadding = PaddingValues(vertical = 8.dp)
             ) {
                 if (treeNodes.isEmpty()) {
@@ -610,7 +623,7 @@ fun ProjectExplorerScreen(
                 }
             }
         } else {
-            Column(modifier = Modifier.weight(1f).padding(16.dp)) {
+            Column(modifier = Modifier.weight(1f).widthIn(max = 1080.dp).align(Alignment.CenterHorizontally).padding(16.dp)) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
@@ -682,6 +695,8 @@ fun ProjectExplorerScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 1080.dp)
+                .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {

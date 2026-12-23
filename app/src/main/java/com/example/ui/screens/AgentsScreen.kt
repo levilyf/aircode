@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -78,7 +79,12 @@ fun AgentsScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 960.dp)
+                .align(Alignment.CenterHorizontally)
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+        ) {
             Text(
                 text = "Agents",
                 style = MaterialTheme.typography.headlineMedium,
@@ -107,16 +113,16 @@ fun AgentsScreen(
                     modifier = Modifier.weight(1f)
                 )
                 AgentCountSummary(
-                    label = "Finished",
+                    label = "Ended",
                     count = finishedTasks.size,
-                    tint = ext.statusSuccess,
+                    tint = ext.textSecondary,
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).widthIn(max = 960.dp).align(Alignment.CenterHorizontally),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {

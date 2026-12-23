@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -96,6 +97,8 @@ fun TerminalScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 1200.dp)
+                .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -134,6 +137,8 @@ fun TerminalScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 1200.dp)
+                .align(Alignment.CenterHorizontally)
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -161,7 +166,9 @@ fun TerminalScreen(
             state = listState,
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .widthIn(max = 1200.dp)
+                .align(Alignment.CenterHorizontally),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -210,6 +217,8 @@ fun TerminalScreen(
             border = BorderStroke(0.75.dp, termBorder),
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 1200.dp)
+                .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             Row(
