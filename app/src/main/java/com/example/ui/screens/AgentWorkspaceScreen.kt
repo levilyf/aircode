@@ -487,7 +487,7 @@ fun AgentWorkspaceScreen(
                     modifier = Modifier.testTag("workspace_composer_changes_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Add,
+                        imageVector = Icons.Outlined.CompareArrows,
                         contentDescription = "Inspect workspace changes",
                         tint = ext.textSecondary,
                         modifier = Modifier.size(20.dp)
@@ -601,10 +601,6 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
                 text = buildString {
                     append(if (entry.isCompleted) "Used " else "Running ")
                     append(entry.toolName ?: "tool")
-                    if (!entry.toolArgsJson.isNullOrBlank()) {
-                        append(" · ")
-                        append(entry.toolArgsJson.take(44))
-                    }
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = ext.textSecondary,
