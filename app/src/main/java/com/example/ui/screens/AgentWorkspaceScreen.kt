@@ -305,7 +305,7 @@ fun AgentWorkspaceScreen(
                             horizontalArrangement = Arrangement.End
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 color = ext.subtleSurface,
                                 modifier = Modifier.widthIn(max = 310.dp)
                             ) {
@@ -389,7 +389,7 @@ fun AgentWorkspaceScreen(
         AnimatedVisibility(visible = taskApproval != null) {
             taskApproval?.let { req ->
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, ext.hairlineBorder),
                     shadowElevation = 6.dp,

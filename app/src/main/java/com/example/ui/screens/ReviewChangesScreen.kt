@@ -250,7 +250,7 @@ private fun ExpandableFileDiffCard(
     val fileName = diff.relativePath.substringAfterLast('/')
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(0.75.dp, ext.hairlineBorder),
         modifier = Modifier
@@ -263,7 +263,7 @@ private fun ExpandableFileDiffCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { expanded = !expanded }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {

@@ -212,7 +212,7 @@ fun TerminalScreen(
 
         // Command input bar
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(14.dp),
             color = termSurface,
             border = BorderStroke(0.75.dp, termBorder),
             modifier = Modifier
