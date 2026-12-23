@@ -176,12 +176,11 @@ fun CodeEditorScreen(
                 val selected = idx == activeTabIndex
                 Surface(
                     onClick = { onSelectTab(idx) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selected) ext.accentBlueTint else ext.subtleSurface,
-                    border = BorderStroke(0.75.dp, if (selected) ext.accentBlue.copy(alpha = 0.4f) else ext.hairlineBorder)
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (selected) ext.accentBlueTint else MaterialTheme.colorScheme.surface
                 ) {
                     Row(
-                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                        modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (tab.isDirty) {
