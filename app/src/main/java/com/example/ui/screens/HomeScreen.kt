@@ -137,7 +137,7 @@ fun HomeScreen(
                 Box {
                     Surface(
                         onClick = { showWorkspaceMenu = true },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = ext.subtleSurface,
                         border = BorderStroke(0.75.dp, ext.hairlineBorder),
                         modifier = Modifier.testTag("home_workspace_selector")
@@ -448,7 +448,7 @@ private fun AgentOverviewMetric(
     val ext = LocalAirCodeColors.current
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(ext.subtleSurface)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {

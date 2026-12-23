@@ -166,7 +166,7 @@ fun NewTaskScreen(
             Box {
                 Surface(
                     onClick = { showModelMenu = true },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = ext.subtleSurface,
                     border = BorderStroke(0.75.dp, ext.hairlineBorder),
                     modifier = Modifier.testTag("new_task_model_selector")
@@ -229,7 +229,7 @@ fun NewTaskScreen(
                     onClick = {
                         if (projects.isEmpty()) onCreateWorkspaceShortcut() else showProjectMenu = true
                     },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = ext.subtleSurface,
                     border = BorderStroke(0.75.dp, ext.hairlineBorder),
                     modifier = Modifier.testTag("new_task_project_selector")
@@ -298,7 +298,7 @@ fun NewTaskScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 if (attachedLabel != null) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(8.dp),
                         color = ext.accentBlueTint,
                         modifier = Modifier.padding(bottom = 8.dp)
                     ) {

@@ -226,7 +226,7 @@ fun AgentsScreen(
 
                 item(key = "android_bg_note") {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = ext.subtleSurface,
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
                     ) {
