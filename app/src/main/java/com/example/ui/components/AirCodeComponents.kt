@@ -219,13 +219,18 @@ fun TaskStatusDot(
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
-    val transition = rememberInfiniteTransition(label = "status_pulse")
-    val pulseAlpha by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse),
-        label = "pulse_alpha"
-    )
+    val pulseAlpha = if (status == TaskStatus.RUNNING) {
+        val transition = rememberInfiniteTransition(label = "status_pulse")
+        val animatedAlpha by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse),
+            label = "pulse_alpha"
+        )
+        animatedAlpha
+    } else {
+        1f
+    }
 
     Box(
         modifier = modifier.size(16.dp),
