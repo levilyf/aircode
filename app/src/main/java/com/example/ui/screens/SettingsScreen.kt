@@ -150,7 +150,7 @@ fun SettingsScreen(
         ) {
             // Appearance
             item(key = "sec_appearance") {
-                SettingsGroupCard(title = "Appearance", icon = Icons.Outlined.Palette) {
+                SettingsSection(title = "Appearance") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -169,7 +169,7 @@ fun SettingsScreen(
 
             // Editor
             item(key = "sec_editor") {
-                SettingsGroupCard(title = "Editor", icon = Icons.Outlined.Tune) {
+                SettingsSection(title = "Editor") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -227,7 +227,7 @@ fun SettingsScreen(
 
             // AI & Runtime
             item(key = "sec_ai") {
-                SettingsGroupCard(title = "AI & Runtime", icon = Icons.Outlined.Memory) {
+                SettingsSection(title = "AI & Runtime") {
                     // Runtime Status Row
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
@@ -366,7 +366,7 @@ fun SettingsScreen(
 
             // General & Security
             item(key = "sec_general") {
-                SettingsGroupCard(title = "General & Security", icon = Icons.Outlined.Shield) {
+                SettingsSection(title = "General & Security") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -416,7 +416,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text("About Air Code & Open Source Licenses", style = MaterialTheme.typography.bodyMedium, color = ext.textPrimary)
-                            Text("v1.0 · On-device agent runtime", style = MaterialTheme.typography.bodySmall, color = ext.textSecondary)
+                            Text("Local runtime · Remote model providers", style = MaterialTheme.typography.bodySmall, color = ext.textSecondary)
                         }
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = ext.textSecondary)
                     }
@@ -588,27 +588,18 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsGroupCard(
+private fun SettingsSection(
     title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
     content: @Composable () -> Unit
 ) {
     val ext = LocalAirCodeColors.current
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(bottom = 8.dp)
-        ) {
-            Icon(icon, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(title, style = MaterialTheme.typography.labelMedium, color = ext.textSecondary)
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 2.dp, end = 2.dp, top = 2.dp)
-        ) {
-            content()
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = ext.textPrimary,
+            modifier = Modifier.padding(bottom = 10.dp)
+        )
+        content()
     }
 }
