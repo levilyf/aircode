@@ -77,15 +77,39 @@ fun AgentsScreen(
     ) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
             Text(
-                text = "Background Activity",
+                text = "Agents",
                 style = MaterialTheme.typography.headlineMedium,
                 color = ext.textPrimary
             )
             Text(
-                text = "On-device agent execution runs inside an Android foreground service while active.",
+                text = "Monitor runs, review approvals, and return to active work.",
                 style = MaterialTheme.typography.bodySmall,
                 color = ext.textSecondary
             )
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AgentCountSummary(
+                    label = "Running",
+                    count = activeTasks.size,
+                    tint = ext.accentBlue,
+                    modifier = Modifier.weight(1f)
+                )
+                AgentCountSummary(
+                    label = "Approval",
+                    count = waitingTasks.size,
+                    tint = ext.statusWarning,
+                    modifier = Modifier.weight(1f)
+                )
+                AgentCountSummary(
+                    label = "Finished",
+                    count = finishedTasks.size,
+                    tint = ext.statusSuccess,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         LazyColumn(
@@ -215,6 +239,36 @@ fun AgentsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AgentCountSummary(
+    label: String,
+    count: Int,
+    tint: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier
+) {
+    val ext = LocalAirCodeColors.current
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = ext.subtleSurface,
+        border = BorderStroke(0.75.dp, ext.hairlineBorder)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.titleLarge,
+                color = tint
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = ext.textSecondary,
+                maxLines = 1
+            )
         }
     }
 }
