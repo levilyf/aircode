@@ -366,7 +366,7 @@ fun AgentWorkspaceScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = task?.currentActivitySummary?.ifBlank { "Air Code is working..." } ?: "Pi is working...",
+                            text = task?.currentActivitySummary?.ifBlank { "Air Code is working..." } ?: "Air Code is working...",
                             style = MaterialTheme.typography.bodySmall,
                             color = ext.textSecondary
                         )
