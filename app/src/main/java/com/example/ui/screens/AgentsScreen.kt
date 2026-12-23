@@ -91,7 +91,7 @@ fun AgentsScreen(
                 color = ext.textPrimary
             )
             Text(
-                text = "Monitor runs, review approvals, and return to active work.",
+                text = "Running tasks, approvals, and recent agent activity.",
                 style = MaterialTheme.typography.bodySmall,
                 color = ext.textSecondary
             )
@@ -275,12 +275,21 @@ private fun ActivityTaskRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "$projectName · ${task.status.name.lowercase().replace('_', ' ')} · ${formatRelativeTime(task.updatedAt)}",
+                    text = "$projectName · ${formatRelativeTime(task.updatedAt)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = ext.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (task.currentActivitySummary.isNotBlank() && task.status == TaskStatus.RUNNING) {
+                    Text(
+                        text = task.currentActivitySummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ext.accentBlue,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (onStop != null) {
                 IconButton(onClick = onStop) {
