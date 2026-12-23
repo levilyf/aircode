@@ -126,6 +126,8 @@ fun AgentWorkspaceScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 960.dp)
+                .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -283,8 +285,12 @@ fun AgentWorkspaceScreen(
         // Conversation and live agent execution timeline
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .widthIn(max = 960.dp)
+                .align(Alignment.CenterHorizontally),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(timeline, key = { it.id }) { item ->
@@ -385,6 +391,8 @@ fun AgentWorkspaceScreen(
                     shadowElevation = 6.dp,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .widthIn(max = 920.dp)
+                        .align(Alignment.CenterHorizontally)
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                         .testTag("approval_request_card")
                 ) {
@@ -459,6 +467,8 @@ fun AgentWorkspaceScreen(
             elevation = 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 920.dp)
+                .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Row(
