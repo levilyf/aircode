@@ -49,11 +49,6 @@ class AgentCoordinator(
     private var activeAssistantEntryId: String? = null
     private val activeAssistantText = StringBuilder()
     private val activeThinkingText = StringBuilder()
-    private var lastAssistantPersistAtMs = 0L
-
-    private companion object {
-        const val ASSISTANT_STREAM_PERSIST_INTERVAL_MS = 100L
-    }
 
     private val _workspaceDiffs = MutableStateFlow<Map<String, WorkspaceDiffReport>>(emptyMap())
     val workspaceDiffs: StateFlow<Map<String, WorkspaceDiffReport>> = _workspaceDiffs.asStateFlow()
@@ -98,7 +93,6 @@ class AgentCoordinator(
                 activeAssistantEntryId = null
                 activeAssistantText.clear()
                 activeThinkingText.clear()
-                lastAssistantPersistAtMs = 0L
                 val task = taskDao.getById(event.taskId)
                 taskDao.updateStatus(event.taskId, TaskStatus.RUNNING, "Agent thinking...", unread = false)
                 AgentForegroundService.updateRunning(
@@ -111,12 +105,34 @@ class AgentCoordinator(
             is AgentStreamEvent.TextDelta -> {
                 val entryId = ensureAssistantEntry(event.taskId)
                 activeAssistantText.append(event.delta)
-                persistAssistantEntryIfDue(event.taskId)
+                val existing = timelineDao.getMaxSeq(event.taskId)
+                timelineDao.upsert(
+                    ChatTimelineEntity(
+                        id = entryId,
+                        taskId = event.taskId,
+                        seq = existing,
+                        role = TimelineRole.ASSISTANT,
+                        content = activeAssistantText.toString(),
+                        thinking = activeThinkingText.toString(),
+                        isCompleted = false
+                    )
+                )
             }
             is AgentStreamEvent.ThinkingDelta -> {
                 val entryId = ensureAssistantEntry(event.taskId)
                 activeThinkingText.append(event.delta)
-                persistAssistantEntryIfDue(event.taskId)
+                val existing = timelineDao.getMaxSeq(event.taskId)
+                timelineDao.upsert(
+                    ChatTimelineEntity(
+                        id = entryId,
+                        taskId = event.taskId,
+                        seq = existing,
+                        role = TimelineRole.ASSISTANT,
+                        content = activeAssistantText.toString(),
+                        thinking = activeThinkingText.toString(),
+                        isCompleted = false
+                    )
+                )
             }
             is AgentStreamEvent.MessageEnd -> {
                 if (event.role == "assistant") {
@@ -147,15 +163,12 @@ class AgentCoordinator(
                     activeAssistantEntryId = null
                     activeAssistantText.clear()
                     activeThinkingText.clear()
-                    lastAssistantPersistAtMs = 0L
                 }
             }
             is AgentStreamEvent.ToolExecutionStart -> {
-                persistAssistantEntryIfDue(event.taskId, force = true)
                 activeAssistantEntryId = null
                 activeAssistantText.clear()
                 activeThinkingText.clear()
-                lastAssistantPersistAtMs = 0L
                 val nextSeq = timelineDao.getMaxSeq(event.taskId) + 1
                 timelineDao.upsert(
                     ChatTimelineEntity(
@@ -246,29 +259,6 @@ class AgentCoordinator(
             is AgentStreamEvent.TurnEnd,
             is AgentStreamEvent.ExtensionNotify -> Unit
         }
-    }
-
-    /**
-     * Persist streamed assistant output at a bounded rate. Persisting every tiny
-     * delta causes repeated full-message writes and unnecessary Room/Compose work.
-     */
-    private suspend fun persistAssistantEntryIfDue(taskId: String, force: Boolean = false) {
-        val entryId = activeAssistantEntryId ?: return
-        val now = System.currentTimeMillis()
-        if (!force && now - lastAssistantPersistAtMs < ASSISTANT_STREAM_PERSIST_INTERVAL_MS) return
-
-        timelineDao.upsert(
-            ChatTimelineEntity(
-                id = entryId,
-                taskId = taskId,
-                seq = timelineDao.getMaxSeq(taskId),
-                role = TimelineRole.ASSISTANT,
-                content = activeAssistantText.toString(),
-                thinking = activeThinkingText.toString(),
-                isCompleted = false
-            )
-        )
-        lastAssistantPersistAtMs = now
     }
 
     private suspend fun ensureAssistantEntry(taskId: String): String {

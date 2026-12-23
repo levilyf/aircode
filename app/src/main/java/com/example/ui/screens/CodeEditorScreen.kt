@@ -88,7 +88,6 @@ fun CodeEditorScreen(
     val activeTab = tabs.getOrNull(activeTabIndex)
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var currentLineIndex by remember { mutableStateOf(0) }
 
     val codeBg = if (ext.isDark) Color(0xFF0A0C10) else Color(0xFFFAFAFC)
     val gutterBg = if (ext.isDark) Color(0xFF101319) else Color(0xFFF2F4F8)
@@ -291,24 +290,24 @@ fun CodeEditorScreen(
                     .verticalScroll(verticalScroll)
             ) {
                 if (settings.editorLineNumbers) {
-                    Column(
-                        modifier = Modifier
-                            .background(gutterBg)
-                            .padding(horizontal = 10.dp, vertical = 12.dp),
-                        horizontalAlignment = Alignment.End
-                    ) {
-                        lines.forEachIndexed { idx, _ ->
-                            val isCurrent = idx == currentLineIndex
-                            Text(
-                                text = (idx + 1).toString(),
-                                fontFamily = CodeFontFamily,
-                                fontSize = fontSize,
-                                lineHeight = lineHeight,
-                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isCurrent) ext.accentBlue else ext.textSecondary.copy(alpha = 0.65f)
-                            )
+                    val lineNumberText = remember(lines) {
+                        buildAnnotatedString {
+                            lines.forEachIndexed { index, _ ->
+                                append((index + 1).toString())
+                                if (index != lines.lastIndex) append('\n')
+                            }
                         }
                     }
+                    Text(
+                        text = lineNumberText,
+                        fontFamily = CodeFontFamily,
+                        fontSize = fontSize,
+                        lineHeight = lineHeight,
+                        color = ext.textSecondary.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .background(gutterBg)
+                            .padding(horizontal = 10.dp, vertical = 12.dp)
+                    )
                 }
 
                 val editorModifier = if (settings.editorWordWrap) {
@@ -322,8 +321,6 @@ fun CodeEditorScreen(
                         .padding(12.dp)
                 }
 
-                var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-
                 BasicTextField(
                     value = activeTab.content,
                     onValueChange = onUpdateContent,
@@ -335,14 +332,7 @@ fun CodeEditorScreen(
                     ),
                     cursorBrush = SolidColor(ext.accentBlue),
                     visualTransformation = syntaxTransformation,
-                    onTextLayout = { layoutResult = it },
-                    modifier = editorModifier
-                        .clickable {
-                            layoutResult?.let { lr ->
-                                currentLineIndex = currentLineIndex.coerceIn(0, (lr.lineCount - 1).coerceAtLeast(0))
-                            }
-                        }
-                        .testTag("code_editor_input")
+                    modifier = editorModifier.testTag("code_editor_input")
                 )
             }
         }
@@ -361,38 +351,44 @@ private class CodeSyntaxTransformation(
     private val typeColor = if (isDark) Color(0xFF82AAFF) else Color(0xFF1D4ED8)
     private val searchBg = if (isDark) Color(0xFF534317) else Color(0xFFFEF08A)
 
+    private companion object {
+        const val MAX_HIGHLIGHT_CHARS = 60_000
+        val KEYWORDS = Regex(
+            "\\b(fun|val|var|class|interface|object|enum|sealed|data|return|if|else|when|for|while|import|package|suspend|private|public|override|const|let|function|export|async|await|type|def|True|False|None|null|true|false)\\b"
+        )
+        val TYPES = Regex("\\b[A-Z][A-Za-z0-9_]*\\b")
+        val NUMBERS = Regex("\\b\\d+(?:\\.\\d+)?\\b")
+        val STRINGS = Regex("\"([^\"\\\\]|\\\\.)*\"|'([^'\\\\]|\\\\.)*'")
+        val COMMENTS = Regex("//[^\\n]*|/\\*[\\s\\S]*?\\*/|#[^\\n]*")
+    }
+
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
         val highlighted = buildAnnotatedString {
             append(raw)
 
-            val keywords = Regex(
-                "\\b(fun|val|var|class|interface|object|enum|sealed|data|return|if|else|when|for|while|import|package|suspend|private|public|override|const|let|function|export|async|await|type|def|True|False|None|null|true|false)\\b"
-            )
-            for (m in keywords.findAll(raw)) {
+            if (raw.length <= MAX_HIGHLIGHT_CHARS) {
+            for (m in KEYWORDS.findAll(raw)) {
                 addStyle(SpanStyle(color = keywordColor, fontWeight = FontWeight.Medium), m.range.first, m.range.last + 1)
             }
 
-            val types = Regex("\\b[A-Z][A-Za-z0-9_]*\\b")
-            for (m in types.findAll(raw)) {
+            for (m in TYPES.findAll(raw)) {
                 addStyle(SpanStyle(color = typeColor), m.range.first, m.range.last + 1)
             }
 
-            val numbers = Regex("\\b\\d+(?:\\.\\d+)?\\b")
-            for (m in numbers.findAll(raw)) {
+            for (m in NUMBERS.findAll(raw)) {
                 addStyle(SpanStyle(color = numberColor), m.range.first, m.range.last + 1)
             }
 
-            val strings = Regex("\"([^\"\\\\]|\\\\.)*\"|'([^'\\\\]|\\\\.)*'")
-            for (m in strings.findAll(raw)) {
+            for (m in STRINGS.findAll(raw)) {
                 addStyle(SpanStyle(color = stringColor), m.range.first, m.range.last + 1)
             }
 
-            val comments = Regex("//[^\\n]*|/\\*[\\s\\S]*?\\*/|#[^\\n]*")
-            for (m in comments.findAll(raw)) {
+            for (m in COMMENTS.findAll(raw)) {
                 addStyle(SpanStyle(color = commentColor), m.range.first, m.range.last + 1)
             }
 
+            }
             if (searchQuery.isNotBlank()) {
                 val qRegex = Regex(Regex.escape(searchQuery), RegexOption.IGNORE_CASE)
                 for (m in qRegex.findAll(raw)) {
