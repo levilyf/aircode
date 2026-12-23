@@ -603,15 +603,12 @@ private fun SettingsGroupCard(
             Spacer(modifier = Modifier.width(6.dp))
             Text(title, style = MaterialTheme.typography.labelMedium, color = ext.textSecondary)
         }
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(0.75.dp, ext.hairlineBorder),
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 2.dp, end = 2.dp, top = 2.dp)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                content()
-            }
+            content()
         }
     }
 }

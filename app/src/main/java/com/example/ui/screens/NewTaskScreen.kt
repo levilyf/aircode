@@ -50,7 +50,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ProjectEntity
 import com.example.runtime.ModelProvidersCatalog
-import com.example.ui.components.AirCodeMark
 import com.example.ui.theme.LocalAirCodeColors
 
 @Composable
@@ -127,27 +126,22 @@ fun NewTaskScreen(
             }
         }
 
-        // Centered brand + prompt greeting
         Column(
             modifier = Modifier
-                .weight(1f)
                 .fillMaxWidth()
-                .widthIn(max = 640.dp)
-                .align(Alignment.CenterHorizontally),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .widthIn(max = 760.dp)
+                .align(Alignment.CenterHorizontally)
+                .padding(top = 18.dp, bottom = 14.dp)
         ) {
-            AirCodeMark(size = 46.dp)
-            Spacer(modifier = Modifier.height(18.dp))
             Text(
-                text = "What should we work on?",
+                text = "New task",
                 style = MaterialTheme.typography.headlineSmall,
                 color = ext.textPrimary
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Air Code runs directly on-device inside your workspace.",
-                style = MaterialTheme.typography.bodyMedium,
+                text = "Describe the work. Air Code runs the workspace and tools locally; model responses may use your selected provider.",
+                style = MaterialTheme.typography.bodySmall,
                 color = ext.textSecondary
             )
         }
@@ -183,7 +177,7 @@ fun NewTaskScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "${providerDesc.displayName} · ${selectedModelId.take(18)}",
+                            text = "${providerDesc.displayName} · $selectedModelId",
                             style = MaterialTheme.typography.labelMedium,
                             color = ext.textPrimary,
                             maxLines = 1,
@@ -203,7 +197,7 @@ fun NewTaskScreen(
                     onDismissRequest = { showModelMenu = false }
                 ) {
                     ModelProvidersCatalog.providers.forEach { provider ->
-                        provider.defaultModels.take(2).forEach { model ->
+                        provider.defaultModels.forEach { model ->
                             DropdownMenuItem(
                                 text = { Text("${provider.displayName} · $model") },
                                 onClick = {

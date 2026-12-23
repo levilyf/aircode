@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -103,15 +102,10 @@ fun LiquidGlassSurface(
 ) {
     val ext = LocalAirCodeColors.current
     Surface(
-        modifier = modifier.shadow(
-            elevation = elevation,
-            shape = shape,
-            ambientColor = Color.Black.copy(alpha = if (ext.isDark) 0.45f else 0.10f),
-            spotColor = Color.Black.copy(alpha = if (ext.isDark) 0.45f else 0.10f)
-        ),
+        modifier = modifier,
         shape = shape,
-        color = ext.glassSurface,
-        border = BorderStroke(0.75.dp, ext.hairlineBorder.copy(alpha = 0.85f))
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.75.dp, ext.hairlineBorder)
     ) {
         content()
     }
@@ -136,73 +130,26 @@ fun FloatingTabBar(
     onSelectTab: (TopTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val ext = LocalAirCodeColors.current
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
+    androidx.compose.material3.NavigationBar(
+        modifier = modifier.fillMaxWidth(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp
     ) {
-        LiquidGlassSurface(
-            shape = RoundedCornerShape(28.dp),
-            elevation = 10.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TopTab.entries.forEach { tab ->
-                    val selected = tab == selectedTab
-                    val tint = if (selected) ext.accentBlue else ext.textSecondary
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(if (selected) ext.accentBlueTint.copy(alpha = 0.72f) else Color.Transparent)
-                            .clickable(role = Role.Tab) { onSelectTab(tab) }
-                            .testTag(tab.testTag),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Box {
-                                Icon(
-                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = tab.label,
-                                    tint = tint,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                                if (tab == TopTab.AGENTS && waitingOrRunningCount > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(ext.accentBlue)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = tint,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
+        TopTab.entries.forEach { tab ->
+            val selected = tab == selectedTab
+            androidx.compose.material3.NavigationBarItem(
+                selected = selected,
+                onClick = { onSelectTab(tab) },
+                icon = {
+                    Icon(
+                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                        contentDescription = tab.label
+                    )
+                },
+                label = { Text(tab.label) },
+                alwaysShowLabel = true
+            )
         }
     }
 }

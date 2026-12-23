@@ -110,7 +110,7 @@ fun AirCodeAppRoot(
                     hostState = snackbarHostState,
                     modifier = Modifier
                         .navigationBarsPadding()
-                        .padding(bottom = if (topTab != null) 78.dp else 12.dp)
+                        .padding(bottom = if (topTab != null) 64.dp else 12.dp)
                 )
             }
         ) { _ ->

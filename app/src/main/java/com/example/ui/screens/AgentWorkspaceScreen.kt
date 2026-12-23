@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Layers
@@ -63,7 +66,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -689,15 +694,30 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
 
         if (entry.content.isNotBlank()) {
             if (entry.isCompleted) {
-                val formatted = remember(entry.content, ext.subtleSurface) {
-                    formatInlineCodeText(entry.content, ext.subtleSurface)
+                val segments = remember(entry.content) { splitAssistantMessage(entry.content) }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    segments.forEachIndexed { index, segment ->
+                        if (segment.code == null) {
+                            val formatted = remember(segment.text, ext.subtleSurface) {
+                                formatInlineCodeText(segment.text, ext.subtleSurface)
+                            }
+                            if (segment.text.isNotEmpty()) {
+                                Text(
+                                    text = formatted,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = ext.textPrimary,
+                                    lineHeight = 23.sp
+                                )
+                            }
+                        } else {
+                            AssistantCodeBlock(
+                                language = segment.language,
+                                code = segment.code,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                 }
-                Text(
-                    text = formatted,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = ext.textPrimary,
-                    lineHeight = 23.sp
-                )
             } else {
                 Text(
                     text = entry.content,
@@ -706,6 +726,83 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
                     lineHeight = 23.sp
                 )
             }
+        }
+    }
+}
+
+private data class AssistantMessageSegment(
+    val text: String = "",
+    val language: String = "",
+    val code: String? = null
+)
+
+private fun splitAssistantMessage(content: String): List<AssistantMessageSegment> {
+    val segments = mutableListOf<AssistantMessageSegment>()
+    val fence = Regex("(?s)```([^\\n`]*)\\n(.*?)```")
+    var cursor = 0
+    fence.findAll(content).forEach { match ->
+        if (match.range.first > cursor) {
+            segments += AssistantMessageSegment(text = content.substring(cursor, match.range.first))
+        }
+        segments += AssistantMessageSegment(
+            language = match.groupValues[1].trim().ifBlank { "Code" },
+            code = match.groupValues[2].trimEnd()
+        )
+        cursor = match.range.last + 1
+    }
+    if (cursor < content.length) {
+        segments += AssistantMessageSegment(text = content.substring(cursor))
+    }
+    return segments.ifEmpty { listOf(AssistantMessageSegment(text = content)) }
+}
+
+@Composable
+private fun AssistantCodeBlock(
+    language: String,
+    code: String,
+    modifier: Modifier = Modifier
+) {
+    val ext = LocalAirCodeColors.current
+    val clipboard = LocalClipboardManager.current
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = ext.subtleSurface,
+        border = BorderStroke(0.75.dp, ext.hairlineBorder)
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = language,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ext.textSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = { clipboard.setText(AnnotatedString(code)) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = "Copy code",
+                        tint = ext.textSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            Text(
+                text = code,
+                fontFamily = CodeFontFamily,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                color = ext.textPrimary,
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(
+                    start = 12.dp, end = 12.dp, bottom = 12.dp
+                )
+            )
         }
     }
 }

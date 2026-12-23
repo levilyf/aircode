@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -55,8 +54,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +63,6 @@ import com.example.data.local.ProjectEntity
 import com.example.data.local.TaskStatus
 import com.example.ui.TaskFilter
 import com.example.ui.components.AirCodeMark
-import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.TaskStatusDot
 import com.example.ui.components.formatRelativeTime
 import com.example.ui.theme.LocalAirCodeColors
@@ -231,7 +227,31 @@ fun HomeScreen(
                     }
                 }
 
-                // Settings / Profile access
+                IconButton(
+                    onClick = { showSearchBar = !showSearchBar },
+                    modifier = Modifier.testTag("home_search_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = "Search tasks",
+                        tint = if (showSearchBar) ext.accentBlue else ext.textPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = { onOpenNewTask("") },
+                    modifier = Modifier.testTag("home_new_task_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "New task",
+                        tint = ext.accentBlue,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                // Settings access
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier.testTag("home_settings_button")
@@ -295,7 +315,7 @@ fun HomeScreen(
             // Main list content
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = horizontalGutter, end = horizontalGutter, top = 4.dp, bottom = if (expandedLayout) 104.dp else 168.dp)
+                contentPadding = PaddingValues(start = horizontalGutter, end = horizontalGutter, top = 4.dp, bottom = 24.dp)
             ) {
                 item(key = "home_overview") {
                     Column(
@@ -304,42 +324,18 @@ fun HomeScreen(
                             .padding(top = 18.dp, bottom = 10.dp)
                     ) {
                         Text(
-                            text = "Your agents",
+                            text = "Recent activity",
                             style = MaterialTheme.typography.headlineSmall,
                             color = ext.textPrimary,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(4.dp))
+                        val scopeLabel = if (selectedWorkspaceId == null) "all workspaces" else selectedProjectName
                         Text(
-                            text = if (tasks.isEmpty()) {
-                                "Your workspace is ready when you are."
-                            } else {
-                                "${tasks.size} ${if (tasks.size == 1) "task" else "tasks"} across your workspaces"
-                            },
+                            text = if (tasks.isEmpty()) "No agent runs yet" else "${tasks.size} ${if (tasks.size == 1) "task" else "tasks"} in $scopeLabel",
                             style = MaterialTheme.typography.bodySmall,
                             color = ext.textSecondary
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            AgentOverviewMetric(
-                                label = "Running",
-                                value = tasks.count { it.status == TaskStatus.RUNNING }.toString(),
-                                modifier = Modifier.weight(1f)
-                            )
-                            AgentOverviewMetric(
-                                label = "Needs approval",
-                                value = tasks.count { it.status == TaskStatus.WAITING_APPROVAL }.toString(),
-                                modifier = Modifier.weight(1f)
-                            )
-                            AgentOverviewMetric(
-                                label = "Total tasks",
-                                value = tasks.size.toString(),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
                     }
                 }
 
@@ -455,66 +451,8 @@ fun HomeScreen(
             }
         }
 
-        // Bottom floating prompt composer + Search button positioned above floating 4-tab bar
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(start = horizontalGutter, end = horizontalGutter, bottom = if (expandedLayout) 20.dp else 84.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(28.dp),
-                elevation = 8.dp,
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { onOpenNewTask("") }
-                    .testTag("home_floating_composer")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "New task",
-                        tint = ext.textPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Ask anything, or start a run",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ext.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+        // Search and task creation are available in the top bar; no overlay covers the task list.
 
-            Spacer(modifier = Modifier.width(10.dp))
-
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(28.dp),
-                elevation = 8.dp,
-                modifier = Modifier.testTag("home_search_button")
-            ) {
-                IconButton(
-                    onClick = { showSearchBar = !showSearchBar },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = "Search tasks",
-                        tint = if (showSearchBar) ext.accentBlue else ext.textPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
     }
 }
 
