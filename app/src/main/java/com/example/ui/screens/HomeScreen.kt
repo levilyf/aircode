@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.FilterList
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -54,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -88,6 +92,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
+    var quickPrompt by remember { mutableStateOf("") }
     val projectMap = remember(projects) { projects.associateBy { it.id } }
     var showWorkspaceMenu by remember { mutableStateOf(false) }
     var showFilterRow by remember { mutableStateOf(false) }
@@ -122,6 +127,8 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .fillMaxWidth(if (expandedLayout) 0.92f else 1f)
+                .padding(bottom = if (expandedLayout) 0.dp else 80.dp)
+                .imePadding()
                 .align(Alignment.TopCenter)
         ) {
             // Top bar matching Antigravity reference
@@ -298,7 +305,7 @@ fun HomeScreen(
             // Main list content
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = horizontalGutter, end = horizontalGutter, top = 4.dp, bottom = 104.dp)
+                contentPadding = PaddingValues(start = horizontalGutter, end = horizontalGutter, top = 4.dp, bottom = 12.dp)
             ) {
                 item(key = "home_overview") {
                     Column(
