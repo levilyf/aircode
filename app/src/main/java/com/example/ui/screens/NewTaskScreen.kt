@@ -90,6 +90,10 @@ fun NewTaskScreen(
     }
 
     val providerDesc = remember(selectedProviderId) { ModelProvidersCatalog.findProvider(selectedProviderId) }
+    val selectedModelName = remember(selectedProviderId, selectedModelId, availableModels) {
+        availableModels.firstOrNull { it.provider == selectedProviderId && it.id == selectedModelId }
+            ?.name?.takeIf { it.isNotBlank() } ?: selectedModelId
+    }
 
     Column(
         modifier = modifier
@@ -136,13 +140,13 @@ fun NewTaskScreen(
                 .padding(top = 18.dp, bottom = 14.dp)
         ) {
             Text(
-                text = "New task",
-                style = MaterialTheme.typography.headlineSmall,
+                text = "What are we working on?",
+                style = MaterialTheme.typography.headlineLarge,
                 color = ext.textPrimary
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Describe the work. Air Code runs the workspace and tools locally; model responses may use your selected provider.",
+                text = "Describe the change, question, or task. Your workspace stays on this device; model requests use the provider you choose.",
                 style = MaterialTheme.typography.bodySmall,
                 color = ext.textSecondary
             )
@@ -179,7 +183,7 @@ fun NewTaskScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "${providerDesc.displayName} · $selectedModelId",
+                            text = "${providerDesc.displayName} · $selectedModelName",
                             style = MaterialTheme.typography.labelMedium,
                             color = ext.textPrimary,
                             maxLines = 1,

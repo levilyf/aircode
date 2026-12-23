@@ -95,36 +95,13 @@ fun AgentsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = ext.textSecondary
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AgentCountSummary(
-                    label = "Running",
-                    count = activeTasks.size,
-                    tint = ext.accentBlue,
-                    modifier = Modifier.weight(1f)
-                )
-                AgentCountSummary(
-                    label = "Approval",
-                    count = waitingTasks.size,
-                    tint = ext.statusWarning,
-                    modifier = Modifier.weight(1f)
-                )
-                AgentCountSummary(
-                    label = "Ended",
-                    count = finishedTasks.size,
-                    tint = ext.textSecondary,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
         LazyColumn(
             modifier = Modifier.weight(1f).widthIn(max = 960.dp).align(Alignment.CenterHorizontally),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             if (tasks.isEmpty()) {
                 item(key = "agents_empty") {
@@ -161,33 +138,31 @@ fun AgentsScreen(
                     }
                     items(waitingTasks, key = { "w_${it.id}" }) { task ->
                         val approval = pendingApproval?.takeIf { it.taskId == task.id }
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(0.75.dp, ext.statusWarning.copy(alpha = 0.45f)),
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onOpenTask(task.id) }
+                                .padding(vertical = 10.dp)
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text(task.title, style = MaterialTheme.typography.titleMedium, color = ext.textPrimary)
-                                Text(
-                                    text = approval?.message?.takeIf { it.isNotBlank() } ?: task.currentActivitySummary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ext.textSecondary,
-                                    maxLines = 2
-                                )
-                                if (approval != null) {
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(onClick = { onApprove(approval.id, false) }) { Text("Deny") }
-                                        Button(
-                                            onClick = { onApprove(approval.id, true) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = ext.accentBlue)
-                                        ) { Text("Allow") }
-                                    }
+                            Text(task.title, style = MaterialTheme.typography.titleMedium, color = ext.textPrimary)
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = approval?.message?.takeIf { it.isNotBlank() } ?: task.currentActivitySummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ext.textSecondary,
+                                maxLines = 2
+                            )
+                            if (approval != null) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { onApprove(approval.id, false) }) { Text("Deny") }
+                                    Button(
+                                        onClick = { onApprove(approval.id, true) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = ext.accentBlue)
+                                    ) { Text("Allow") }
                                 }
                             }
+                            HorizontalDivider(thickness = 0.6.dp, color = ext.hairlineBorder)
                         }
                     }
                 }
@@ -259,7 +234,7 @@ fun AgentsScreen(
                             Icon(Icons.Outlined.Info, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Local agents stay active while the foreground notification is running. If Android reclaims the app process, active tasks are marked Stopped accurately on next launch.",
+                                text = "Runs stay active while the foreground service is running. Android may stop them if the system reclaims the app process.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ext.textSecondary
                             )
@@ -267,36 +242,6 @@ fun AgentsScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun AgentCountSummary(
-    label: String,
-    count: Int,
-    tint: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier
-) {
-    val ext = LocalAirCodeColors.current
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = ext.subtleSurface,
-        border = BorderStroke(0.75.dp, ext.hairlineBorder)
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.titleLarge,
-                color = tint
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = ext.textSecondary,
-                maxLines = 1
-            )
         }
     }
 }

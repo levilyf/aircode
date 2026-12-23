@@ -327,7 +327,7 @@ fun HomeScreen(
                     ) {
                         Text(
                             text = "Recent activity",
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.headlineLarge,
                             color = ext.textPrimary,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -530,14 +530,13 @@ private fun TaskListRow(
                 Spacer(modifier = Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Outlined.PhoneAndroid,
+                        imageVector = Icons.Outlined.Folder,
                         contentDescription = null,
                         tint = ext.textSecondary,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     val subtitle = buildString {
-                        append("On-Device · ")
                         append(projectName)
                         if (task.status == TaskStatus.RUNNING || task.status == TaskStatus.WAITING_APPROVAL) {
                             if (task.currentActivitySummary.isNotBlank()) {

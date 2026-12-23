@@ -3,11 +3,11 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Light Theme Tokens (Antigravity warm-white + restrained developer palette)
-val LightBackground = Color(0xFFFBFBFD)
+val LightBackground = Color(0xFFFCFCFD)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceSubtle = Color(0xFFF3F4F7)
+val LightSurfaceSubtle = Color(0xFFF5F6F8)
 val LightSurfaceGlass = Color(0xD9FFFFFF)
-val LightBorder = Color(0xFFE6E8EC)
+val LightBorder = Color(0xFFE9EBEF)
 val LightTextPrimary = Color(0xFF111318)
 val LightTextSecondary = Color(0xFF6B7280)
 val LightAccentBlue = Color(0xFF1A73E8)
