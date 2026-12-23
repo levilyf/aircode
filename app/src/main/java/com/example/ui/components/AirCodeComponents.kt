@@ -129,26 +129,50 @@ fun AppBottomNavigation(
     onSelectTab: (TopTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    androidx.compose.material3.NavigationBar(
+    val ext = LocalAirCodeColors.current
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp
+        shape = RoundedCornerShape(0.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.75.dp, ext.hairlineBorder)
     ) {
-        TopTab.entries.forEach { tab ->
-            val selected = tab == selectedTab
-            androidx.compose.material3.NavigationBarItem(
-                selected = selected,
-                onClick = { onSelectTab(tab) },
-                icon = {
-                    Icon(
-                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                        contentDescription = tab.label
-                    )
-                },
-                label = { Text(tab.label) },
-                alwaysShowLabel = true
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TopTab.entries.forEach { tab ->
+                val selected = tab == selectedTab
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(60.dp)
+                        .clickable(role = Role.Tab) { onSelectTab(tab) }
+                        .testTag(tab.testTag),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                            contentDescription = tab.label,
+                            tint = if (selected) ext.accentBlue else ext.textSecondary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) ext.accentBlue else ext.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
         }
     }
 }
