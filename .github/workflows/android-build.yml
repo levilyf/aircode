@@ -154,6 +154,21 @@ jobs:
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
+      - name: Verify native JNI exports
+        run: |
+          set -euo pipefail
+          llvm_nm="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            library="$(find app/build/intermediates/cxx/Debug -type f -path "*/obj/${abi}/libaircode_node.so" -print -quit)"
+            if [ -z "$library" ]; then
+              echo "Missing Air Code JNI library for ${abi}" >&2
+              exit 1
+            fi
+            "$llvm_nm" -D "$library" | grep -Fq 'Java_com_example_runtime_NodeNativeBridge_nativeSetEnv'
+            "$llvm_nm" -D "$library" | grep -Fq 'Java_com_example_runtime_NodeNativeBridge_nativeStartNodeWithArguments'
+            echo "JNI exports verified for ${abi}"
+          done
+
       # Publish one APK per CPU architecture instead of a huge universal APK.
       - name: Upload ARMv7 Debug APK
         uses: actions/upload-artifact@v4
