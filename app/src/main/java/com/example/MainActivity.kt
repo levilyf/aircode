@@ -70,23 +70,10 @@ fun AirCodeAppRoot(
     initialNotificationTaskId: String?,
     vm: AirCodeViewModel = viewModel()
 ) {
+    // Keep only app-wide state at the root. Screen-specific flows are collected
+    // inside their destination so agent/editor/terminal updates do not invalidate
+    // the entire navigation host.
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val projects by vm.projects.collectAsStateWithLifecycle()
-    val allTasks by vm.allTasks.collectAsStateWithLifecycle()
-    val filteredTasks by vm.filteredTasks.collectAsStateWithLifecycle()
-    val taskFilter by vm.taskFilter.collectAsStateWithLifecycle()
-    val searchQuery by vm.homeSearchQuery.collectAsStateWithLifecycle()
-    val workspaceFilterId by vm.workspaceFilterProjectId.collectAsStateWithLifecycle()
-    val credentials by vm.credentials.collectAsStateWithLifecycle()
-    val runtimeStatus by vm.runtimeStatus.collectAsStateWithLifecycle()
-    val runtimeStatusMsg by vm.runtimeStatusMessage.collectAsStateWithLifecycle()
-    val runtimeNodeVer by vm.runtimeNodeVersion.collectAsStateWithLifecycle()
-    val availableModels by vm.availableModels.collectAsStateWithLifecycle()
-    val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
-    val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
-    val editorTabs by vm.editorTabs.collectAsStateWithLifecycle()
-    val activeEditorTabIndex by vm.activeEditorTabIndex.collectAsStateWithLifecycle()
-    val terminalState by vm.terminalState.collectAsStateWithLifecycle()
     val uiNotice by vm.uiNotice.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
@@ -114,13 +101,6 @@ fun AirCodeAppRoot(
         currentRouteName.contains("Agents") -> TopTab.AGENTS
         currentRouteName.contains("Settings") -> TopTab.SETTINGS
         else -> null
-    }
-
-    val activeAgentCount = remember(allTasks) {
-        allTasks.count {
-            it.status == com.example.data.local.TaskStatus.RUNNING ||
-                it.status == com.example.data.local.TaskStatus.WAITING_APPROVAL
-        }
     }
 
     AirCodeTheme(themeMode = settings.themeMode) {
@@ -182,6 +162,12 @@ fun AirCodeAppRoot(
                         modifier = Modifier.fillMaxSize()
                     ) {
                     composable<AirCodeRoute.Home> {
+                        val projects by vm.projects.collectAsStateWithLifecycle()
+                        val filteredTasks by vm.filteredTasks.collectAsStateWithLifecycle()
+                        val taskFilter by vm.taskFilter.collectAsStateWithLifecycle()
+                        val searchQuery by vm.homeSearchQuery.collectAsStateWithLifecycle()
+                        val workspaceFilterId by vm.workspaceFilterProjectId.collectAsStateWithLifecycle()
+                        val credentials by vm.credentials.collectAsStateWithLifecycle()
                         HomeScreen(
                             tasks = filteredTasks,
                             projects = projects,
@@ -219,6 +205,8 @@ fun AirCodeAppRoot(
                     }
 
                     composable<AirCodeRoute.Projects> {
+                        val projects by vm.projects.collectAsStateWithLifecycle()
+                        val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
                         ProjectsScreen(
                             projects = projects,
                             activeProjectId = settings.activeProjectId,
@@ -244,6 +232,9 @@ fun AirCodeAppRoot(
                     }
 
                     composable<AirCodeRoute.Agents> {
+                        val allTasks by vm.allTasks.collectAsStateWithLifecycle()
+                        val projects by vm.projects.collectAsStateWithLifecycle()
+                        val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
                         AgentsScreen(
                             tasks = allTasks,
                             projects = projects,
@@ -258,6 +249,11 @@ fun AirCodeAppRoot(
                     }
 
                     composable<AirCodeRoute.Settings> {
+                        val credentials by vm.credentials.collectAsStateWithLifecycle()
+                        val runtimeStatus by vm.runtimeStatus.collectAsStateWithLifecycle()
+                        val runtimeStatusMsg by vm.runtimeStatusMessage.collectAsStateWithLifecycle()
+                        val runtimeNodeVer by vm.runtimeNodeVersion.collectAsStateWithLifecycle()
+                        val availableModels by vm.availableModels.collectAsStateWithLifecycle()
                         SettingsScreen(
                             settings = settings,
                             credentials = credentials,
@@ -280,6 +276,7 @@ fun AirCodeAppRoot(
                     }
 
                     composable<AirCodeRoute.NewTask> { entry ->
+                        val projects by vm.projects.collectAsStateWithLifecycle()
                         val route = entry.toRoute<AirCodeRoute.NewTask>()
                         NewTaskScreen(
                             initialPrompt = route.initialPrompt,
@@ -306,6 +303,9 @@ fun AirCodeAppRoot(
                     }
 
                     composable<AirCodeRoute.AgentWorkspace> { entry ->
+                        val projects by vm.projects.collectAsStateWithLifecycle()
+                        val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
+                        val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
                         val route = entry.toRoute<AirCodeRoute.AgentWorkspace>()
                         val task by vm.observeTask(route.taskId).collectAsStateWithLifecycle(initialValue = null)
                         val timeline by vm.observeTimeline(route.taskId).collectAsStateWithLifecycle(initialValue = emptyList())
@@ -334,6 +334,8 @@ fun AirCodeAppRoot(
                     }
 
                     composable<AirCodeRoute.ProjectExplorer> { entry ->
+                        val projects by vm.projects.collectAsStateWithLifecycle()
+                        val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
                         val route = entry.toRoute<AirCodeRoute.ProjectExplorer>()
                         val project = remember(projects, route.projectId) {
                             projects.firstOrNull { it.id == route.projectId }
@@ -359,6 +361,10 @@ fun AirCodeAppRoot(
                     }
 
                     composable<AirCodeRoute.CodeEditor> { entry ->
+                        val projects by vm.projects.collectAsStateWithLifecycle()
+                        val editorTabs by vm.editorTabs.collectAsStateWithLifecycle()
+                        val activeEditorTabIndex by vm.activeEditorTabIndex.collectAsStateWithLifecycle()
+                        val allTasks by vm.allTasks.collectAsStateWithLifecycle()
                         val route = entry.toRoute<AirCodeRoute.CodeEditor>()
                         val project = remember(projects, route.projectId) {
                             projects.firstOrNull { it.id == route.projectId }
@@ -389,6 +395,8 @@ fun AirCodeAppRoot(
                     }
 
                     composable<AirCodeRoute.Terminal> { entry ->
+                        val projects by vm.projects.collectAsStateWithLifecycle()
+                        val terminalState by vm.terminalState.collectAsStateWithLifecycle()
                         val route = entry.toRoute<AirCodeRoute.Terminal>()
                         val project = remember(projects, route.projectId) {
                             projects.firstOrNull { it.id == route.projectId }
@@ -409,6 +417,8 @@ fun AirCodeAppRoot(
                     }
 
                     composable<AirCodeRoute.ReviewChanges> { entry ->
+                        val projects by vm.projects.collectAsStateWithLifecycle()
+                        val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
                         val route = entry.toRoute<AirCodeRoute.ReviewChanges>()
                         val project = remember(projects, route.projectId) {
                             projects.firstOrNull { it.id == route.projectId }
@@ -432,6 +442,11 @@ fun AirCodeAppRoot(
 
                 // Compact phones use the floating tab bar; expanded Android layouts use a navigation rail.
                 if (topTab != null && !expandedNavigation) {
+                    val allTasks by vm.allTasks.collectAsStateWithLifecycle()
+                    val activeAgentCount = allTasks.count {
+                        it.status == com.example.data.local.TaskStatus.RUNNING ||
+                            it.status == com.example.data.local.TaskStatus.WAITING_APPROVAL
+                    }
                     FloatingTabBar(
                         selectedTab = topTab,
                         waitingOrRunningCount = activeAgentCount,
