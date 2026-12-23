@@ -37,6 +37,7 @@ import kotlinx.serialization.json.put
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.File
+import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
@@ -77,8 +78,8 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
     @Volatile
     private var activeTaskId: String = ""
 
-    private var socket: Socket? = null
-    private var writer: BufferedWriter? = null
+    @Volatile private var socket: Socket? = null
+    @Volatile private var writer: BufferedWriter? = null
     private val pendingResponses = ConcurrentHashMap<String, CompletableDeferred<JsonObject>>()
 
     private val runtimeDir = File(context.filesDir, "aircode-runtime")
@@ -240,6 +241,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
 
         val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
         scope.launch {
+            var disconnectReason = "Agent runtime IPC connection closed"
             try {
                 var line = reader.readLine()
                 while (line != null) {
@@ -247,7 +249,18 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                     line = reader.readLine()
                 }
             } catch (t: Throwable) {
+                disconnectReason = t.message ?: disconnectReason
                 Log.w(TAG, "Agent runtime IPC reader closed: ${t.message}")
+            } finally {
+                if (socket === sock) {
+                    socket = null
+                    writer = null
+                    _status.value = AgentRuntimeStatus.ERROR
+                    _statusMessage.value = disconnectReason
+                    val failure = IOException(disconnectReason)
+                    pendingResponses.values.forEach { it.completeExceptionally(failure) }
+                    pendingResponses.clear()
+                }
             }
         }
 
@@ -421,8 +434,8 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
     private suspend fun sendRawCommand(payload: JsonObject, overrideId: String): JsonObject {
         val deferred = CompletableDeferred<JsonObject>()
         pendingResponses[overrideId] = deferred
-        writeJsonLine(payload)
         return try {
+            writeJsonLine(payload)
             withTimeout(30_000L) { deferred.await() }
         } finally {
             pendingResponses.remove(overrideId)
