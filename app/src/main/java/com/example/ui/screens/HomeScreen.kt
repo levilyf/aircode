@@ -619,6 +619,10 @@ private fun TaskListRow(
             Spacer(modifier = Modifier.width(8.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (task.hasUnreadUpdates) {
+                    TaskStatusDot(status = task.status, hasUnread = true)
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
                 val statusLabel = when (task.status) {
                     TaskStatus.RUNNING -> "Running"
                     TaskStatus.WAITING_APPROVAL -> "Needs approval"
