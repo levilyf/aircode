@@ -95,6 +95,7 @@ fun ProjectsScreen(
     val ext = LocalAirCodeColors.current
     var showCreateDialog by remember { mutableStateOf(false) }
     var showCloneDialog by remember { mutableStateOf(false) }
+    var projectPendingDeletion by remember { mutableStateOf<ProjectEntity?>(null) }
 
     Column(
         modifier = modifier
@@ -230,7 +231,7 @@ fun ProjectsScreen(
                                 )
                             }
                             IconButton(
-                                onClick = { onDeleteProject(project) },
+                                onClick = { projectPendingDeletion = project },
                                 modifier = Modifier.testTag("delete_project_${project.id}")
                             ) {
                                 Icon(
@@ -255,6 +256,30 @@ fun ProjectsScreen(
         }
     }
 
+    val pendingDeletion = projectPendingDeletion
+    if (pendingDeletion != null) {
+        AlertDialog(
+            onDismissRequest = { projectPendingDeletion = null },
+            title = { Text("Delete workspace?") },
+            text = {
+                Text("Delete " + pendingDeletion.name + " from this device? This removes the local workspace and its files. This action cannot be undone.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteProject(pendingDeletion)
+                        projectPendingDeletion = null
+                    },
+                    modifier = Modifier.testTag("confirm_delete_project_button")
+                ) {
+                    Text("Delete", color = ext.statusDanger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { projectPendingDeletion = null }) { Text("Cancel") }
+            }
+        )
+    }
     if (showCreateDialog) {
         var name by remember { mutableStateOf("") }
         var template by remember { mutableStateOf(ProjectTemplate.KOTLIN_APP) }
