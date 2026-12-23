@@ -253,26 +253,7 @@ fun HomeScreen(
                     )
                 }
 
-                // Settings access
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.testTag("home_settings_button")
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = ext.subtleSurface,
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.Person,
-                                contentDescription = "Settings and credentials",
-                                tint = ext.textPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
+
             }
 
             AnimatedVisibility(visible = showFilterRow) {
@@ -326,7 +307,7 @@ fun HomeScreen(
                             .padding(top = 18.dp, bottom = 10.dp)
                     ) {
                         Text(
-                            text = "Recent activity",
+                            text = "Your tasks",
                             style = MaterialTheme.typography.headlineLarge,
                             color = ext.textPrimary,
                             fontWeight = FontWeight.SemiBold
@@ -334,7 +315,7 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         val scopeLabel = if (selectedWorkspaceId == null) "all workspaces" else selectedProjectName
                         Text(
-                            text = if (tasks.isEmpty()) "No agent runs yet" else "${tasks.size} ${if (tasks.size == 1) "task" else "tasks"} in $scopeLabel",
+                            text = if (tasks.isEmpty()) "Start a task or return to recent work" else "${tasks.size} ${if (tasks.size == 1) "task" else "tasks"} · $scopeLabel",
                             style = MaterialTheme.typography.bodySmall,
                             color = ext.textSecondary
                         )
@@ -495,7 +476,7 @@ private fun SectionLabel(text: String) {
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = ext.textSecondary,
-        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp)
+        modifier = Modifier.padding(top = 20.dp, bottom = 8.dp)
     )
 }
 
@@ -587,17 +568,12 @@ private fun TaskListRow(
                         TaskStatus.STOPPED -> ext.subtleSurface
                         TaskStatus.IDLE -> ext.subtleSurface
                     }
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = statusBackground
-                    ) {
-                        Text(
-                            text = statusLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = statusColor,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                        )
-                    }
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = statusColor,
+                        maxLines = 1
+                    )
                 } else {
                     Text(
                         text = formatRelativeTime(task.updatedAt),
