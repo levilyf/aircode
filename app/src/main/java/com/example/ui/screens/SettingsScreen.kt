@@ -256,7 +256,7 @@ fun SettingsScreen(
                             enabled = runtimeStatus != AgentRuntimeStatus.EXTRACTING_ASSETS &&
                                 runtimeStatus != AgentRuntimeStatus.STARTING_NODE &&
                                 runtimeStatus != AgentRuntimeStatus.CONNECTING_IPC,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.testTag("settings_boot_runtime_button")
                         ) {
                             Text(
