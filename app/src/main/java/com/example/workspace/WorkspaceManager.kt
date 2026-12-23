@@ -169,25 +169,29 @@ class WorkspaceManager(private val context: Context) {
             if (!root.exists()) return@withContext emptyList()
 
             val results = mutableListOf<SearchMatch>()
-            root.walkTopDown()
-                .onEnter { it.name != ".git" && it.name != "node_modules" && it.name != "build" && isPathWithinDirectory(root, it) }
+            val ignoredDirectories = setOf(
+                ".git", "node_modules", "build", ".gradle", ".idea", ".vscode",
+                "dist", "target", "out", ".next", ".expo", "vendor", "coverage"
+            )
+            for (file in root.walkTopDown()
+                .onEnter { it.name !in ignoredDirectories && isPathWithinDirectory(root, it) }
                 .filter { isPathWithinDirectory(root, it) && it.isFile && it.length() < 512 * 1024 }
-                .forEach { file ->
-                    if (results.size >= 150) return@forEach
-                    val rel = file.relativeTo(root).path.replace(File.separatorChar, '/')
-                    if (rel.contains(q, ignoreCase = true)) {
-                        results.add(SearchMatch(rel, file.absolutePath, 1, "Filename match"))
-                    }
-                    runCatching {
-                        file.bufferedReader().useLines { lines ->
-                            lines.forEachIndexed { idx, line ->
-                                if (results.size < 150 && line.contains(q, ignoreCase = true)) {
-                                    results.add(SearchMatch(rel, file.absolutePath, idx + 1, line.trim().take(180)))
-                                }
+            ) {
+                if (results.size >= 150) break
+                val rel = file.relativeTo(root).path.replace(File.separatorChar, '/')
+                if (rel.contains(q, ignoreCase = true)) {
+                    results.add(SearchMatch(rel, file.absolutePath, 1, "Filename match"))
+                }
+                runCatching {
+                    file.bufferedReader().useLines { lines ->
+                        lines.takeWhile { results.size < 150 }.forEachIndexed { idx, line ->
+                            if (line.contains(q, ignoreCase = true)) {
+                                results.add(SearchMatch(rel, file.absolutePath, idx + 1, line.trim().take(180)))
                             }
                         }
                     }
                 }
+            }
             results
         }
 

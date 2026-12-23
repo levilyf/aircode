@@ -688,15 +688,24 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
         }
 
         if (entry.content.isNotBlank()) {
-            val formatted = remember(entry.content, ext.subtleSurface, ext.textPrimary) {
-                formatInlineCodeText(entry.content, ext.subtleSurface)
+            if (entry.isCompleted) {
+                val formatted = remember(entry.content, ext.subtleSurface) {
+                    formatInlineCodeText(entry.content, ext.subtleSurface)
+                }
+                Text(
+                    text = formatted,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = ext.textPrimary,
+                    lineHeight = 23.sp
+                )
+            } else {
+                Text(
+                    text = entry.content,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = ext.textPrimary,
+                    lineHeight = 23.sp
+                )
             }
-            Text(
-                text = formatted,
-                style = MaterialTheme.typography.bodyLarge,
-                color = ext.textPrimary,
-                lineHeight = 23.sp
-            )
         }
     }
 }

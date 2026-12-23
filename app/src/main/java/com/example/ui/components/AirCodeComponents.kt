@@ -1,10 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -219,13 +214,6 @@ fun TaskStatusDot(
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
-    val transition = rememberInfiniteTransition(label = "status_pulse")
-    val pulseAlpha by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse),
-        label = "pulse_alpha"
-    )
 
     Box(
         modifier = modifier.size(16.dp),
@@ -237,7 +225,7 @@ fun TaskStatusDot(
                     modifier = Modifier
                         .size(10.dp)
                         .clip(CircleShape)
-                        .background(ext.accentBlue.copy(alpha = pulseAlpha))
+                        .background(ext.accentBlue)
                 )
             }
             TaskStatus.WAITING_APPROVAL -> {
