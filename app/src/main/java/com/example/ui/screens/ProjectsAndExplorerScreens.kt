@@ -246,7 +246,7 @@ fun ProjectsScreen(
                             CompactActionPill("Files", Icons.Outlined.Folder) { onOpenExplorer(project.id) }
                             CompactActionPill("Terminal", Icons.Outlined.Terminal) { onOpenTerminal(project.id) }
                             CompactActionPill("Diffs", Icons.Outlined.CompareArrows) { onOpenReviewChanges(project.id) }
-                            CompactActionPill("Ask Pi", Icons.Rounded.Add) { onStartTaskInProject(project.id) }
+                            CompactActionPill("Start agent", Icons.Rounded.Add) { onStartTaskInProject(project.id) }
                         }
                     }
                     HorizontalDivider(thickness = 0.6.dp, color = ext.hairlineBorder)

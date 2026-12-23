@@ -319,7 +319,7 @@ fun HomeScreen(
                                         color = ext.textPrimary
                                     )
                                     Text(
-                                        text = "Configure Anthropic, OpenAI, Gemini, or OpenRouter in Settings to run Pi locally.",
+                                        text = "Configure Anthropic, OpenAI, Gemini, or OpenRouter to run your on-device agent.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = ext.textSecondary
                                     )

@@ -6,9 +6,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -128,12 +133,53 @@ fun AirCodeAppRoot(
                 )
             }
         ) { _ ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                NavHost(
-                    navController = navController,
-                    startDestination = AirCodeRoute.Home,
-                    modifier = Modifier.fillMaxSize()
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val expandedNavigation = maxWidth >= 600.dp
+                if (expandedNavigation) {
+                    NavigationRail(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxHeight(),
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        TopTab.entries.forEach { tab ->
+                            NavigationRailItem(
+                                selected = topTab == tab,
+                                onClick = {
+                                    val destination = when (tab) {
+                                        TopTab.HOME -> AirCodeRoute.Home
+                                        TopTab.PROJECTS -> AirCodeRoute.Projects
+                                        TopTab.AGENTS -> AirCodeRoute.Agents
+                                        TopTab.SETTINGS -> AirCodeRoute.Settings
+                                    }
+                                    navController.navigate(destination) {
+                                        popUpTo(AirCodeRoute.Home) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (topTab == tab) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.label
+                                    )
+                                },
+                                label = { androidx.compose.material3.Text(tab.label) },
+                                alwaysShowLabel = true
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = if (expandedNavigation) 80.dp else 0.dp)
                 ) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = AirCodeRoute.Home,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
                     composable<AirCodeRoute.Home> {
                         HomeScreen(
                             tasks = filteredTasks,
@@ -383,8 +429,8 @@ fun AirCodeAppRoot(
                     }
                 }
 
-                // Floating 4-tab Liquid Glass navigation bar shown ONLY on top-level tabs
-                if (topTab != null) {
+                // Compact phones use the floating tab bar; expanded Android layouts use a navigation rail.
+                if (topTab != null && !expandedNavigation) {
                     FloatingTabBar(
                         selectedTab = topTab,
                         waitingOrRunningCount = activeAgentCount,
@@ -403,6 +449,7 @@ fun AirCodeAppRoot(
                         },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
+                }
                 }
             }
         }
