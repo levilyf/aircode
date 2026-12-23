@@ -297,6 +297,52 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(start = horizontalGutter, end = horizontalGutter, top = 4.dp, bottom = if (expandedLayout) 104.dp else 168.dp)
             ) {
+                item(key = "home_overview") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 18.dp, bottom = 10.dp)
+                    ) {
+                        Text(
+                            text = "Your agents",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = ext.textPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (tasks.isEmpty()) {
+                                "Your workspace is ready when you are."
+                            } else {
+                                "${tasks.size} ${if (tasks.size == 1) "task" else "tasks"} across your workspaces"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.textSecondary
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AgentOverviewMetric(
+                                label = "Running",
+                                value = tasks.count { it.status == TaskStatus.RUNNING }.toString(),
+                                modifier = Modifier.weight(1f)
+                            )
+                            AgentOverviewMetric(
+                                label = "Needs approval",
+                                value = tasks.count { it.status == TaskStatus.WAITING_APPROVAL }.toString(),
+                                modifier = Modifier.weight(1f)
+                            )
+                            AgentOverviewMetric(
+                                label = "Total tasks",
+                                value = tasks.size.toString(),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
                 if (!hasAnyCredential) {
                     item(key = "setup_banner") {
                         Surface(
@@ -469,6 +515,36 @@ fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AgentOverviewMetric(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val ext = LocalAirCodeColors.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(ext.subtleSurface)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge,
+            color = ext.textPrimary,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = ext.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
