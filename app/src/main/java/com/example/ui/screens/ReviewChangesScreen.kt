@@ -87,6 +87,8 @@ fun ReviewChangesScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 1200.dp)
+                .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -128,8 +130,12 @@ fun ReviewChangesScreen(
         }
 
         LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .widthIn(max = 1200.dp)
+                .align(Alignment.CenterHorizontally),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Summary header card

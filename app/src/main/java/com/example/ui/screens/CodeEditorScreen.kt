@@ -104,6 +104,8 @@ fun CodeEditorScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 1440.dp)
+                .align(Alignment.CenterHorizontally)
                 .background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -150,6 +152,8 @@ fun CodeEditorScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 1440.dp)
+                .align(Alignment.CenterHorizontally)
                 .background(MaterialTheme.colorScheme.surface)
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -213,6 +217,8 @@ fun CodeEditorScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 1440.dp)
+                    .align(Alignment.CenterHorizontally)
                     .background(MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -279,6 +285,8 @@ fun CodeEditorScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .widthIn(max = 1440.dp)
+                    .align(Alignment.CenterHorizontally)
                     .verticalScroll(verticalScroll)
             ) {
                 if (settings.editorLineNumbers) {
