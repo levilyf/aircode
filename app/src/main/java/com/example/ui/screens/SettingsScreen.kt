@@ -127,6 +127,12 @@ fun SettingsScreen(
         (listOfNotNull(custom) + dynamic + selectedProvider.defaultModels).distinct()
     }
 
+    val selectedModelName = remember(settings.selectedProviderId, settings.selectedModelId, availableModels) {
+        availableModels.firstOrNull {
+            it.provider == settings.selectedProviderId && it.id == settings.selectedModelId
+        }?.name?.takeIf { it.isNotBlank() } ?: settings.selectedModelId
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -277,7 +283,7 @@ fun SettingsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Active Model", style = MaterialTheme.typography.bodyMedium, color = ext.textPrimary)
                                 Text(
-                                    text = "${selectedProvider.displayName} · ${settings.selectedModelId}",
+                                    text = "${selectedProvider.displayName} · $selectedModelName",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = ext.accentBlue
                                 )
@@ -287,7 +293,7 @@ fun SettingsScreen(
                         DropdownMenu(expanded = showModelPicker, onDismissRequest = { showModelPicker = false }) {
                             providerModels.forEach { modelId ->
                                 DropdownMenuItem(
-                                    text = { Text(modelId) },
+                                    text = { Text(availableModels.firstOrNull { it.provider == settings.selectedProviderId && it.id == modelId }?.name?.takeIf { it.isNotBlank() } ?: modelId) },
                                     onClick = {
                                         onUpdateSelectedModel(settings.selectedProviderId, modelId)
                                         showModelPicker = false
