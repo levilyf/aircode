@@ -8,7 +8,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -124,7 +123,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = if (expandedLayout) 1120.dp else Dp.Unspecified)
+                .fillMaxWidth(if (expandedLayout) 0.92f else 1f)
                 .align(Alignment.TopCenter)
         ) {
             // Top bar matching Antigravity reference
