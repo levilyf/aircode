@@ -1984,7 +1984,7 @@ Plan Mode is a first-class task workflow. It separates deciding what to do from 
 
 ### 26.1 Purpose and screen identity
 
-The app Home screen is the first screen shown when Air Code opens. It is the user's conversation dashboard, not the Agent Entry screen and not the Agent Workspace.
+The app Home screen is the first screen shown when Air Code opens, after any required first-run onboarding or authentication gate. It is the user's conversation dashboard, not Agent Entry and not Agent Workspace.
 
 Its primary job is to help users return to existing coding conversations, understand which project those conversations belong to, and start a new conversation quickly.
 
@@ -1992,13 +1992,13 @@ Keep the interface focused on conversations. Do not turn Home into a generic ana
 
 ### 26.2 Top app bar
 
-The top app bar contains three primary elements:
+The top app bar contains:
 
 1. **Air Code logo and workspace selector** on the left.
-2. **Conversation filter** icon.
+2. **Conversation sorting/search** control.
 3. **Profile** icon.
 
-The logo is the product identity. The workspace selector sits beside it and displays the currently selected scope. The default selection is **All workspaces**.
+The workspace selector displays the current scope. The default selection is **All workspaces**. The sorting/search control opens the combined sorting and title-search bottom sheet; do not add a separate search icon or a separate search bar to the app bar.
 
 The app bar must remain compact and consistent in both light and dark themes.
 
@@ -2010,8 +2010,8 @@ The selector supports:
 
 - **All workspaces** — the default scope. Shows conversations across all projects and project-independent conversations.
 - **Individual projects** — selecting a project filters the Home conversation list to conversations associated with that project only.
-- **Add project** — starts the create-project flow.
-- **Clone from GitHub** — starts a repository import/clone flow and then makes the resulting project available in the selector.
+- **Add project** — offers both creating a new empty project and importing an existing folder from device storage.
+- **Clone from GitHub** — starts a repository clone flow. Support public repositories and private repositories; private repository access requires GitHub authentication.
 
 Use the term **project** consistently in the UI unless the underlying product model explicitly introduces a separate workspace concept. In this specification, “All workspaces” is the user's global conversation scope, while individual selectable entries are projects. Do not introduce a confusing second hierarchy of workspace containers without a product requirement.
 
@@ -2021,40 +2021,55 @@ The bottom sheet should:
 - Show All workspaces at the top.
 - List available projects with readable names and optional repository/branch metadata where useful.
 - Provide clearly separated Add project and Clone from GitHub actions.
+- Make the two Add project paths explicit: create an empty project or import an existing folder.
 - Support long project lists with scrolling and a clear selected state.
 - Close after a scope is selected, returning to the filtered Home list.
 - Preserve the current selection while navigating into a conversation and back.
 
+The GitHub clone flow should allow a repository URL or equivalent repository selection, support public cloning without requiring authentication, and request GitHub authentication when private repository access is needed. Do not imply that private repositories can be cloned without authorization.
+
 ### 26.4 Conversation list
 
-The main content area displays the user's conversations as a vertically scrolling list.
+The main content area displays conversations as one vertically scrolling, flat list. Do not group conversations under project headings.
 
 When **All workspaces** is selected:
 
 - Show conversations from every project.
 - Also include project-independent conversations that use the temporary/no-project workspace.
-- Each conversation item should identify its title and provide enough secondary context to distinguish it, such as project name and last activity time.
-- Avoid repeating the project name if the conversation is already grouped under a clearly labelled project section. Prefer one consistent presentation pattern rather than mixing grouping and redundant metadata.
+- Each conversation item should identify its title and provide concise secondary context, such as project name and last-activity time.
 
 When an individual project is selected:
 
 - Show only conversations associated with that project.
 - Do not show conversations from other projects or project-independent tasks.
-- Keep the selected project visible in the app bar so the current filter scope is always clear.
+- Keep the selected project visible in the app bar so the current scope is always clear.
+
+The default ordering is chronological by most recent activity, with the newest activity first, except that pinned conversations are displayed above unpinned conversations.
 
 Conversation rows should have a clear title, concise project context when needed, and a human-readable last-activity timestamp. The entire row should be a comfortable touch target and open the existing conversation in Agent Workspace.
 
-Sort conversations by most recently active by default. The filter control can change the sort order as specified below.
+Each conversation row has a three-dot overflow button. It opens a conversation-level menu with:
+
+- **Rename** — rename the conversation.
+- **Pin / Unpin** — pin or unpin the conversation.
+- **Archive** — remove the conversation from the active Home list without deleting it.
+- **Delete** — delete the conversation/history according to the existing delete policy.
+
+Pinned conversations appear at the top of the normal conversation list, above unpinned conversations. Within the pinned and unpinned groups, apply the currently selected sort order. Do not create a separate Pinned section or duplicate pinned conversations in the list.
+
+Archiving must not delete conversation history or project files. Archived conversations are excluded from the normal Home list and are accessible through the Profile entry point. The archive view must provide a way to restore/unarchive a conversation back into the active list. Deleting a conversation is distinct from archiving it.
 
 ### 26.5 Empty states
 
 **All workspaces empty state**
 
-When the user has no conversations anywhere, show a calm, useful empty state explaining that conversations will appear here after they start working with Air Code. Include a primary action to start a conversation, which opens Agent Entry with **No project** selected.
+When the user has no active conversations anywhere, show a calm, useful empty state explaining that conversations will appear here after they start working with Air Code. Include a primary action to start a conversation, which opens Agent Entry with **No project** selected.
+
+If the user has archived conversations but no active conversations, the empty state may also point them to Archived conversations through Profile. Do not treat archived conversations as active list items.
 
 **Individual project empty state**
 
-When the selected project has no related conversations, show:
+When the selected project has no related active conversations, show:
 
 - A project-aware empty-state title, for example: **No conversations in this project yet**.
 - A short supporting line explaining that conversations created for this project will appear here.
@@ -2062,15 +2077,17 @@ When the selected project has no related conversations, show:
 
 Tapping **Create a conversation** opens Agent Entry with the selected project already active. Do not make the user select the same project again.
 
-The empty state must not imply that the project has no files or no code. It only means that no conversations are associated with that project.
+The empty state must not imply that the project has no files or no code. It only means that no active conversations are associated with that project.
 
-### 26.6 Conversation filter and sorting
+### 26.6 Conversation sorting and title search
 
-Tapping the filter icon opens a compact menu or bottom sheet with conversation sorting options.
+Tapping the sorting/search control opens one compact bottom sheet. The search field is placed at the top of this sheet, above the sorting options. Search and sorting belong in this same sheet; do not add a separate search control elsewhere on Home.
+
+The search field filters conversation titles only. It does not search message contents, project names, or file names. Results update as the user types and respect the currently selected project scope and pinned/archived rules. Archived conversations are not included in Home search; they are searched within the Archived conversations view if search is supported there.
 
 Supported sort options:
 
-- **Name** — alphabetical by conversation title.
+- **Name** — alphabetical by conversation title (A–Z).
 - **Newest first** — most recently created conversations first.
 - **Oldest first** — earliest-created conversations first.
 - **Recently updated** — most recently active conversations first.
@@ -2078,13 +2095,17 @@ Supported sort options:
 
 Clearly distinguish creation date from last-activity date. Do not label both simply as “date”.
 
-The selected sort option should be visibly indicated and persist when the user changes project scope or leaves and returns to Home. Sorting must not change the underlying conversation data.
+The selected sort option should be visibly indicated and persist when the user changes project scope or leaves and returns to Home. Sorting must not change the underlying conversation data. Search text should be cleared when the user leaves the Home search interaction unless a later product decision specifies otherwise.
 
-### 26.7 Profile entry point
+Pinned conversations remain above unpinned conversations for every sort option; the selected sort applies within each group.
 
-Tapping the profile icon opens the Profile screen.
+### 26.7 Profile entry point and archived conversations
 
-The Profile screen is intentionally outside the scope of this Home specification and will be planned separately. Do not invent profile fields, account settings, billing screens, or authentication flows here.
+Tapping the profile icon opens the Profile entry point. The profile area must include an **Archived conversations** destination.
+
+Archived conversations are not displayed in the active Home list. The Archived conversations destination lists archived conversations and provides an **Unarchive** action to return a conversation to the active Home list. Unarchiving must preserve the conversation and its project association.
+
+The Profile screen's broader contents are intentionally outside the scope of this Home specification and will be planned separately. Do not invent profile fields, account settings, billing screens, or authentication flows here. The Archived conversations entry and its restore behaviour are the only profile-related requirements locked in this section.
 
 ### 26.8 Persistent new-conversation composer
 
@@ -2101,6 +2122,11 @@ When the user taps the prompt field or begins entering text:
 3. If **All workspaces** is selected, open Agent Entry with **No project** selected. Do not guess a project from the most recent conversation.
 4. If an individual project is selected, open Agent Entry with that project preselected.
 5. Preserve any text the user entered in the Home composer and transfer it into the Agent Entry composer.
+6. Load the user's previously saved configuration and preferences, including the configured model, rather than asking them to configure these again for every conversation.
+
+Model configuration is a prerequisite for prompting. If the user has not configured any usable model, Agent Entry must show a clear model-configuration-required state and prevent prompt submission until a model is configured. Do not silently select an unavailable or unconfigured model.
+
+The onboarding flow that establishes initial user configuration is intentionally deferred to a separate design discussion. This section must not define or prematurely invent the onboarding screens or steps.
 
 Tapping the Home composer must not create a conversation or start the agent by itself. The user still reviews the Agent Entry context and explicitly sends the task.
 
@@ -2108,7 +2134,7 @@ Tapping the Home composer must not create a conversation or start the agent by i
 
 - Home is the primary landing destination after app launch, subject to any required first-run onboarding or authentication gate defined elsewhere.
 - The main app navigation uses the previously locked bottom navigation architecture for primary destinations: Home, Projects, Agents, and Settings.
-- The Profile screen is opened from the Home app bar and is not automatically added as a fifth bottom-navigation destination.
+- The Profile entry point is opened from the Home app bar and is not automatically added as a fifth bottom-navigation destination.
 - The bottom navigation remains visible on primary top-level screens and is hidden in focused workflows such as Agent Entry, Agent Workspace, Editor, Terminal, and Review Changes.
 - Opening a conversation from Home enters Agent Workspace for that conversation.
 - Back from a conversation returns to Home with the previous project scope and sort selection preserved.
@@ -2120,9 +2146,14 @@ Tapping the Home composer must not create a conversation or start the agent by i
 - All-workspaces results include project-linked and project-independent conversations.
 - Project-specific results must be filtered by the selected project ID, not by matching project names.
 - A conversation belongs to at most one project unless the data model explicitly supports multi-project conversations in a future product decision.
+- Pinned state is persisted per conversation. Pinning changes list priority but does not change creation or activity timestamps.
+- Archived state is persisted per conversation. Archived conversations are excluded from the active Home query and are available from the Archived conversations destination.
+- Renaming changes the conversation title without changing its creation or last-activity timestamps solely because of the rename.
 - Deleting a conversation removes its conversation/history data according to the existing delete policy; it must not delete project files.
-- Empty states must be based on the actual filtered conversation query, not a stale cached count.
+- Empty states must be based on the actual filtered active-conversation query, not a stale cached count.
 - Loading, refresh, and error states must be designed without flashing an incorrect empty state while data is still loading.
+- Search matches conversation titles only and must respect the selected project scope.
+- Model configuration state must be checked before prompt submission; the UI's disabled state must be backed by the actual configuration requirement.
 
 ### 26.11 Visual and interaction guidance
 
@@ -2130,24 +2161,36 @@ Tapping the Home composer must not create a conversation or start the agent by i
 - Use a compact app bar, clear project scope label, readable conversation rows, and a restrained persistent composer.
 - Do not reuse the Agent Entry hero, centered logo greeting, or large task-launch layout on the app Home screen.
 - Do not add redundant project selector pills above the Home composer; project scope is controlled by the app-bar selector.
-- Use a bottom sheet for the workspace/project selector, as requested.
+- Use bottom sheets for the workspace/project selector and the combined sorting/search control, as requested.
 - Keep icon-only controls accessible with content descriptions and touch targets of at least 48 dp.
 - Use clear selected, pressed, loading, empty, and error states. Avoid excessive chips, pills, nested cards, and decorative gradients.
+- Keep each conversation's three-dot action button visually secondary to the conversation title and tap target.
 
 ### 26.12 Acceptance criteria
 
-- [ ] App launch opens the conversation dashboard Home screen.
-- [ ] The app bar shows the Air Code logo with a workspace selector, filter control, and profile control.
+- [ ] App launch opens the conversation dashboard Home screen after any separately defined first-run gate.
+- [ ] The app bar shows the Air Code logo/workspace selector, combined sorting/search control, and profile control.
 - [ ] All workspaces is the default scope.
 - [ ] The selector bottom sheet lists All workspaces and available projects.
-- [ ] The selector offers Add project and Clone from GitHub actions.
+- [ ] Add project offers both creating an empty project and importing an existing device folder.
+- [ ] Clone from GitHub supports public repositories and private repositories through GitHub authentication.
 - [ ] All workspaces shows conversations from all projects plus project-independent conversations.
+- [ ] Conversations appear in one flat chronological list, not grouped under project headings.
 - [ ] Selecting a project shows only conversations associated with that project.
-- [ ] A project with no conversations shows a project-specific empty state and a Create a conversation button.
+- [ ] Pinned conversations appear at the top of the normal list, with the selected sort applied within pinned and unpinned groups.
+- [ ] Each conversation row has a three-dot menu with Rename, Pin/Unpin, Archive, and Delete.
+- [ ] Archived conversations are removed from the active Home list without deleting history or project files.
+- [ ] Archived conversations are accessible through Profile and can be unarchived.
+- [ ] A project with no active conversations shows a project-specific empty state and a Create a conversation button.
 - [ ] Create a conversation opens Agent Entry with that project selected.
-- [ ] The filter supports name, newest/oldest creation date, and newest/oldest last-activity sorting.
-- [ ] The profile icon opens the separately planned Profile screen.
+- [ ] The sorting/search bottom sheet places title search above the sorting options.
+- [ ] Search matches conversation titles only.
+- [ ] Sorting supports Name, Newest first, Oldest first, Recently updated, and Least recently updated.
+- [ ] The profile icon opens the Profile entry point, which includes Archived conversations.
 - [ ] The bottom Home composer opens Agent Entry as a new conversation.
+- [ ] Agent Entry loads previously saved configuration and preferences, including the configured model.
+- [ ] If no usable model is configured, prompt submission is blocked and a clear model-configuration-required state is shown.
+- [ ] Onboarding remains a separate, deferred design discussion.
 - [ ] From All workspaces, the new conversation starts with No project selected.
 - [ ] From a selected project, the new conversation starts with that project selected.
 - [ ] Text entered into the Home composer is carried into Agent Entry.
@@ -2157,12 +2200,22 @@ Tapping the Home composer must not create a conversation or start the agent by i
 ### 26.13 Locked Home decisions
 
 - Home is the app-opening conversation dashboard, not Agent Entry.
-- The top app bar contains the Air Code logo/workspace selector, filter icon, and profile icon.
+- The top app bar contains the Air Code logo/workspace selector, combined sorting/search control, and profile icon.
 - All workspaces is the default scope.
 - The workspace selector opens a bottom sheet with All workspaces, projects, Add project, and Clone from GitHub.
-- The conversation list is filtered by the selected scope.
+- Add project supports creating an empty project or importing an existing folder.
+- Clone from GitHub supports public and private repositories; private access requires GitHub authentication.
+- The conversation list is one flat chronological list, not grouped by project.
 - All workspaces includes all project conversations and project-independent conversations.
 - A selected project shows only its own conversations.
-- A project with no conversations shows a project-specific empty state and a Create a conversation action.
-- The bottom prompt composer starts a new conversation through Agent Entry and inherits the selected scope; All workspaces maps to No project.
-- The Profile screen will be specified separately.
+- A project with no active conversations shows a project-specific empty state and a Create a conversation action.
+- Each conversation row has a three-dot menu for Rename, Pin/Unpin, Archive, and Delete.
+- Pinned conversations appear at the top of the normal list, not in a separate section.
+- Archived conversations are accessed through Profile and can be unarchived.
+- The sorting/search control opens one bottom sheet with title search at the top and sorting options below.
+- Search is limited to conversation titles.
+- Sorting options are Name, Newest first, Oldest first, Recently updated, and Least recently updated.
+- The bottom prompt composer starts a new conversation through Agent Entry and inherits the selected project scope; All workspaces maps to No project.
+- Agent Entry loads previously saved configuration and preferences. A usable configured model is required before prompt submission.
+- Onboarding is deferred to a separate design discussion.
+- The Profile screen will be specified separately except for its Archived conversations entry and restore behaviour.
