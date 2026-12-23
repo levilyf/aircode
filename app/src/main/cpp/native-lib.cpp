@@ -61,7 +61,7 @@ void start_redirect_stdout_stderr() {
 } // namespace
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_pi_NodeNativeBridge_nativeSetEnv(
+Java_com_example_runtime_NodeNativeBridge_nativeSetEnv(
     JNIEnv* env,
     jobject /* this */,
     jstring key,
@@ -77,7 +77,7 @@ Java_com_example_pi_NodeNativeBridge_nativeSetEnv(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_example_pi_NodeNativeBridge_nativeStartNodeWithArguments(
+Java_com_example_runtime_NodeNativeBridge_nativeStartNodeWithArguments(
     JNIEnv* env,
     jobject /* this */,
     jobjectArray arguments
