@@ -76,6 +76,8 @@ import com.example.workspace.FileTreeNode
 import com.example.workspace.ProjectTemplate
 import com.example.workspace.SearchMatch
 import com.example.workspace.WorkspaceDiffReport
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -412,6 +414,7 @@ fun ProjectExplorerScreen(
     var reloadNonce by remember { mutableStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<SearchMatch>>(emptyList()) }
+    var isSearching by remember { mutableStateOf(false) }
     var showCreateFileDialog by remember { mutableStateOf<Boolean?>(null) } // true=folder, false=file
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -437,10 +440,24 @@ fun ProjectExplorerScreen(
     }
 
     LaunchedEffect(searchQuery, project?.rootPath) {
-        if (project != null && searchQuery.isNotBlank()) {
-            searchResults = onSearchFiles(project.rootPath, searchQuery)
-        } else {
+        val activeProject = project
+        val query = searchQuery.trim()
+        if (activeProject == null || query.isBlank()) {
             searchResults = emptyList()
+            isSearching = false
+        } else {
+            isSearching = true
+            searchResults = emptyList()
+            delay(250)
+            try {
+                searchResults = onSearchFiles(activeProject.rootPath, query)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                searchResults = emptyList()
+            } finally {
+                isSearching = false
+            }
         }
     }
 
@@ -505,6 +522,16 @@ fun ProjectExplorerScreen(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(vertical = 8.dp)
             ) {
+                if (treeNodes.isEmpty()) {
+                    item(key = "explorer_empty_tree") {
+                        Text(
+                            text = "No files to show in this workspace.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ext.textSecondary,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp)
+                        )
+                    }
+                }
                 items(treeNodes, key = { it.absolutePath }) { node ->
                     val isExpanded = expandedDirs.contains(node.absolutePath)
                     Row(
@@ -595,6 +622,34 @@ fun ProjectExplorerScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 LazyColumn(modifier = Modifier.weight(1f)) {
+                    if (isSearching) {
+                        item(key = "searching") {
+                            Text(
+                                text = "Searching workspace...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ext.textSecondary,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
+                            )
+                        }
+                    } else if (searchQuery.isNotBlank() && searchResults.isEmpty()) {
+                        item(key = "search_empty") {
+                            Text(
+                                text = "No matching files or code found.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ext.textSecondary,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
+                            )
+                        }
+                    } else if (searchQuery.isBlank()) {
+                        item(key = "search_hint") {
+                            Text(
+                                text = "Search filenames and file contents in this workspace.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ext.textSecondary,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
+                            )
+                        }
+                    }
                     items(searchResults) { match ->
                         Column(
                             modifier = Modifier
