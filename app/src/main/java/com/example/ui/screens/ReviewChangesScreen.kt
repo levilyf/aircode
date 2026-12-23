@@ -137,45 +137,39 @@ fun ReviewChangesScreen(
                 .widthIn(max = 1200.dp)
                 .align(Alignment.CenterHorizontally),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Summary header card
+            // Compact change summary
             item(key = "diff_summary_header") {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.75.dp, ext.hairlineBorder),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Text(
+                        text = if (files.size == 1) "1 file changed" else "${files.size} files changed",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ext.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (diffReport != null && files.isNotEmpty()) {
                         Text(
-                            text = if (files.size == 1) "1 file changed" else "${files.size} files changed",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = ext.textPrimary,
-                            modifier = Modifier.weight(1f)
+                            text = "+${diffReport.totalAdditions}",
+                            fontFamily = CodeFontFamily,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ext.diffAddedText,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        if (diffReport != null && files.isNotEmpty()) {
-                            Text(
-                                text = "+${diffReport.totalAdditions}",
-                                fontFamily = CodeFontFamily,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ext.diffAddedText,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "-${diffReport.totalDeletions}",
-                                fontFamily = CodeFontFamily,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ext.diffDeletedText,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "-${diffReport.totalDeletions}",
+                            fontFamily = CodeFontFamily,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ext.diffDeletedText,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
+                HorizontalDivider(thickness = 0.6.dp, color = ext.hairlineBorder)
             }
 
             if (files.isEmpty()) {
