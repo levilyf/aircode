@@ -346,7 +346,9 @@ fun AirCodeAppRoot(
                         ProjectExplorerScreen(
                             project = project,
                             diffReport = workspaceDiffs[route.projectId],
-                            onListDirectory = vm::listDirectory,
+                            onListDirectory = { root, dir, depth, statusMap ->
+                                vm.listDirectory(root, dir, depth, statusMap)
+                            },
                             onSearchFiles = vm::searchFiles,
                             onCreateEntry = vm::createFileOrFolder,
                             onImportFile = vm::importFileToProject,

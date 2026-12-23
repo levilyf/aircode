@@ -266,10 +266,12 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // Explorer, Editor, Terminal, Git Diffs
-    suspend fun listDirectory(projectRoot: String, dirPath: String, depth: Int): List<FileTreeNode> {
-        val report = diffEngine.inspectWorkspaceChanges(projectRoot)
-        return workspaceManager.listChildren(projectRoot, dirPath, depth, report.statusMap)
-    }
+    suspend fun listDirectory(
+        projectRoot: String,
+        dirPath: String,
+        depth: Int,
+        gitStatusMap: Map<String, String>
+    ): List<FileTreeNode> = workspaceManager.listChildren(projectRoot, dirPath, depth, gitStatusMap)
 
     suspend fun searchFiles(projectRoot: String, query: String): List<SearchMatch> =
         workspaceManager.searchWorkspaceFiles(projectRoot, query)

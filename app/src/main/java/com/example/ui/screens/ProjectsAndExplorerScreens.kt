@@ -404,7 +404,7 @@ private fun CompactActionPill(
 fun ProjectExplorerScreen(
     project: ProjectEntity?,
     diffReport: WorkspaceDiffReport?,
-    onListDirectory: suspend (projectRoot: String, dirPath: String, depth: Int) -> List<FileTreeNode>,
+    onListDirectory: suspend (projectRoot: String, dirPath: String, depth: Int, gitStatusMap: Map<String, String>) -> List<FileTreeNode>,
     onSearchFiles: suspend (projectRoot: String, query: String) -> List<SearchMatch>,
     onCreateEntry: (ProjectEntity, String, String, Boolean, () -> Unit) -> Unit,
     onImportFile: (ProjectEntity, Uri, () -> Unit) -> Unit,
@@ -431,10 +431,10 @@ fun ProjectExplorerScreen(
         }
     }
 
-    LaunchedEffect(project?.rootPath, expandedDirs, reloadNonce) {
+    LaunchedEffect(project?.rootPath, diffReport?.statusMap, expandedDirs, reloadNonce) {
         if (project == null) return@LaunchedEffect
         suspend fun buildVisibleTree(dirPath: String, depth: Int): List<FileTreeNode> {
-            val children = onListDirectory(project.rootPath, dirPath, depth)
+            val children = onListDirectory(project.rootPath, dirPath, depth, diffReport?.statusMap.orEmpty())
             val acc = mutableListOf<FileTreeNode>()
             for (node in children) {
                 acc.add(node)
