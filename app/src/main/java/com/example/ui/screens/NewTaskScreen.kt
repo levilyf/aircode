@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -99,7 +100,12 @@ fun NewTaskScreen(
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
         // Top close button
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp)
+                .align(Alignment.CenterHorizontally)
+        ) {
             IconButton(
                 onClick = onClose,
                 modifier = Modifier.testTag("new_task_close_button")
@@ -125,7 +131,9 @@ fun NewTaskScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .widthIn(max = 640.dp)
+                .align(Alignment.CenterHorizontally),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -133,7 +141,7 @@ fun NewTaskScreen(
             Spacer(modifier = Modifier.height(18.dp))
             Text(
                 text = "What should we work on?",
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineSmall,
                 color = ext.textPrimary
             )
             Spacer(modifier = Modifier.height(6.dp))
@@ -148,6 +156,8 @@ fun NewTaskScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 760.dp)
+                .align(Alignment.CenterHorizontally)
                 .padding(bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -273,7 +283,10 @@ fun NewTaskScreen(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, ext.hairlineBorder),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp)
+                .align(Alignment.CenterHorizontally)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 if (attachedLabel != null) {
@@ -294,7 +307,7 @@ fun NewTaskScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(92.dp)
+                        .height(112.dp)
                 ) {
                     if (prompt.isEmpty()) {
                         Text(

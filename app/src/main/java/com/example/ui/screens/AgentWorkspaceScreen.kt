@@ -474,7 +474,7 @@ fun AgentWorkspaceScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
@@ -497,7 +497,7 @@ fun AgentWorkspaceScreen(
                 ) {
                     if (composerText.isEmpty()) {
                         Text(
-                            text = if (isRunning) "Steer or ask" else "Ask a follow-up...",
+                            text = if (isRunning) "Message this agent..." else "Continue this task...",
                             style = MaterialTheme.typography.bodyMedium,
                             color = ext.textSecondary
                         )
