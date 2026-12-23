@@ -85,7 +85,7 @@ class AgentForegroundService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Pi agent active"
+                val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Air Code agent active"
                 val subtitle = intent?.getStringExtra(EXTRA_SUBTITLE) ?: "Running task in workspace"
                 val taskId = intent?.getStringExtra(EXTRA_TASK_ID)
                 AgentNotificationHelper.ensureChannel(this)
