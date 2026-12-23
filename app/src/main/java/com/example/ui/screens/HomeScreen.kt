@@ -371,7 +371,7 @@ fun HomeScreen(
                                         color = ext.textPrimary
                                     )
                                     Text(
-                                        text = "Configure Anthropic, OpenAI, Gemini, or OpenRouter to run your on-device agent.",
+                                        text = "Configure Anthropic, OpenAI, Gemini, or OpenRouter to start agent tasks.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = ext.textSecondary
                                     )
