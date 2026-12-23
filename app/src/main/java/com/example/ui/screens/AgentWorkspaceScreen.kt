@@ -81,7 +81,6 @@ import com.example.data.local.ProjectEntity
 import com.example.data.local.TaskStatus
 import com.example.data.local.TimelineRole
 import com.example.runtime.AgentApprovalRequest
-import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.TaskStatusDot
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
@@ -466,10 +465,11 @@ fun AgentWorkspaceScreen(
             }
         }
 
-        // Persistent bottom Liquid Glass composer
-        LiquidGlassSurface(
-            shape = RoundedCornerShape(26.dp),
-            elevation = 8.dp,
+        // Compact message composer
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.75.dp, ext.hairlineBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 920.dp)
