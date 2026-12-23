@@ -99,6 +99,7 @@ fun SettingsScreen(
     var showModelPicker by remember { mutableStateOf(false) }
     var showApprovalDialog by remember { mutableStateOf(false) }
     var showLicenseDialog by remember { mutableStateOf(false) }
+    var showClearCredentialsDialog by remember { mutableStateOf(false) }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -324,8 +325,8 @@ fun SettingsScreen(
 
                     if (credentials.isNotEmpty()) {
                         TextButton(
-                            onClick = onClearCredentials,
-                            modifier = Modifier.padding(top = 6.dp)
+                            onClick = { showClearCredentialsDialog = true },
+                            modifier = Modifier.padding(top = 6.dp).testTag("settings_clear_credentials_button")
                         ) {
                             Text("Clear all stored API keys", color = ext.statusDanger)
                         }
@@ -502,6 +503,29 @@ fun SettingsScreen(
         )
     }
 
+    if (showClearCredentialsDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearCredentialsDialog = false },
+            title = { Text("Clear stored API keys?") },
+            text = {
+                Text("This removes every saved provider credential from this device. You will need to enter the keys again before using those providers.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onClearCredentials()
+                        showClearCredentialsDialog = false
+                    },
+                    modifier = Modifier.testTag("confirm_clear_credentials_button")
+                ) {
+                    Text("Clear keys", color = ext.statusDanger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearCredentialsDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
     if (showLicenseDialog) {
         val licenseText = remember {
             runCatching {
