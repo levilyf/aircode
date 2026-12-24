@@ -2783,3 +2783,18 @@ The existing Agent Workspace **Actions** menu is a separate agent-workflow menu 
 - On sufficiently wide windows, a docked or resizable terminal panel may be offered alongside the relevant workspace content.
 - Back/navigation returns to the exact originating screen and preserves its state.
 - Opening Terminal does not pause, cancel, restart, or implicitly approve the agent run.
+
+
+### 29.3 Terminal session and tab model — DECIDED
+
+Support multiple terminal tabs within the task's terminal workspace.
+
+- Each tab owns an independent terminal session/process, command history, working directory, scrollback, and running state.
+- Switching tabs must not terminate or reset the inactive session.
+- Terminal sessions persist while the user navigates between Agent Workspace, Files, and Terminal, subject to the underlying process/runtime lifecycle.
+- Users can create, rename, switch, and close terminal tabs.
+- Closing a tab with a running process must require explicit confirmation and clearly explain that the process/session will be terminated. Do not silently kill a running process.
+- Closing an idle tab may close directly; do not imply that its process is still running after closure.
+- If the app or runtime cannot preserve a session (for example, process termination or Android lifecycle constraints), show the actual session-loss state and explain what happened. Never display a stale tab as connected or running.
+- Tab labels should be concise and user-editable; use a sensible default such as **Terminal 1**, **Terminal 2**.
+- Terminal tab state is scoped to its task/workspace environment. Do not accidentally share a shell process or working directory between unrelated projects or independent tasks.
