@@ -2812,3 +2812,16 @@ Use a real interactive shell/PTY-backed terminal, not a one-shot command runner,
 - Use the selected workspace's actual shell and execution environment. Do not silently fall back to a different shell or working directory.
 - If a shell, PTY, interactive feature, or command is unavailable due to Android/runtime constraints, show a clear actionable error or limitation. Never simulate successful execution.
 - Terminal execution must remain separate from the agent's own tool execution process while sharing only the intended workspace filesystem/environment. One terminal tab's process and input must not corrupt another tab or the agent's execution stream.
+
+
+### 29.5 Shell selection and defaults — DECIDED
+
+Automatically use the configured default shell for the active workspace/runtime. Do not hardcode Bash or assume a shell exists.
+
+- Detect and use the environment's configured default shell when available.
+- Allow the user to select another installed and supported shell through Terminal Settings.
+- Show the active shell clearly for each terminal session.
+- Shell choices depend on the actual environment: for example, Bash or Zsh on a Linux environment, or the configured shell in an Android/Termux environment.
+- Do not list shells that are not installed or supported.
+- Changing the preferred shell applies to newly created terminal sessions by default; do not silently replace the shell of an already-running session.
+- If the configured shell becomes unavailable, show a clear error and offer another installed shell where available. Never silently switch shells.
