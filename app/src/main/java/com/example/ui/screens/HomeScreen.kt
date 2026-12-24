@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,8 +21,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Folder
@@ -30,12 +33,15 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,10 +65,13 @@ import com.example.ui.components.AirCodeMark
 import com.example.ui.components.formatRelativeTime
 import com.example.ui.theme.LocalAirCodeColors
 
+// Sort options from the spec, section 26.6.
 private enum class HomeSort(val label: String) {
-    RECENT("Recently updated"),
     NAME("Name"),
-    OLDEST("Least recently updated")
+    NEWEST("Newest first"),
+    OLDEST("Oldest first"),
+    UPDATED("Recently updated"),
+    STALE("Least recently updated")
 }
 
 @Composable
@@ -84,18 +94,21 @@ fun HomeScreen(
 ) {
     val ext = LocalAirCodeColors.current
     val projectMap = remember(projects) { projects.associateBy { it.id } }
-    var workspaceMenu by remember { mutableStateOf(false) }
-    var sortMenu by remember { mutableStateOf(false) }
-    var showSearch by remember { mutableStateOf(false) }
-    var sort by remember { mutableStateOf(HomeSort.RECENT) }
+    var workspaceSheet by remember { mutableStateOf(false) }
+    var sortSheet by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(HomeSort.UPDATED) }
     val workspaceName = selectedWorkspaceId?.let { projectMap[it]?.name } ?: "All workspaces"
 
-    // One flat list, pinned conversations first.
-    val sorted = remember(tasks, sort) {
+    // One flat list, pinned first. Search matches titles only.
+    val shown = remember(tasks, sort, query) {
+        val matches = tasks.filter { it.title.contains(query.trim(), ignoreCase = true) }
         val bySort = when (sort) {
-            HomeSort.RECENT -> tasks.sortedByDescending { it.updatedAt }
-            HomeSort.NAME -> tasks.sortedBy { it.title.lowercase() }
-            HomeSort.OLDEST -> tasks.sortedBy { it.updatedAt }
+            HomeSort.NAME -> matches.sortedBy { it.title.lowercase() }
+            HomeSort.NEWEST -> matches.sortedByDescending { it.createdAt }
+            HomeSort.OLDEST -> matches.sortedBy { it.createdAt }
+            HomeSort.UPDATED -> matches.sortedByDescending { it.updatedAt }
+            HomeSort.STALE -> matches.sortedBy { it.updatedAt }
         }
         bySort.sortedByDescending { it.isPinned }
     }
@@ -120,7 +133,7 @@ fun HomeScreen(
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
                     Surface(
-                        onClick = { workspaceMenu = true },
+                        onClick = { workspaceSheet = true },
                         shape = CircleShape,
                         color = ext.subtleSurface,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("home_workspace_selector")
@@ -140,67 +153,13 @@ fun HomeScreen(
                             Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(20.dp), ext.textSecondary)
                         }
                     }
-                    DropdownMenu(expanded = workspaceMenu, onDismissRequest = { workspaceMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("All workspaces") },
-                            onClick = { onSelectWorkspaceFilter(null); workspaceMenu = false }
-                        )
-                        projects.forEach { project ->
-                            DropdownMenuItem(
-                                text = { Text(project.name) },
-                                onClick = { onSelectWorkspaceFilter(project.id); workspaceMenu = false }
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text("Open Projects") },
-                            onClick = { workspaceMenu = false; onOpenProjects() }
-                        )
-                    }
                 }
-                Box {
-                    IconButton(onClick = { sortMenu = true }, modifier = Modifier.testTag("home_filter_button")) {
-                        Icon(
-                            Icons.Outlined.FilterList,
-                            "Sort and search",
-                            tint = if (activeFilter != TaskFilter.ALL) ext.accentBlue else ext.textPrimary
-                        )
-                    }
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Search titles") },
-                            onClick = { showSearch = true; sortMenu = false }
-                        )
-                        HomeSort.entries.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(if (option == sort) "✓ ${option.label}" else option.label) },
-                                onClick = { sort = option; sortMenu = false }
-                            )
-                        }
-                        TaskFilter.entries.forEach { filter ->
-                            DropdownMenuItem(
-                                text = { Text(if (filter == activeFilter) "✓ Show: ${filter.label}" else "Show: ${filter.label}") },
-                                onClick = { onSelectFilter(filter); sortMenu = false }
-                            )
-                        }
-                    }
+                IconButton(onClick = { sortSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
+                    Icon(Icons.Outlined.FilterList, "Sort and search", tint = ext.textPrimary)
                 }
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Outlined.Person, "Profile", tint = ext.textPrimary)
                 }
-            }
-
-            if (showSearch || searchQuery.isNotEmpty()) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    placeholder = { Text("Search titles") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    trailingIcon = {
-                        TextButton(onClick = { onSearchQueryChange(""); showSearch = false }) { Text("Close") }
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                )
             }
 
             if (!hasAnyCredential) {
@@ -214,7 +173,7 @@ fun HomeScreen(
                 contentPadding = PaddingValues(vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                if (sorted.isEmpty()) {
+                if (shown.isEmpty()) {
                     item(key = "empty") {
                         Column(
                             modifier = Modifier.fillParentMaxSize(),
@@ -224,13 +183,26 @@ fun HomeScreen(
                             Icon(Icons.Outlined.Folder, null, tint = ext.textSecondary)
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                if (searchQuery.isNotEmpty()) "No titles match" else "No conversations yet",
+                                when {
+                                    query.isNotBlank() -> "No titles match"
+                                    selectedWorkspaceId != null -> "No conversations in this project yet"
+                                    else -> "No conversations yet"
+                                },
                                 color = ext.textPrimary
                             )
+                            if (query.isBlank()) {
+                                Text(
+                                    "Conversations appear here after you start working.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ext.textSecondary
+                                )
+                                Spacer(Modifier.height(16.dp))
+                                Button(onClick = { onOpenNewTask("") }) { Text("Create a conversation") }
+                            }
                         }
                     }
                 }
-                items(sorted, key = { it.id }) { task ->
+                items(shown, key = { it.id }) { task ->
                     ConversationRow(
                         task = task,
                         projectName = projectMap[task.projectId]?.name ?: "No project",
@@ -259,6 +231,83 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (workspaceSheet) {
+        HomeSheet("Workspace", onDismiss = { workspaceSheet = false }) {
+            fun select(id: String?) {
+                onSelectWorkspaceFilter(id)
+                workspaceSheet = false
+            }
+            SheetItem("All workspaces", selectedWorkspaceId == null) { select(null) }
+            projects.forEach { project ->
+                SheetItem(project.name, selectedWorkspaceId == project.id) { select(project.id) }
+            }
+            SheetItem("Add or clone a project", false) {
+                workspaceSheet = false
+                onOpenProjects()
+            }
+        }
+    }
+
+    if (sortSheet) {
+        // Search text is cleared when the sheet closes; the list keeps the sort.
+        HomeSheet("Sort and search", onDismiss = { sortSheet = false; query = "" }) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search titles") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (query.isNotBlank()) {
+                shown.forEach { task ->
+                    SheetItem(task.title, false) {
+                        sortSheet = false
+                        query = ""
+                        onOpenTask(task.id)
+                    }
+                }
+                if (shown.isEmpty()) Text("No titles match", color = ext.textSecondary)
+            }
+            HomeSort.entries.forEach { option ->
+                SheetItem(option.label, option == sort) { sort = option }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(12.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SheetItem(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (selected) Text("✓")
     }
 }
 
