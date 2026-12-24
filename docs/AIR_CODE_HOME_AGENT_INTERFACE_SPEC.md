@@ -3005,3 +3005,15 @@ The Main Agent creates and delegates work to subagents automatically when delega
 - Keep built-in runtime tools visually distinct from external MCP integrations.
 - Tool availability and connection state must come from the actual runtime. Never display fake connected states or tools that cannot be invoked.
 - Do not claim that changing server configuration updates active sessions immediately unless Pi's verified reload behavior supports it.
+
+
+### Settings — skills and instructions
+
+- Provide separate settings areas for Skills, Custom Instructions, Project Instructions, Memory, and Custom Agents. These are distinct concepts and must not be collapsed into one generic prompt editor.
+- Skills: discover, inspect, enable/disable, and manage installed skills only where the Pi runtime and installed skill system support those operations.
+- Custom Instructions: manage user-wide instructions that apply across projects, with clear scope and precedence.
+- Project Instructions: surface project-level instruction files such as AGENTS.md and other files actually recognized by the runtime. Show their source path and whether they are shared or project-local.
+- Memory: expose persistent agent context only if a real persistence mechanism exists. Show what is stored and its scope; do not imply that ordinary conversation history is durable memory.
+- Custom Agents: inspect and manage agent definitions using the configuration format and discovery locations actually supported by the runtime. Keep definitions separate from currently running subagent instances.
+- Explain instruction precedence when sources overlap. Do not silently rewrite, merge, or overwrite project instruction files.
+- All controls must reflect actual runtime discovery and behavior. Mark unsupported management operations as unavailable rather than simulating them.
