@@ -2653,3 +2653,14 @@ Provide a global **Accept All** action, but do not provide a global **Reject All
 - Do not provide a bulk revert/reject control. Rejection remains an individual per-file operation with its own explicit confirmation and conflict safeguards.
 - Make the scope of Accept All clear, including the number of files it will approve.
 
+### 28.9 Accept All placement — DECIDED: A
+
+Place **Accept All** in a persistent bottom action bar on the Review Changes screen.
+
+- The bar remains available while the changed-file list scrolls.
+- Show a concise count of files that remain unreviewed or otherwise require attention.
+- Keep the action bar clear of the system navigation area and respect device insets and keyboard/window resizing.
+- Disable or adapt Accept All when there are no eligible files to approve; never imply that stale or conflicted files will be approved.
+- The bar must not obscure the final diff lines or per-file Accept/Reject controls; provide sufficient scroll padding for the final content.
+- Accept All continues to follow the version checks and semantics defined in section 28.8.
+
