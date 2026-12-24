@@ -2916,3 +2916,13 @@ The Main Agent creates and delegates work to subagents automatically when delega
 - Subagents return findings and results to the Main Agent; the Main Agent decides whether further delegation is needed.
 - This keeps task ownership, permission enforcement, progress reporting, and failure recovery centralized and understandable.
 - Nested delegation may be considered later only if the runtime can support clear ownership, bounded depth, cancellation, and permission propagation.
+
+
+### Agents & Subagents — concurrency and scheduling
+
+- Subagent concurrency is dynamic, not a fixed user-facing worker count.
+- The Main Agent decides whether parallel delegation is useful and how many subagents to launch based on task complexity, independence of work, runtime capacity, and available device resources.
+- Independent tasks may run in parallel; dependent tasks must wait for required results.
+- The runtime enforces a configurable concurrency ceiling and queues additional work rather than exceeding available capacity.
+- Resource-aware scheduling must account for Android memory, CPU, thermal/battery constraints where available, and provider/runtime limits. Do not promise a fixed number of simultaneous agents across devices.
+- The Main Agent remains responsible for coordinating results, handling failures, avoiding conflicting edits, and reporting progress.
