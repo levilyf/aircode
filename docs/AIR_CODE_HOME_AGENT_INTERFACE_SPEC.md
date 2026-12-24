@@ -2979,3 +2979,18 @@ The Main Agent creates and delegates work to subagents automatically when delega
 - Provide a connection test only where the provider integration supports a meaningful test, and report the actual result.
 - Secrets such as API keys must be stored and displayed using secure handling appropriate to Android. Never expose stored secrets in plain text by default.
 - Changes made in Settings must be reflected in Agent Entry and active/new agent sessions according to the runtime's actual configuration reload behavior. Do not claim that running sessions update live unless verified.
+
+
+### Settings — permission management
+
+- Permission settings follow Claude Code's permission-management concepts, implemented through Pi's actual runtime permission and tool-execution mechanisms.
+- Organize supported controls into:
+  1. Default mode: Ask before risky actions / Run without restrictions, consistent with the already-defined task/session policy.
+  2. Tool permissions: Allow, ask, or deny individual supported tools where Pi exposes enforceable controls.
+  3. Command rules: Rules for specific shell commands, only where the runtime can reliably enforce them.
+  4. File access: Accessible and restricted paths, bounded by Android sandbox rules and granted filesystem permissions.
+  5. MCP permissions: Access controls for connected MCP tools, where supported.
+- Settings must not create a parallel permission layer that the agent runtime does not enforce.
+- Clearly distinguish user-operated Terminal commands from agent-issued tool commands: the user's own terminal input remains outside agent approval prompts, while agent-issued commands follow the configured agent permission policy.
+- Changes to permissions must take effect according to verified runtime semantics. Do not imply retroactive approval of pending actions or live policy updates to an active run unless supported.
+- Never present a permission option as effective unless enforcement is implemented and tested.
