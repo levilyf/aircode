@@ -2619,3 +2619,17 @@ Each changed-file section provides its own **Accept** and **Reject** controls. U
 - Show the file's accepted review state in the Review Changes interface.
 - If the underlying file changes after review, invalidate or visibly mark the previous approval as stale so the user is not shown as having approved content they did not inspect.
 
+### 28.6 Meaning of Reject — DECIDED: A
+
+**Reject** means revert that file's agent changes and restore the file to its state immediately before the agent modified it.
+
+Because this can overwrite work, the operation must be guarded:
+
+- Require an explicit confirmation before reverting. Identify the exact file and explain that its agent changes will be removed.
+- Restore only the agent-authored change being rejected; preserve user-authored edits made before or after the agent's work.
+- Before writing, verify that the current file still matches the expected post-agent version or that a safe, unambiguous patch can be applied.
+- If the file has changed since the agent produced the reviewed version, or if user edits cannot be separated reliably, do not overwrite it. Show a conflict state and route the user to a manual comparison/resolution flow.
+- Preserve recoverability through a reliable undo/recovery mechanism where supported. Do not report success until the filesystem confirms the restore.
+- Rejecting one file must not affect any other changed file.
+- After a successful revert, update that file's review state and refresh the displayed diff from the actual working tree.
+
