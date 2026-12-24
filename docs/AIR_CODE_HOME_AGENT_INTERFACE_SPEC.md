@@ -2555,3 +2555,22 @@ These are not settled by the architecture above. Resolve them one at a time befo
 - Ask Agent opens the originating conversation with file context attached and no prefilled or automatically submitted prompt.
 - When asking the agent, provide the current unsaved editor buffer as clearly labelled ephemeral context without implicitly saving it to disk.
 - Exact file-search scope, tab model, Ask Agent presentation, and unsaved-buffer context behaviour are decided; preview formats, Git indicators, and conflict-resolution behaviour remain open.
+
+
+## 28. Review Changes
+
+### 28.1 Screen identity and presentation — DECIDED
+
+Review Changes is a dedicated, full-screen workflow, not a bottom sheet and not a tab inside the Files workspace. It opens as its own focused screen and provides a Back action that returns to the exact originating Agent Workspace state.
+
+Use the supplied Google Antigravity Review Changes screenshot as the approved structural reference. Adapt its interaction pattern to Air Code rather than copying its branding or visual identity:
+
+- A compact top bar with Back and the title **Review Changes**.
+- A change summary showing the number of changed files and aggregate additions/deletions.
+- A vertically scrollable list of changed-file sections.
+- Each file section identifies the file name, relative path, change status, and per-file additions/deletions.
+- Show readable, line-by-line inline diffs, with additions and deletions visually distinguished.
+- Provide a **View File** action for opening the corresponding file in the Files workspace.
+- Keep the review surface usable on phone-sized screens; do not compress the diff into an unreadable desktop-style layout.
+
+This decision establishes the screen model and high-level structure. Detailed diff interactions, file actions, review controls, and visual styling remain open for subsequent questions.
