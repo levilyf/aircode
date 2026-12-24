@@ -2574,3 +2574,17 @@ Use the supplied Google Antigravity Review Changes screenshot as the approved st
 - Keep the review surface usable on phone-sized screens; do not compress the diff into an unreadable desktop-style layout.
 
 This decision establishes the screen model and high-level structure. Detailed diff interactions, file actions, review controls, and visual styling remain open for subsequent questions.
+
+### 28.2 Changed-file expansion behaviour — DECIDED: C
+
+When Review Changes first opens:
+
+- Expand the first changed-file section by default so the user immediately sees a concrete diff.
+- Keep all remaining changed-file sections collapsed by default to avoid an excessively long initial screen, especially on phones.
+- Each file section can be expanded or collapsed independently.
+- Preserve the user's expansion state while they remain in the current Review Changes session, including ordinary navigation to a file and back where the screen state is retained.
+- Do not interpret expansion state as an approval, rejection, staging, or acceptance of file changes. It is only a viewing preference.
+- If there are no changed files, show the dedicated empty state rather than attempting to expand a nonexistent first item.
+
+This is a presentation decision only. It does not define whether changes are accepted, rejected, committed, or otherwise applied.
+
