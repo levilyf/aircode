@@ -3100,6 +3100,10 @@ The experience must:
 7. **Touch-first precision.** Controls must be comfortable to operate by touch while retaining the information density expected in a coding tool.
 8. **Motion with a job.** Animation must communicate transitions, progress, hierarchy, or feedback. Respect reduced-motion preferences and avoid continuous decorative animation that wastes battery or CPU.
 
+
+- **Rounded geometry is intentional and central to the visual language.** Do not interpret premium design as a requirement to remove rounded surfaces. Use a consistent shape hierarchy: larger radii for primary containers, sheets, dialogs, and the composer; medium radii for grouped surfaces, tool outputs, editors, and previews; smaller radii for controls, fields, and compact chips; restrained rounding for list rows and dense metadata.
+- Do not make every element the same pill or card. Radius must communicate hierarchy and work with spacing, borders, and elevation as one system.
+- Aim for Apple-level fit and finish without copying Apple's interface literally. Preserve Air Code's own identity and the information density expected of a serious coding tool.
 ### 31.4 Visual system deliverables
 
 The redesign must define and document the following before individual screens are considered visually complete:
