@@ -2969,3 +2969,13 @@ The Main Agent creates and delegates work to subagents automatically when delega
 - Show a scope selector only for settings whose storage and runtime semantics genuinely support that scope.
 - Make the active scope visible while editing and preserve scope when saving.
 - Do not silently copy, promote, or overwrite settings between scopes. Any scope migration or overwrite must be explicit.
+
+
+### Settings — model and provider configuration
+
+- Settings reuses the same provider and model configuration system exposed during Agent Entry. There must not be separate or conflicting configuration stores.
+- Users can add, edit, and remove providers; add and remove models; configure API keys and Base URLs; and select default models.
+- Expose model-specific options only when supported by the provider and Pi runtime.
+- Provide a connection test only where the provider integration supports a meaningful test, and report the actual result.
+- Secrets such as API keys must be stored and displayed using secure handling appropriate to Android. Never expose stored secrets in plain text by default.
+- Changes made in Settings must be reflected in Agent Entry and active/new agent sessions according to the runtime's actual configuration reload behavior. Do not claim that running sessions update live unless verified.
