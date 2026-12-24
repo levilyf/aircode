@@ -2884,3 +2884,16 @@ The Subagents screen combines live task delegation visibility with configured-ag
 - Clearly distinguish configured agent definitions from active subagent runs. A configured agent is not necessarily running, and an active subagent run is not itself an agent definition.
 - Keep both sections within the same Subagents destination; do not split live monitoring and configuration into unrelated top-level screens at this stage.
 - The screen is scoped to the originating task for live runs. Configured agents may be available across tasks according to their configuration and workspace scope.
+
+
+### 30.2 Subagent creation and delegation — DECIDED: A
+
+The Main Agent creates and delegates work to subagents automatically when delegation is useful. Do not require the user to manually create every subagent or approve routine delegation one instance at a time.
+
+- The Main Agent decides whether a task benefits from delegation, selects a suitable configured agent, defines a bounded task, and starts the subagent through the supported runtime.
+- The Main Agent remains responsible for the overall task: coordinating delegated work, monitoring results, handling failures, and integrating returned findings or changes.
+- The user can inspect active subagents and their activity from the Subagents screen.
+- Where supported, the user may also manually start a configured agent for a specific task. Manual launch is an additional control, not the default delegation workflow.
+- Automatic delegation does not grant extra permissions. Subagents inherit or receive only the tool access, workspace access, and permission policy explicitly enforced by the runtime. Risky actions remain subject to the applicable Air Code permission policy.
+- Do not silently expand a subagent's task beyond the delegated scope. Material scope changes must be surfaced to the Main Agent and handled through the existing task/approval rules.
+- If the selected runtime does not support subagents, automatic delegation must not be simulated. Show the capability as unavailable and continue with the Main Agent's supported workflow.
