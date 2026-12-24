@@ -2133,9 +2133,9 @@ Tapping the Home composer must not create a conversation or start the agent by i
 ### 26.9 Navigation and back behaviour
 
 - Home is the primary landing destination after app launch, subject to any required first-run onboarding or authentication gate defined elsewhere.
-- The main app navigation uses the previously locked bottom navigation architecture for primary destinations: Home, Projects, Agents, and Settings.
-- The Profile entry point is opened from the Home app bar and is not automatically added as a fifth bottom-navigation destination.
-- The bottom navigation remains visible on primary top-level screens and is hidden in focused workflows such as Agent Entry, Agent Workspace, Editor, Terminal, and Review Changes.
+- The app does not use a traditional bottom navigation bar. Do not add bottom navigation destinations for Home, Projects, Agents, or Settings.
+- The Profile entry point is opened from the Home app bar.
+- Focused workflows such as Agent Entry, Agent Workspace, Files, Editor, Terminal, and Review Changes use their own focused layouts without a bottom navigation bar.
 - Opening a conversation from Home enters Agent Workspace for that conversation.
 - Back from a conversation returns to Home with the previous project scope and sort selection preserved.
 - Back from Agent Entry returns to the originating screen without losing the selected project scope.
