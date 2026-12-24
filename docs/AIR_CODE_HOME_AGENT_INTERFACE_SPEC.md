@@ -2599,3 +2599,13 @@ Tapping **View File** from a changed-file section opens that exact file in the F
 - This action is for inspection and editing in the existing Editor; it does not accept, reject, stage, commit, or otherwise resolve the change.
 - If the file was moved, deleted, or is no longer accessible, show an explicit unavailable/conflict state. Do not silently open a different file or substitute another path.
 
+### 28.4 Per-file review controls — DECIDED: A
+
+Each changed-file section provides its own **Accept** and **Reject** controls. Users can make review decisions independently for each file rather than being forced to apply one decision to the entire change set.
+
+- Controls belong to the individual file section and must remain clearly associated with that file.
+- A decision on one file must not implicitly decide any other file.
+- Show the current review state for each file so decisions are visible while scrolling.
+- Do not treat expanding a diff, opening a file, or navigating away as an Accept or Reject decision.
+- The exact effects of Accept and Reject, including how they interact with the working tree, editor buffers, and undo/recovery, remain intentionally undefined until a separate product decision. Do not implement destructive or irreversible behaviour based on the labels alone.
+
