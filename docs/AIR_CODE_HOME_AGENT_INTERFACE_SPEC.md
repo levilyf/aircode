@@ -2394,6 +2394,16 @@ The initial in-app preview scope is images, PDF documents, Markdown, JSON, logs,
 - Replacing or overwriting an existing file always requires explicit confirmation and must identify the destination being replaced.
 - Report success only after the filesystem/provider confirms the operation. On failure, preserve the prior state where possible, explain the failure, and refresh affected Explorer/editor state without silently losing user data.
 
+#### External file-change conflict resolution
+
+If the file on disk changes while its editor buffer contains unsaved local edits, detect the divergence where technically possible and present a conflict state with these actions:
+
+- **Reload:** replace the local buffer with the latest disk version only after the user explicitly chooses Reload. Warn that this discards the local unsaved buffer.
+- **Keep mine:** retain the local unsaved buffer without automatically writing it over the newer disk version.
+- **Compare:** let the user inspect the local buffer against the latest disk version in a readable side-by-side or diff presentation.
+
+Never silently overwrite either version. Preserve both versions until the user makes an explicit decision. If the user chooses to apply/save local changes, perform a deliberate write with conflict checking and report success only after the write succeeds. If reliable conflict detection is unavailable, disclose that limitation and do not claim that conflicts are safely detected.
+
 #### Save and unsaved changes
 
 - Track dirty/unsaved state per open editor buffer.
@@ -2495,7 +2505,7 @@ These are not settled by the architecture above. Resolve them one at a time befo
 8. **Git status in Explorer — DECIDED: A.** Show subtle modified, added, deleted, and untracked indicators beside file rows, plus current branch/status information where useful. Display only status returned by reliable Git metadata; never infer Git state from timestamps or visual file changes. Handle unavailable, stale, or failed Git status explicitly and do not present unknown state as clean.
 9. **File preview and binary handling — DECIDED.** The initial in-app preview scope includes images, PDF documents, Markdown, JSON, logs, HTML, and plain-text files. Markdown and JSON must support a readable preview while retaining source editing where supported. HTML preview must use a restricted/sandboxed rendering approach and must not execute untrusted project content with unrestricted app privileges. Image formats and size limits must reflect actual decoder support. Unsupported, malformed, oversized, or unsafe files must receive a clear explanatory state; never render binary data as garbled text. Video preview is not included in this decision.
 10. **File operation policy — DECIDED: A.** Create, rename, and move operations execute immediately after the user explicitly invokes the action, with Undo offered wherever technically reliable. Delete requires a confirmation that identifies the exact target. Overwriting an existing file requires explicit confirmation. Do not claim an operation succeeded until the filesystem confirms it; show clear failure states and preserve recoverable data where possible.
-11. **External file-change conflicts:** If the agent edits a file while the user has unsaved changes in the Editor, should the UI (A) show a conflict-resolution screen, (B) offer reload/keep local/compare, or (C) block agent edits to that file until the user saves/discards? Recommended: detect and offer compare/reload/keep-local when possible; never silently overwrite.
+11. **External file-change conflicts — DECIDED: B.** When the underlying file changes while the editor has unsaved local changes, show a clear conflict state with three actions: **Reload** (discard the local unsaved buffer and load the latest disk version, only after an explicit user choice), **Keep mine** (retain the current local buffer without silently writing it over the disk version), and **Compare** (show the local buffer and latest disk version side by side or in a clear diff view). Never silently overwrite either version. Preserve both versions until the user makes an explicit choice; if the user chooses to apply local changes, perform a deliberate save with conflict checking and report success only after the write succeeds. If reliable conflict detection is unavailable, communicate that limitation and avoid claiming conflict safety.
 12. **Explorer header actions:** Which actions belong in the top-level Files header (search, create, refresh, workspace info), and which belong in the overflow menu? Recommended: keep search and create readily accessible; put refresh and less frequent workspace actions in overflow, adjusted for narrow widths.
 
 ### 27.15 Acceptance criteria
@@ -2537,6 +2547,7 @@ These are not settled by the architecture above. Resolve them one at a time befo
 - Explorer displays subtle Git status indicators for modified, added, deleted, and untracked files, and current branch/status information where available. Git state must come from reliable Git metadata; unknown or unavailable status must never be presented as clean.
 - The initial in-app preview scope includes images, PDF documents, Markdown, JSON, logs, HTML, and plain-text files. HTML preview must be restricted/sandboxed; unsupported, malformed, oversized, or unsafe files must show an explicit state rather than garbled content. Video preview is not included.
 - File operations follow the approved policy: create, rename, and move execute immediately with Undo where reliably supported; delete and overwriting an existing file require explicit confirmation identifying the target. Success is shown only after filesystem confirmation.
+- If a file changes externally while its editor buffer has unsaved edits, offer Reload, Keep mine, and Compare where conflict detection is reliable. Never silently overwrite either version; preserve both until the user explicitly decides.
 - The user can return from Files to the same conversation without losing its state.
 - The Editor should have an Ask Agent path that carries the selected file as context and does not automatically submit a prompt.
 - Multiple open-file tabs are supported on phones and larger screens; each tab preserves editor state and dirty status, and closing dirty tabs requires an explicit save/discard/cancel decision.
