@@ -2958,3 +2958,14 @@ The Main Agent creates and delegates work to subagents automatically when delega
 - Only expose controls backed by implemented runtime capabilities. Mark unavailable or unsupported settings clearly rather than presenting nonfunctional toggles.
 - Preserve existing provider/model management behavior and integrate it into the Models category rather than creating a second provider configuration system.
 - Mobile navigation uses a category list and detail pages with a clear Back path; avoid copying desktop-only tab layouts literally.
+
+
+### Settings — configuration scopes
+
+- Support three configuration scopes where the underlying setting permits them:
+  - User: applies across the user's Air Code projects.
+  - Project: shared project configuration.
+  - Project Local: applies only to the current user's local copy of that project and must not be treated as shared project configuration.
+- Show a scope selector only for settings whose storage and runtime semantics genuinely support that scope.
+- Make the active scope visible while editing and preserve scope when saving.
+- Do not silently copy, promote, or overwrite settings between scopes. Any scope migration or overwrite must be explicit.
