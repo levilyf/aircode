@@ -2664,3 +2664,14 @@ Place **Accept All** in a persistent bottom action bar on the Review Changes scr
 - The bar must not obscure the final diff lines or per-file Accept/Reject controls; provide sufficient scroll padding for the final content.
 - Accept All continues to follow the version checks and semantics defined in section 28.8.
 
+### 28.10 After a per-file review decision — DECIDED: A
+
+After a file is accepted or successfully rejected, keep its section visible in the changed-file list and update its review status in place.
+
+- Display a clear **Accepted** or **Rejected** status on the file section.
+- Keep the diff available for inspection after the decision.
+- Do not automatically collapse, remove, or move the file to another section.
+- For Reject, update the diff only after the guarded restore has succeeded and the filesystem has confirmed the resulting contents.
+- If Reject is blocked by a conflict or restore failure, retain the file in the list with a clear unresolved/error state; do not label it Rejected.
+- Keep the global unreviewed/attention count accurate as decisions and file states change.
+
