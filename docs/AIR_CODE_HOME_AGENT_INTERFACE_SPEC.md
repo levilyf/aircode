@@ -2868,3 +2868,19 @@ Air Code Terminal should behave like a normal, capable developer terminal by def
 - Preserve environment variables, current working directory, process state, and terminal state per session for as long as the underlying runtime keeps that session alive.
 - Do not intercept standard key combinations or input in ways that prevent normal shell/program behavior. Where Android/keyboard limitations prevent a key or interaction, provide an obvious alternative.
 - These are default product expectations, not optional premium features. If a capability cannot be supported by the selected shell, PTY, terminal emulator, Android version, or runtime, disclose the specific limitation rather than presenting a fake or partial implementation as a full terminal.
+
+
+## 30. Agents and Subagents
+
+### 30.1 Subagents screen content — DECIDED: A
+
+The Subagents screen combines live task delegation visibility with configured-agent management in one destination.
+
+- Show a **Current task** section containing subagents associated with the originating Agent Workspace task.
+- Show each subagent's name, task/summary, truthful execution status, and relevant capability/permission summary where available.
+- Support active, waiting, completed, failed, and stopped states when the runtime exposes them. Do not fabricate progress or display unsupported states.
+- Provide access to an individual subagent's details, including its task, activity/tool history, and returned result where available.
+- Show a separate **Configured agents** section for available built-in and custom agent definitions.
+- Clearly distinguish configured agent definitions from active subagent runs. A configured agent is not necessarily running, and an active subagent run is not itself an agent definition.
+- Keep both sections within the same Subagents destination; do not split live monitoring and configuration into unrelated top-level screens at this stage.
+- The screen is scoped to the originating task for live runs. Configured agents may be available across tasks according to their configuration and workspace scope.
