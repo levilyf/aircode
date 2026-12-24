@@ -2708,3 +2708,23 @@ When the agent or another process produces additional changes while Review Chang
 - If a file is added, removed, renamed, or otherwise changes identity, reconcile it by stable file identity/path metadata where available; do not silently transfer approval to a different file.
 - If the new change count or identity cannot be determined reliably, show a generic new-changes-available notice rather than inventing a count.
 
+### 28.14 Agent execution while Review Changes is open — DECIDED: B
+
+Pause the agent automatically while the user is on the Review Changes screen.
+
+- Entering Review Changes requests a safe pause of the active agent run. Do not interrupt a tool operation halfway through if the runtime cannot safely cancel it; pause at the next safe checkpoint.
+- Preserve the agent's conversation, execution state, pending approvals, tool results, and workspace state. Opening Review Changes must not cancel or restart the task.
+- While paused for review, the agent must not begin additional reasoning steps that produce new file modifications or start new tool operations.
+- Keep the review snapshot and displayed diffs stable while the user inspects and decides.
+- Do not treat the pause as task completion, cancellation, or approval of any pending action.
+- Resume behavior when the user leaves Review Changes is specified separately; do not assume that navigating away silently authorizes further work.
+
+### 28.15 Claude Code as the agent-behavior reference
+
+Use Claude Code as the primary behavioral reference for Air Code's coding-agent workflow, not as a requirement to copy its desktop/terminal interface literally.
+
+- Match the underlying interaction model where applicable: agent-led task execution, streaming progress, tool use, permission checks, approval gates, plan-first workflows, file edits, diffs, error recovery, and continuation of interrupted work.
+- Preserve Air Code's already-decided Android-first navigation and screen architecture. Translate workflows into clear mobile interactions rather than reproducing desktop layouts that do not fit.
+- Implement only capabilities that Air Code's runtime, Android environment, and provider integrations can actually support. Clearly expose limitations; never simulate Claude Code behavior with fake status, fabricated tool results, or unsupported permissions.
+- When a behavior differs from Claude Code, document the reason and the Android/runtime-specific alternative in the relevant specification section.
+- This reference principle does not override explicit Air Code decisions already locked in this specification unless the user explicitly changes them.
