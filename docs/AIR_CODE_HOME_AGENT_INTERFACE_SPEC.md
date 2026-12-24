@@ -2386,6 +2386,14 @@ Do not hard-code a language list or claim support for every programming language
 
 The initial in-app preview scope is images, PDF documents, Markdown, JSON, logs, HTML, and plain-text files. The implementation must expose only formats and size limits supported by its actual preview engines. Markdown and JSON should offer readable preview modes while preserving source editing where supported. HTML preview must be sandboxed/restricted and must not grant untrusted project content unrestricted access to app privileges or local resources. Handle malformed, unsupported, oversized, or unsafe files with explicit states. Do not display binary data as garbled text. Video preview is outside the currently approved scope.
 
+#### File operation confirmation and undo policy
+
+- Create, rename, and move execute immediately after the user explicitly confirms the action through its normal UI control; do not add a redundant confirmation dialog for routine operations.
+- Offer Undo for create, rename, and move wherever the underlying filesystem/provider can reliably reverse the operation. Do not show an Undo action when reversal is not supported or cannot be guaranteed.
+- Delete always requires confirmation. The confirmation must identify the exact file or folder being deleted and make clear when deleting a folder will affect its contents.
+- Replacing or overwriting an existing file always requires explicit confirmation and must identify the destination being replaced.
+- Report success only after the filesystem/provider confirms the operation. On failure, preserve the prior state where possible, explain the failure, and refresh affected Explorer/editor state without silently losing user data.
+
 #### Save and unsaved changes
 
 - Track dirty/unsaved state per open editor buffer.
@@ -2486,7 +2494,7 @@ These are not settled by the architecture above. Resolve them one at a time befo
 7. **Editor tabs on larger screens — RESOLVED BY DECISION 3.** Multiple open-file tabs are supported on phones and larger screens. Responsive layouts may change tab presentation, but not remove multi-file tab functionality.
 8. **Git status in Explorer — DECIDED: A.** Show subtle modified, added, deleted, and untracked indicators beside file rows, plus current branch/status information where useful. Display only status returned by reliable Git metadata; never infer Git state from timestamps or visual file changes. Handle unavailable, stale, or failed Git status explicitly and do not present unknown state as clean.
 9. **File preview and binary handling — DECIDED.** The initial in-app preview scope includes images, PDF documents, Markdown, JSON, logs, HTML, and plain-text files. Markdown and JSON must support a readable preview while retaining source editing where supported. HTML preview must use a restricted/sandboxed rendering approach and must not execute untrusted project content with unrestricted app privileges. Image formats and size limits must reflect actual decoder support. Unsupported, malformed, oversized, or unsafe files must receive a clear explanatory state; never render binary data as garbled text. Video preview is not included in this decision.
-10. **File operation policy:** Should create/rename/move be immediate, while delete requires confirmation, or should all structural changes require confirmation? Recommended: immediate create/rename/move with undo where feasible; confirmation for delete and destructive overwrite.
+10. **File operation policy — DECIDED: A.** Create, rename, and move operations execute immediately after the user explicitly invokes the action, with Undo offered wherever technically reliable. Delete requires a confirmation that identifies the exact target. Overwriting an existing file requires explicit confirmation. Do not claim an operation succeeded until the filesystem confirms it; show clear failure states and preserve recoverable data where possible.
 11. **External file-change conflicts:** If the agent edits a file while the user has unsaved changes in the Editor, should the UI (A) show a conflict-resolution screen, (B) offer reload/keep local/compare, or (C) block agent edits to that file until the user saves/discards? Recommended: detect and offer compare/reload/keep-local when possible; never silently overwrite.
 12. **Explorer header actions:** Which actions belong in the top-level Files header (search, create, refresh, workspace info), and which belong in the overflow menu? Recommended: keep search and create readily accessible; put refresh and less frequent workspace actions in overflow, adjusted for narrow widths.
 
@@ -2528,6 +2536,7 @@ These are not settled by the architecture above. Resolve them one at a time befo
 - Split Explorer + Editor layout is determined by actual available window width rather than device category; the exact breakpoint is established through responsive prototype testing, and the Explorer pane is collapsible where practical.
 - Explorer displays subtle Git status indicators for modified, added, deleted, and untracked files, and current branch/status information where available. Git state must come from reliable Git metadata; unknown or unavailable status must never be presented as clean.
 - The initial in-app preview scope includes images, PDF documents, Markdown, JSON, logs, HTML, and plain-text files. HTML preview must be restricted/sandboxed; unsupported, malformed, oversized, or unsafe files must show an explicit state rather than garbled content. Video preview is not included.
+- File operations follow the approved policy: create, rename, and move execute immediately with Undo where reliably supported; delete and overwriting an existing file require explicit confirmation identifying the target. Success is shown only after filesystem confirmation.
 - The user can return from Files to the same conversation without losing its state.
 - The Editor should have an Ask Agent path that carries the selected file as context and does not automatically submit a prompt.
 - Multiple open-file tabs are supported on phones and larger screens; each tab preserves editor state and dirty status, and closing dirty tabs requires an explicit save/discard/cancel decision.
