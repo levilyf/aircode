@@ -2696,3 +2696,15 @@ Provide a per-file **Undo** capability for review decisions.
 - After Undo, refresh the file's displayed diff and review status from the actual working tree.
 - Undo must not affect other files, stage changes, create commits, or perform unrelated Git operations.
 
+### 28.13 New changes arriving during review — DECIDED: B
+
+When the agent or another process produces additional changes while Review Changes is open, preserve the user's current review snapshot and show a clear notification that new changes are available.
+
+- Do not silently insert new files or replace displayed diffs in the active review snapshot.
+- The notification should state the number of newly changed files where that count is reliable, for example **3 new changes available**.
+- Tapping the notification explicitly refreshes the review set to include the new changes.
+- Before refreshing, preserve the user's current scroll position and expansion state where applicable, and retain valid review decisions for file versions that have not changed.
+- If a file already in the review set changes again, mark its previous review decision stale and require review of the new version.
+- If a file is added, removed, renamed, or otherwise changes identity, reconcile it by stable file identity/path metadata where available; do not silently transfer approval to a different file.
+- If the new change count or identity cannot be determined reliably, show a generic new-changes-available notice rather than inventing a count.
+
