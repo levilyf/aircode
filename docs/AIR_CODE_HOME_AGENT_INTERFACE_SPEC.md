@@ -2473,7 +2473,7 @@ The unified Explorer is the canonical project file browser. Conversation-specifi
 
 These are not settled by the architecture above. Resolve them one at a time before treating the Files UX as implementation-final.
 
-1. **Files from Home for project-independent conversations:** Should the Home conversation-row Files action appear for a conversation with no project but an existing temporary task workspace? Options: (A) show Files whenever a workspace exists, including temporary workspaces; (B) show Files only for project-linked conversations; (C) show Files for temporary workspaces only while the task workspace still exists. Recommended: A, provided the temporary workspace is genuinely persisted and accessible.
+1. **Files from Home for project-independent conversations — DECIDED: A.** Show the Files action whenever the conversation has an existing, persisted, accessible workspace, including a project-independent temporary task workspace. Never show it as usable when the workspace no longer exists or cannot be accessed; show an appropriate unavailable/error state if the action was already invoked.
 2. **File search scope:** Should Explorer search (A) all files and folders under the workspace root, or (B) only the currently expanded/current directory? Recommended: A, with full relative paths shown in results.
 3. **Open-file model:** Should the Editor support (A) one open file at a time with a recent-files list, or (B) multiple open files with tabs? Recommended for phones: A initially; add tabs only if the mobile interaction remains clear. Tablet/desktop may support tabs later.
 4. **Ask Agent presentation:** Should Ask Agent (A) return to the conversation and prefill a contextual prompt/composer, (B) open a compact agent panel over the editor, or (C) open the conversation with the file context attached but no prefilled text? Recommended: C as the default, with an explicit prompt entry point after returning to chat. Do not send automatically.
@@ -2522,4 +2522,4 @@ These are not settled by the architecture above. Resolve them one at a time befo
 - The Files workspace has no permanent bottom navigation.
 - The user can return from Files to the same conversation without losing its state.
 - The Editor should have an Ask Agent path that carries the selected file as context and does not automatically submit a prompt.
-- Exact file-search scope, tab model, Ask Agent presentation, temporary-workspace Home behaviour, preview formats, Git indicators, and conflict-resolution behaviour remain open until decided.
+- Exact file-search scope, tab model, Ask Agent presentation, preview formats, Git indicators, and conflict-resolution behaviour remain open until decided.
