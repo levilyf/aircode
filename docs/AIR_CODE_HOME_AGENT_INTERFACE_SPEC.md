@@ -3028,3 +3028,20 @@ The Main Agent creates and delegates work to subagents automatically when delega
 - Do not expose internal implementation switches or dangerous developer controls to ordinary users unless there is a genuine supported use case and appropriate safeguards.
 - Experimental controls must be visibly labelled, default to off where appropriate, and explain their impact. Never show nonfunctional toggles.
 - Logs and reports must avoid exposing API keys, credentials, or other secrets.
+
+
+### Profile screen — account and personal area
+
+- The Profile screen is the user's personal/account area, separate from project configuration and agent runtime settings.
+- Include:
+  1. Account identity and authentication state.
+  2. Subscription and usage information only if Air Code has a real billing/entitlement system and authoritative usage data.
+  3. Connected accounts and authentication management for integrations that support account-level connections.
+  4. Archived conversations, including restore and permanent deletion actions with clear confirmation where destructive.
+  5. App information, version, help/support, and legal/privacy links.
+  6. Sign out, with confirmation and clear explanation of any local data or session effects.
+- Do not invent a subscription, usage meter, or account feature before its backend exists.
+- Keep provider API keys and model configuration in Settings, not duplicated in Profile.
+- Keep project-specific settings and project instruction files within their project context, not in Profile.
+- Preserve conversation history and project files on sign-out unless the user explicitly chooses a separate destructive data-removal action.
+- Account deletion, local data clearing, and sign-out are distinct actions and must never be conflated.
