@@ -3017,3 +3017,14 @@ The Main Agent creates and delegates work to subagents automatically when delega
 - Custom Agents: inspect and manage agent definitions using the configuration format and discovery locations actually supported by the runtime. Keep definitions separate from currently running subagent instances.
 - Explain instruction precedence when sources overlap. Do not silently rewrite, merge, or overwrite project instruction files.
 - All controls must reflect actual runtime discovery and behavior. Mark unsupported management operations as unavailable rather than simulating them.
+
+
+### Settings — advanced
+
+- Keep Advanced focused on diagnostics and technical maintenance, not ordinary user preferences.
+- Include runtime information and diagnostics; logs and exportable error reports; context and session management; storage and cache management; and clearly labelled experimental features where implemented.
+- Show runtime versions and compatibility information accurately, including Android/device constraints relevant to support.
+- Provide safe, understandable maintenance actions. Destructive actions such as clearing data or deleting session history require clear consequences and explicit confirmation.
+- Do not expose internal implementation switches or dangerous developer controls to ordinary users unless there is a genuine supported use case and appropriate safeguards.
+- Experimental controls must be visibly labelled, default to off where appropriate, and explain their impact. Never show nonfunctional toggles.
+- Logs and reports must avoid exposing API keys, credentials, or other secrets.
