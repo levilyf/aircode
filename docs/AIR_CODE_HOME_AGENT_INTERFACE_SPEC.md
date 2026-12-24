@@ -2382,6 +2382,10 @@ Expected editor elements:
 
 Do not hard-code a language list or claim support for every programming language. Language detection and syntax support must reflect the actual editor engine and available grammars.
 
+#### File previews and supported formats
+
+The initial in-app preview scope is images, PDF documents, Markdown, JSON, logs, HTML, and plain-text files. The implementation must expose only formats and size limits supported by its actual preview engines. Markdown and JSON should offer readable preview modes while preserving source editing where supported. HTML preview must be sandboxed/restricted and must not grant untrusted project content unrestricted access to app privileges or local resources. Handle malformed, unsupported, oversized, or unsafe files with explicit states. Do not display binary data as garbled text. Video preview is outside the currently approved scope.
+
 #### Save and unsaved changes
 
 - Track dirty/unsaved state per open editor buffer.
@@ -2481,7 +2485,7 @@ These are not settled by the architecture above. Resolve them one at a time befo
 6. **Tablet split-view threshold and behaviour — DECIDED: B.** Use the actual available window width, not device category alone, to determine when Explorer and Editor can appear side by side. Establish the minimum usable width and pane constraints during responsive prototype testing. The Explorer pane must remain collapsible where practical. In narrow windows, use the single-view navigation model.
 7. **Editor tabs on larger screens — RESOLVED BY DECISION 3.** Multiple open-file tabs are supported on phones and larger screens. Responsive layouts may change tab presentation, but not remove multi-file tab functionality.
 8. **Git status in Explorer — DECIDED: A.** Show subtle modified, added, deleted, and untracked indicators beside file rows, plus current branch/status information where useful. Display only status returned by reliable Git metadata; never infer Git state from timestamps or visual file changes. Handle unavailable, stale, or failed Git status explicitly and do not present unknown state as clean.
-9. **File preview and binary handling:** Which non-text formats should have in-app preview (images, PDFs, Markdown, JSON, logs, etc.) versus an unsupported/open-externally state? This needs an explicit supported-format list based on actual implementation capability.
+9. **File preview and binary handling — DECIDED.** The initial in-app preview scope includes images, PDF documents, Markdown, JSON, logs, HTML, and plain-text files. Markdown and JSON must support a readable preview while retaining source editing where supported. HTML preview must use a restricted/sandboxed rendering approach and must not execute untrusted project content with unrestricted app privileges. Image formats and size limits must reflect actual decoder support. Unsupported, malformed, oversized, or unsafe files must receive a clear explanatory state; never render binary data as garbled text. Video preview is not included in this decision.
 10. **File operation policy:** Should create/rename/move be immediate, while delete requires confirmation, or should all structural changes require confirmation? Recommended: immediate create/rename/move with undo where feasible; confirmation for delete and destructive overwrite.
 11. **External file-change conflicts:** If the agent edits a file while the user has unsaved changes in the Editor, should the UI (A) show a conflict-resolution screen, (B) offer reload/keep local/compare, or (C) block agent edits to that file until the user saves/discards? Recommended: detect and offer compare/reload/keep-local when possible; never silently overwrite.
 12. **Explorer header actions:** Which actions belong in the top-level Files header (search, create, refresh, workspace info), and which belong in the overflow menu? Recommended: keep search and create readily accessible; put refresh and less frequent workspace actions in overflow, adjusted for narrow widths.
@@ -2523,6 +2527,7 @@ These are not settled by the architecture above. Resolve them one at a time befo
 - The Files workspace has no permanent bottom navigation.
 - Split Explorer + Editor layout is determined by actual available window width rather than device category; the exact breakpoint is established through responsive prototype testing, and the Explorer pane is collapsible where practical.
 - Explorer displays subtle Git status indicators for modified, added, deleted, and untracked files, and current branch/status information where available. Git state must come from reliable Git metadata; unknown or unavailable status must never be presented as clean.
+- The initial in-app preview scope includes images, PDF documents, Markdown, JSON, logs, HTML, and plain-text files. HTML preview must be restricted/sandboxed; unsupported, malformed, oversized, or unsafe files must show an explicit state rather than garbled content. Video preview is not included.
 - The user can return from Files to the same conversation without losing its state.
 - The Editor should have an Ask Agent path that carries the selected file as context and does not automatically submit a prompt.
 - Multiple open-file tabs are supported on phones and larger screens; each tab preserves editor state and dirty status, and closing dirty tabs requires an explicit save/discard/cancel decision.
