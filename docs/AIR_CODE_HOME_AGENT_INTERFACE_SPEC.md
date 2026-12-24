@@ -2588,3 +2588,14 @@ When Review Changes first opens:
 
 This is a presentation decision only. It does not define whether changes are accepted, rejected, committed, or otherwise applied.
 
+### 28.3 View File navigation — DECIDED: A
+
+Tapping **View File** from a changed-file section opens that exact file in the Files workspace Editor.
+
+- Navigate to the changed file, not merely the workspace root or Explorer.
+- Open the file in an editor tab using the existing Files workspace tab model.
+- Preserve the Review Changes screen state, including scroll position, expanded/collapsed file sections, and the originating conversation context.
+- Back from the Files workspace returns to the same Review Changes state.
+- This action is for inspection and editing in the existing Editor; it does not accept, reject, stage, commit, or otherwise resolve the change.
+- If the file was moved, deleted, or is no longer accessible, show an explicit unavailable/conflict state. Do not silently open a different file or substitute another path.
+
