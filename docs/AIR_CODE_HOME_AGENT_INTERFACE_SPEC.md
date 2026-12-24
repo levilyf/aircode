@@ -2837,3 +2837,17 @@ The integrated Terminal is a user-operated developer tool. Commands typed direct
 - This does not grant root access or bypass Android's application sandbox, OS permissions, filesystem/provider grants, shell/runtime capabilities, or other platform security boundaries.
 - Commands can still fail when the operating system, selected shell, workspace provider, or runtime denies access or lacks the requested capability. Show the real error; never claim unrestricted access beyond what the environment provides.
 - Because user-entered terminal commands can modify the same workspace files the agent is editing, detect/report resulting file changes and use the existing file-conflict protections. Do not silently overwrite either the user's terminal edits or the agent's changes.
+
+
+### 29.7 Terminal layout — DECIDED
+
+Use a compact, mobile-first terminal layout.
+
+- Place terminal session tabs across the top, with a clear **New Terminal (+)** action.
+- The terminal viewport occupies the main available area and supports independent scrolling and selection.
+- Keep the command input anchored at the bottom of the terminal view, above the software keyboard and system insets.
+- Adapt the viewport when the keyboard opens; do not obscure the active prompt or newest output unnecessarily.
+- Provide an overflow menu for secondary terminal actions such as shell selection, Clear Screen, and Terminal Settings.
+- Preserve each tab's scroll position, input state where supported, working directory, and process/session state when switching tabs.
+- Ensure touch targets, text sizing, terminal selection/copy/paste, and horizontal scrolling are usable on narrow Android screens.
+- On wide windows, the same terminal session model may be presented as a docked/resizable panel; do not fork terminal behavior between layouts.
