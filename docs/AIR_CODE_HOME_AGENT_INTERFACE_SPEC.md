@@ -2219,3 +2219,307 @@ Tapping the Home composer must not create a conversation or start the agent by i
 - Agent Entry loads previously saved configuration and preferences. A usable configured model is required before prompt submission.
 - Onboarding is deferred to a separate design discussion.
 - The Profile screen will be specified separately except for its Archived conversations entry and restore behaviour.
+
+
+---
+
+## 27. Unified Files Workspace: Project Explorer and Code Editor
+
+**Status:** Initial architecture approved; detailed interaction decisions in this section are recorded as confirmed or explicitly unresolved. Do not treat unresolved questions as implementation requirements.
+
+### 27.1 Product decision and purpose
+
+Air Code uses one unified **Files workspace** for browsing project files and editing source files. Project Explorer and Code Editor are not separate top-level destinations or separate activities. They are two views inside the same Files workspace:
+
+- **Explorer view:** browse the project or task workspace, navigate folders, inspect file metadata, and perform file-management actions.
+- **Editor view:** open and edit a selected text/source file.
+- Both views share the same workspace identity, file-system access, navigation stack, and session state.
+- The user enters Files from an existing conversation. Files must not create a new conversation, restart an agent, or discard the current conversation state.
+- The experience is mobile-first. Do not force a desktop IDE layout onto a phone.
+
+The purpose is to let a user move naturally from an AI conversation to the project's files, inspect or edit code, and return to the same conversation without losing context.
+
+### 27.2 Entry points
+
+#### App Home conversation-row overflow menu
+
+Add a **Files** action to the existing three-dot menu on each conversation row. Do not add a new global Files button to the Home app bar.
+
+When selected:
+
+1. Resolve the workspace associated with that conversation.
+2. Open the unified Files workspace in Explorer view.
+3. Preserve the Home list state, selected workspace/project scope, search/sort state where applicable, and scroll position.
+4. Back returns to the same Home list state.
+
+The Home row action is conversation-scoped, not a general project browser.
+
+#### Agent Workspace overflow menu
+
+The Agent Workspace three-dot menu already includes **Files**. Keep this entry; do not add a duplicate Files button elsewhere in the conversation header.
+
+When selected:
+
+1. Open the same unified Files workspace in Explorer view.
+2. Resolve the current task's project workspace or temporary task workspace.
+3. Preserve the conversation's execution state, scroll position, pending approval state, and composer contents.
+4. Opening Files must not pause, cancel, restart, or otherwise alter agent execution.
+5. Back returns to the same Agent Workspace state.
+
+Both entry points must lead to the same Files workspace implementation. They differ only in how the originating workspace context is resolved.
+
+### 27.3 Workspace resolution and scope
+
+- For a project-linked conversation, Files opens the root of that exact project, identified by stable project ID rather than project name.
+- For a project-independent task with a dedicated temporary workspace, Files should be capable of opening that task workspace if it exists and is accessible. The exact Home-row availability rule for this case remains unresolved in §27.14.
+- Never silently substitute another project, the most recently used project, or an unrelated workspace.
+- Display the current project/workspace name in the Files header so the user can identify the scope.
+- If the workspace cannot be resolved, show a specific error state with a safe return action. Do not show an empty file tree that could be mistaken for an empty project.
+- If permission to access a workspace has expired or been revoked, explain the access problem and provide the supported re-authorisation path. Do not silently switch to a different directory.
+- The Files workspace must respect Android storage sandboxing and granted Storage Access Framework (SAF) permissions. It must not imply unrestricted access to arbitrary device paths.
+
+### 27.4 Files workspace shell
+
+The Files workspace is a focused full-screen experience. It replaces the visible conversation surface while retaining the originating conversation underneath in the navigation stack.
+
+The shell contains:
+
+1. **Back control:** returns to the exact originating screen and state.
+2. **Workspace identity:** project/workspace name and, when available, relevant repository/branch context. Do not invent a branch name when Git metadata is unavailable.
+3. **View content:** Explorer or Editor, depending on the current selection.
+4. **Contextual actions:** controls appropriate to the active view. Avoid showing editor-only actions in Explorer or file-tree actions in the editor header.
+5. **No permanent bottom navigation:** do not add a bottom navigation bar to Files. Preserve available vertical space for file content and code.
+
+Do not add a second project selector inside Files for the initial version. The originating conversation determines the workspace. Any future workspace switching inside Files requires a separate decision.
+
+### 27.5 Explorer view: default state and layout
+
+Opening Files from either entry point opens **Explorer view by default**.
+
+On a phone, use a single-column file-browser layout:
+
+- Header with Back, Files/workspace identity, and a compact overflow action.
+- A compact project-root/context row or breadcrumb.
+- A file/folder list representing the actual directory hierarchy.
+- Folder rows with expand/collapse affordances.
+- File rows with file-type-appropriate icons and readable names.
+- Contextual file/folder actions through a row overflow menu or long-press. Do not rely on long-press as the only way to discover important actions.
+- A clear loading state while the directory is being read.
+- A clear empty state only after a successful read confirms that the directory is empty.
+
+The Explorer must not render the entire repository as a flat list. Preserve hierarchy and parent-child relationships.
+
+#### Explorer actions
+
+The following actions are expected capabilities, subject to actual filesystem permissions and implementation support:
+
+- Expand and collapse folders.
+- Open a file in the integrated Editor.
+- Create a file.
+- Create a folder.
+- Rename a file or folder.
+- Move a file or folder.
+- Delete a file or folder, with confirmation for destructive operations.
+- Search project files.
+- Refresh/reload the visible file tree.
+- Open a contextual menu for a file or folder.
+
+Do not display an action as available if the current workspace provider or permission state cannot perform it. Explain disabled or unavailable actions rather than allowing a silent failure.
+
+#### File-tree state
+
+Preserve, when returning from Editor or the originating conversation:
+
+- Expanded/collapsed folder state.
+- Current directory/breadcrumb.
+- Scroll position.
+- Active search query while remaining in the same Files session, if search is implemented as an in-session state.
+- Selected file/folder where relevant.
+
+Refreshing the tree must not unexpectedly reset the user to the project root.
+
+### 27.6 Search and file discovery
+
+Explorer needs a file-search interaction, separate from Home's conversation-title search.
+
+Search should:
+- Search file and folder names within the currently opened workspace.
+- Clearly identify whether results are workspace-wide or limited to the currently browsed directory. The search scope is unresolved in §27.14.
+- Show enough path context to distinguish duplicate filenames.
+- Support clearing the query and returning to the prior tree state.
+- Show loading, no-results, and search-error states distinctly.
+- Never imply that file contents are searched unless content search is implemented and explicitly labelled.
+
+### 27.7 Editor view: opening and returning
+
+Tapping a supported text/source file in Explorer opens Editor view inside the same Files workspace.
+
+- On phones, Editor occupies the available content area. Explorer is replaced, not squeezed into a permanently visible narrow sidebar.
+- The Editor has a clear Back-to-Explorer control.
+- Returning to Explorer restores its prior directory, expanded folders, scroll position, and search state.
+- Opening another file must not silently discard unsaved changes in the currently open file.
+- If a file cannot be previewed or edited, show a clear unsupported/binary/too-large/permission-denied state as applicable. Do not display binary data as garbled text.
+- Opening a file must not launch an unrelated external app unless the user explicitly chooses an external-open action.
+
+### 27.8 Editor layout and core controls
+
+The Editor should prioritise readable code and usable editing space on a phone.
+
+Expected editor elements:
+
+- Back-to-Explorer navigation.
+- Current filename.
+- Unsaved-change indicator when the buffer differs from the saved file.
+- Syntax-aware code rendering for supported languages.
+- Line numbers where practical.
+- Horizontal scrolling or another deliberate strategy for long lines; do not silently wrap code in a way that changes indentation comprehension.
+- Cursor and selection handling.
+- Find within the current file.
+- Save action and clear save state.
+- Undo and redo where supported.
+- A contextual editor menu for additional actions.
+- A keyboard-aware layout that keeps the active line and essential controls visible.
+
+Do not hard-code a language list or claim support for every programming language. Language detection and syntax support must reflect the actual editor engine and available grammars.
+
+#### Save and unsaved changes
+
+- Track dirty/unsaved state per open editor buffer.
+- Saving writes to the exact file in the active workspace.
+- Show saving, saved, and save-failed states based on real filesystem results.
+- If the user navigates away with unsaved edits, ask whether to save, discard, or cancel navigation. Do not silently discard edits.
+- If an external agent or process changes the same file while it is open, detect the conflict where technically possible and avoid silently overwriting either version. The conflict-resolution UX requires further design.
+- Do not report a successful save before the underlying write operation succeeds.
+
+### 27.9 Responsive behaviour
+
+#### Phone
+
+- Explorer and Editor are mutually exclusive full-screen views within Files.
+- Explorer opens first.
+- Tapping a file transitions to Editor.
+- Back from Editor returns to Explorer, not directly to the conversation.
+- Back from Explorer returns to the originating conversation/Home screen.
+- Keep touch targets practical and avoid dense desktop-only toolbars.
+- The keyboard must not cover the active line, save controls, or essential editor actions.
+- Do not use a permanent split-pane layout on narrow screens.
+
+#### Tablet and larger screens
+
+- The architecture may support a split layout with Explorer on the left and Editor on the right.
+- Explorer should be collapsible/resizable only where the device size and implementation make that practical.
+- Selecting a file updates the editor pane without navigating away from the Files workspace.
+- The exact breakpoint, pane width, resizing gesture, and orientation behaviour remain unresolved in §27.14.
+- Do not assume that all Android devices reporting a large screen have a desktop pointer or keyboard.
+
+### 27.10 Connection to the AI agent
+
+The Editor should provide a contextual route back to the current agent conversation. The user must not have to copy and paste source code manually just to ask the agent about the open file.
+
+Proposed action: **Ask Agent**.
+
+When invoked:
+- Return to or reveal the originating Agent Workspace.
+- Preserve the current conversation rather than starting a new one.
+- Provide the selected file identity as context.
+- Where supported and appropriate, include the current editor buffer content, not only the last saved disk version.
+- If the user has selected text, include the selection and its file/line context.
+- Clearly distinguish unsaved editor content from saved project content.
+- Do not silently save edits as a side effect of asking the agent.
+- Do not silently send a prompt or execute an agent action. The user must review and explicitly submit the request.
+- The agent must not be told that unsaved content is saved on disk.
+
+The exact UI presentation of Ask Agent (inline composer, action button, or return-to-chat composer with an attached file context) remains unresolved in §27.14.
+
+### 27.11 File provenance and conversation outputs
+
+Preserve the existing Agent Workspace Files requirement: distinguish, where runtime data supports it:
+
+- Files created by the agent.
+- Files modified by the agent.
+- Files attached by the user.
+- Other referenced project files.
+
+Do not label every file in the repository as an output of the current conversation.
+
+The unified Explorer is the canonical project file browser. Conversation-specific provenance should be represented as metadata, badges, filters, or a dedicated section only if that information is reliably available. Do not duplicate the entire project tree into separate competing file browsers.
+
+### 27.12 State, lifecycle, and failure handling
+
+- Opening Files must not change agent execution state.
+- Returning from Files must restore the originating conversation and its state.
+- Preserve editor buffers and navigation state for the lifetime of the Files session and across ordinary configuration changes where practical.
+- Handle directory read failures, missing files, revoked permissions, write failures, rename/move/delete failures, unsupported file types, and external file modifications explicitly.
+- A deleted or moved file that is currently open must produce a clear editor state; do not leave a stale buffer looking like the live file.
+- If the workspace root becomes unavailable, explain why and provide a safe route back.
+- Do not show an empty project state while a directory read is still in progress or has failed.
+- Destructive file operations require confirmation and must be scoped to the exact target path.
+- Project files must remain independent of conversation deletion. Deleting a conversation must not delete the project or its files, consistent with the existing conversation deletion rule.
+
+### 27.13 Accessibility and performance
+
+- All icon-only controls need meaningful accessibility labels/content descriptions.
+- Interactive touch targets should be at least 48 dp where practical.
+- Support system font scaling without clipping essential controls.
+- Provide visible focus states for keyboard and accessibility navigation.
+- Respect reduced-motion preferences. Avoid requiring continuous heavy animation for file navigation or editor status.
+- Use lazy rendering/virtualisation for large file trees and large files.
+- Avoid loading every file's contents merely to render the Explorer.
+- Avoid expensive full-tree recomposition when one folder expands or one file changes.
+- Keep syntax highlighting and editor rendering compatible with the supported Android device range, including older 32-bit ARMv7 devices. Do not assume a 64-bit-only native library.
+- Gracefully degrade expensive visual effects and editor features on lower-memory devices.
+
+### 27.14 Open questions requiring explicit product decisions
+
+These are not settled by the architecture above. Resolve them one at a time before treating the Files UX as implementation-final.
+
+1. **Files from Home for project-independent conversations:** Should the Home conversation-row Files action appear for a conversation with no project but an existing temporary task workspace? Options: (A) show Files whenever a workspace exists, including temporary workspaces; (B) show Files only for project-linked conversations; (C) show Files for temporary workspaces only while the task workspace still exists. Recommended: A, provided the temporary workspace is genuinely persisted and accessible.
+2. **File search scope:** Should Explorer search (A) all files and folders under the workspace root, or (B) only the currently expanded/current directory? Recommended: A, with full relative paths shown in results.
+3. **Open-file model:** Should the Editor support (A) one open file at a time with a recent-files list, or (B) multiple open files with tabs? Recommended for phones: A initially; add tabs only if the mobile interaction remains clear. Tablet/desktop may support tabs later.
+4. **Ask Agent presentation:** Should Ask Agent (A) return to the conversation and prefill a contextual prompt/composer, (B) open a compact agent panel over the editor, or (C) open the conversation with the file context attached but no prefilled text? Recommended: C as the default, with an explicit prompt entry point after returning to chat. Do not send automatically.
+5. **Unsaved editor changes when asking the agent:** Should the agent receive (A) saved disk content only, (B) the current unsaved buffer as clearly labelled ephemeral context, or (C) ask the user to save first? Recommended: B, with clear unsaved-state labelling and no implicit save.
+6. **Tablet split-view threshold and behaviour:** What minimum available width should trigger Explorer + Editor side-by-side, and should the user be able to collapse the Explorer? Recommended: use available window width rather than device category alone; exact breakpoint to be established during prototype testing.
+7. **Editor tabs on larger screens:** Should tablet/desktop support multiple editor tabs even if phone starts with one file at a time? Recommended: yes, if the editor engine supports reliable buffer lifecycle and unsaved-state handling.
+8. **Git status in Explorer:** Should file rows show modified/added/deleted/untracked indicators and branch status? Recommended: yes, but only when reliable Git status is available; never infer status from timestamps.
+9. **File preview and binary handling:** Which non-text formats should have in-app preview (images, PDFs, Markdown, JSON, logs, etc.) versus an unsupported/open-externally state? This needs an explicit supported-format list based on actual implementation capability.
+10. **File operation policy:** Should create/rename/move be immediate, while delete requires confirmation, or should all structural changes require confirmation? Recommended: immediate create/rename/move with undo where feasible; confirmation for delete and destructive overwrite.
+11. **External file-change conflicts:** If the agent edits a file while the user has unsaved changes in the Editor, should the UI (A) show a conflict-resolution screen, (B) offer reload/keep local/compare, or (C) block agent edits to that file until the user saves/discards? Recommended: detect and offer compare/reload/keep-local when possible; never silently overwrite.
+12. **Explorer header actions:** Which actions belong in the top-level Files header (search, create, refresh, workspace info), and which belong in the overflow menu? Recommended: keep search and create readily accessible; put refresh and less frequent workspace actions in overflow, adjusted for narrow widths.
+
+### 27.15 Acceptance criteria
+
+- [ ] App Home conversation-row overflow menu includes Files without adding a global Files app-bar button.
+- [ ] Agent Workspace overflow menu retains its existing Files action without adding a duplicate header action.
+- [ ] Both entry points open the same unified Files workspace implementation.
+- [ ] Files opens in Explorer view by default.
+- [ ] Project-linked conversations resolve the correct project by stable project ID.
+- [ ] Project-independent tasks never silently open an unrelated project.
+- [ ] Opening Files preserves the originating conversation, execution state, scroll position, and composer contents.
+- [ ] Phone layout displays Explorer and Editor as separate full-screen views within one Files workspace.
+- [ ] Tapping a supported source file opens the integrated Editor.
+- [ ] Back from Editor restores the previous Explorer state.
+- [ ] Back from Explorer returns to the exact originating screen and state.
+- [ ] Explorer preserves folder hierarchy and supports loading, empty, error, and permission-denied states.
+- [ ] File operations are constrained by actual workspace permissions and provide accurate success/failure feedback.
+- [ ] Unsaved editor changes are tracked and never silently discarded.
+- [ ] Save success is shown only after the write succeeds.
+- [ ] Unsupported/binary files are handled explicitly rather than rendered as garbled text.
+- [ ] Ask Agent can pass selected file context without silently sending a prompt or saving edits.
+- [ ] File provenance is shown only when supported by reliable runtime data.
+- [ ] Files has no permanent bottom navigation bar.
+- [ ] The layout adapts to available width rather than assuming all Android devices are phones or desktops.
+- [ ] Performance and compatibility are considered for older 32-bit ARMv7 Android devices.
+- [ ] All unresolved questions in §27.14 are decided before the Files experience is declared final.
+
+### 27.16 Locked decisions from the initial Files discussion
+
+- Project Explorer and Code Editor are combined into one unified Files workspace.
+- Files is accessible from the Home conversation-row three-dot menu and the Agent Workspace three-dot menu.
+- The existing Agent Workspace Files action is retained; it is not duplicated elsewhere in the header.
+- Both entry points open the same workspace, in Explorer view by default.
+- On phones, Explorer and Editor are separate full-screen views within the same workspace.
+- On tablets and larger windows, a split Explorer + Editor layout may be used.
+- The Files workspace has no permanent bottom navigation.
+- The user can return from Files to the same conversation without losing its state.
+- The Editor should have an Ask Agent path that carries the selected file as context and does not automatically submit a prompt.
+- Exact file-search scope, tab model, Ask Agent presentation, temporary-workspace Home behaviour, preview formats, Git indicators, and conflict-resolution behaviour remain open until decided.
