@@ -3060,3 +3060,135 @@ Air Code does not use persistent primary navigation destinations for Projects or
 
 This is a product navigation rule, not merely a visual preference. Do not reintroduce Projects, Agents, or Settings as persistent primary-navigation destinations during the redesign.
 
+
+
+## 31. Product-wide visual redesign and premium UX requirements
+
+**Status:** Redesign scope approved; detailed visual system and screen specifications remain in progress.
+
+This section governs the visual and interaction redesign across Air Code. It supplements the functional requirements above; it does not replace, weaken, or reopen decisions already locked in earlier sections.
+
+### 31.1 Source-of-truth hierarchy
+
+- This product specification is authoritative for product behavior, navigation, screen responsibilities, and interaction rules.
+- `docs/design.html` (Air Design v8) is an existing visual/prototype reference. It is not a binding final design and may be substantially redesigned.
+- Existing Kotlin screens are legacy implementation. They must not override the product decisions in this document.
+- Claude Code is the behavioral benchmark for coding-agent workflows. Air Code must adapt those workflows to Android rather than copy desktop UI literally.
+- The redesign must not invent runtime capabilities. A visual state may be designed before implementation, but its behavior must be marked as requiring runtime support until verified.
+
+### 31.2 Product quality objective
+
+Air Code must feel like a coherent, carefully crafted professional product from first launch through complex coding sessions. Premium quality is defined by clarity, consistency, responsiveness, restraint, and reliable feedback, not by decorative effects.
+
+The experience must:
+- Establish a recognizable Air Code visual identity rather than look like a generic collection of Material-style cards.
+- Make the next useful action obvious without filling every screen with buttons, labels, borders, or explanatory copy.
+- Use typography, spacing, alignment, contrast, and content grouping to establish hierarchy before adding containers or decoration.
+- Handle dense developer information without becoming visually noisy.
+- Feel deliberate in both light and dark themes.
+- Remain responsive and comfortable on small Android phones, large phones, tablets, and resizable windows.
+- Preserve usability on lower-memory and older 32-bit Android devices.
+
+### 31.3 Design principles
+
+1. **Hierarchy before decoration.** Prefer type scale, spacing, alignment, and grouping over extra cards, shadows, borders, gradients, or pills.
+2. **One coherent system.** Every screen must use the same underlying rules for typography, spacing, surfaces, icons, controls, motion, and feedback.
+3. **Purposeful density.** Home should feel calm; coding surfaces may be information-dense. Do not force every screen into the same spacious card layout.
+4. **Quiet chrome, clear content.** Navigation and controls should support the task without competing with conversation, code, diffs, or terminal output.
+5. **State is part of the design.** Every important screen must define loading, empty, error, disabled, selected, focused, pending, success, and destructive states where relevant.
+6. **Honest feedback.** Never display success, progress, execution, or availability that the runtime has not confirmed.
+7. **Touch-first precision.** Controls must be comfortable to operate by touch while retaining the information density expected in a coding tool.
+8. **Motion with a job.** Animation must communicate transitions, progress, hierarchy, or feedback. Respect reduced-motion preferences and avoid continuous decorative animation that wastes battery or CPU.
+
+### 31.4 Visual system deliverables
+
+The redesign must define and document the following before individual screens are considered visually complete:
+
+- **Color:** semantic light and dark palettes; background, elevated surface, text levels, borders, accent, selection, success, warning, danger, and informational states. Contrast must be checked for text, icons, borders, and controls. Avoid using color as the only status signal.
+- **Typography:** font-family decision, complete type scale, weights, line heights, letter spacing, truncation rules, code typography, numeric alignment, and accessibility scaling. The current Roboto/system and 15px body styling is provisional, not a locked choice.
+- **Spacing and layout:** base spacing scale, screen margins, content widths, section rhythm, list density, alignment rules, and responsive breakpoints. The current 4/8/12/16/24/32 spacing values are a starting reference, not automatically final.
+- **Shape and surfaces:** consistent corner-radius scale, surface hierarchy, border use, elevation policy, sheets, dialogs, menus, and selected/focused states. Avoid rounding every element by default.
+- **Iconography:** one coherent icon family, consistent stroke/optical sizing, clear meaning, and touch-target treatment. Do not mix unrelated icon styles.
+- **Motion:** duration and easing tokens, screen transitions, sheet/menu motion, streaming indicators, progress feedback, and reduced-motion behavior.
+- **Interaction feedback:** pressed, focused, selected, disabled, loading, pending, success, warning, error, and destructive feedback patterns.
+- **Accessibility:** touch targets, contrast, screen-reader labels and order, keyboard navigation where applicable, large text, and reduced motion.
+
+### 31.5 Component system
+
+Create a reusable visual and behavioral specification for at least:
+
+- App bars, navigation controls, workspace selectors, conversation rows, menus, contextual actions, and profile controls.
+- Buttons, icon buttons, text fields, selectors, switches, chips where justified, search, and composer variants.
+- Bottom sheets, dialogs, popovers, confirmation flows, banners, snackbars, tooltips, and inline status messages.
+- Conversation messages, Markdown, code blocks, tool calls, tool results, activity events, approvals, plan steps, and streaming states.
+- File and folder rows, tree indentation, tabs, editor controls, preview surfaces, diff blocks, review actions, terminal tabs, terminal viewport, and subagent task rows.
+- Loading placeholders, empty states, permission states, offline states, errors, and recovery actions.
+
+Components must define anatomy, sizing, variants, state behavior, content rules, accessibility, and responsive behavior. Do not create variants solely for visual novelty.
+
+### 31.6 Screen-by-screen redesign coverage
+
+Every screen and meaningful state already specified in this document must receive a visual design. At minimum, coverage includes:
+
+- Home dashboard, workspace selector, conversation list, search/sort, profile, and archived conversations.
+- Agent Entry, project and model selection, provider setup, context attachment, composer, and usage information.
+- Agent Workspace, conversation timeline, Markdown and code, tool activity, approvals, plan creation/editing/execution, activity history, and overflow actions.
+- Files Explorer, search, file operations, Editor, tabs, previews, unsaved changes, external conflicts, and permission/error states.
+- Review Changes, expanded/collapsed file diffs, accepted/rejected/stale/conflicted states, undo, new changes, and completion.
+- Terminal, tabs, active and inactive sessions, keyboard/extra keys, shell selection, process states, and session failures.
+- Subagents, actual parent/child task relationships, task activity, results, and supported controls.
+- Settings categories and their detailed screens, configuration scopes, model/provider management, permissions, integrations, skills/instructions, advanced tools, and diagnostics.
+- Profile, account states, archived conversations, support/legal information, and sign-out confirmations.
+
+A screen is not complete when only its default state has been drawn. Its important interaction and failure states must also be covered.
+
+### 31.7 Responsive and device requirements
+
+- Design mobile-first, then adapt to wider available window sizes using actual window width rather than assumptions based on device labels.
+- Do not introduce a bottom navigation bar or Navigation Rail; the navigation model in Section 26.14 remains locked.
+- On phones, preserve the full-screen contextual workflows defined for Files, Review Changes, and Terminal.
+- On wider windows, use additional space only where it improves the task, such as a split Explorer/Editor layout or docked Terminal where specified.
+- Avoid layouts that require hover to discover essential actions.
+- Keep primary touch targets usable and avoid shrinking controls merely to fit more content.
+- Avoid expensive blur, large shadow stacks, continuous animation, and GPU-heavy effects that would degrade older Android devices.
+
+### 31.8 Prototype requirements
+
+The redesigned prototype must be a coherent, navigable representation of the product rather than a gallery of disconnected mockups.
+
+- Include every major destination and the important transitions between them.
+- Demonstrate both light and dark themes.
+- Include representative short and long content, dense developer output, and realistic conversation states.
+- Demonstrate responsive behavior at phone and wider-window sizes.
+- Make controls behave consistently with the functional specification. Clearly label any interaction that is only simulated.
+- Never imply that a mocked terminal executes commands, a mocked agent calls a real model, or a mock file operation changes a real workspace.
+- Include a component reference area showing the approved system and its states.
+
+### 31.9 Design review and acceptance criteria
+
+The redesign is ready for engineering handoff only when:
+
+- All screens listed in Section 31.6 have been designed, including meaningful empty, loading, error, and destructive states.
+- The visual system is documented and consistently applied.
+- Light and dark themes are both complete and readable.
+- Phone and wide-window layouts have been reviewed.
+- Navigation and interactions follow the locked product behavior in this specification.
+- No important action is hidden behind hover or ambiguous iconography.
+- Developer-heavy surfaces remain readable and appropriately dense.
+- Motion is purposeful, reduced-motion aware, and appropriate for lower-end devices.
+- The prototype does not misrepresent simulated behavior as working runtime functionality.
+- The design has been checked as one complete product, not merely as a set of individually polished screens.
+
+### 31.10 Redesign workflow
+
+Work in this order:
+
+1. Audit the current prototype and existing product specification; record gaps without changing locked behavior.
+2. Establish and review the visual identity and design tokens.
+3. Specify and review the reusable component system.
+4. Redesign every screen and its important states using those components.
+5. Connect the screens into a navigable responsive prototype.
+6. Review the complete experience for consistency, accessibility, performance, and implementation feasibility.
+7. Produce engineering handoff notes that distinguish approved design, required behavior, and runtime-dependent capabilities.
+
+Do not declare the redesign complete after polishing Home or Agent Entry alone.
