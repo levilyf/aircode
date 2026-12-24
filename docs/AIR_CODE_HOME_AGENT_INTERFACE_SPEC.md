@@ -2907,3 +2907,12 @@ The Main Agent creates and delegates work to subagents automatically when delega
 - Existing permission and safety rules continue to govern subagent tool execution and actions that require approval. Automatic delegation does not grant extra permissions or bypass runtime restrictions.
 - Users can inspect active subagents, their assigned tasks, statuses, activity, outputs, and failures in the Agents & Subagents screen.
 - Manual launching of a configured agent remains available as an additional user-controlled workflow.
+
+
+### Agents & Subagents — delegation hierarchy
+
+- The Main Agent is the sole orchestrator for subagent delegation in the initial implementation.
+- Subagents cannot spawn or manage additional subagents by default.
+- Subagents return findings and results to the Main Agent; the Main Agent decides whether further delegation is needed.
+- This keeps task ownership, permission enforcement, progress reporting, and failure recovery centralized and understandable.
+- Nested delegation may be considered later only if the runtime can support clear ownership, bounded depth, cancellation, and permission propagation.
