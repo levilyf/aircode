@@ -2825,3 +2825,15 @@ Automatically use the configured default shell for the active workspace/runtime.
 - Do not list shells that are not installed or supported.
 - Changing the preferred shell applies to newly created terminal sessions by default; do not silently replace the shell of an already-running session.
 - If the configured shell becomes unavailable, show a clear error and offer another installed shell where available. Never silently switch shells.
+
+
+### 29.6 User-entered terminal commands and permissions — DECIDED
+
+The integrated Terminal is a user-operated developer tool. Commands typed directly by the user are not agent actions and must not be routed through the agent's risky-command approval policy.
+
+- Do not show agent permission prompts or require per-command approval for commands the user manually enters in Terminal.
+- The user is responsible for commands they type and execute. Do not add an Air Code confirmation gate to ordinary user-entered shell commands.
+- Keep user-entered terminal execution clearly separate from agent-issued tool commands. The agent's permission policy continues to govern agent actions and must not be bypassed by the agent through the user-terminal path.
+- This does not grant root access or bypass Android's application sandbox, OS permissions, filesystem/provider grants, shell/runtime capabilities, or other platform security boundaries.
+- Commands can still fail when the operating system, selected shell, workspace provider, or runtime denies access or lacks the requested capability. Show the real error; never claim unrestricted access beyond what the environment provides.
+- Because user-entered terminal commands can modify the same workspace files the agent is editing, detect/report resulting file changes and use the existing file-conflict protections. Do not silently overwrite either the user's terminal edits or the agent's changes.
