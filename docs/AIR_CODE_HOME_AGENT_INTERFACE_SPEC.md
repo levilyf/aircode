@@ -2685,3 +2685,14 @@ When every changed file has a completed review decision, keep the user on the Re
 - A file with a stale approval, unresolved conflict, failed revert, or other unresolved state is not considered successfully reviewed for completion purposes.
 - Do not imply that review completion creates a Git commit, stages changes, publishes, deploys, or ends the agent task.
 
+### 28.12 Undo per-file review decisions — DECIDED: A
+
+Provide a per-file **Undo** capability for review decisions.
+
+- Undoing **Accept** clears that file's Accepted review status and returns it to an unreviewed state. It does not change file contents.
+- Undoing **Reject** may restore the rejected agent changes only when Air Code has a reliable, preserved copy of the exact pre-rejection working version and can verify that restoring it will not overwrite subsequent user or external edits.
+- If safe restoration cannot be guaranteed, do not attempt an automatic restore. Keep the file's current contents and explain that the rejection cannot be undone automatically; provide the manual comparison/resolution route where available.
+- Never claim an Undo succeeded until the required state change or file restore has been confirmed.
+- After Undo, refresh the file's displayed diff and review status from the actual working tree.
+- Undo must not affect other files, stage changes, create commits, or perform unrelated Git operations.
+
