@@ -2633,3 +2633,13 @@ Because this can overwrite work, the operation must be guarded:
 - Rejecting one file must not affect any other changed file.
 - After a successful revert, update that file's review state and refresh the displayed diff from the actual working tree.
 
+### 28.7 Placement of per-file review controls — DECIDED: A
+
+Place **Accept** and **Reject** at the bottom of each changed-file section, after that file's diff.
+
+- The user encounters the diff before its decision controls.
+- Keep each pair of controls visually and functionally associated with its own file section.
+- Do not place active Accept/Reject controls in the collapsed file header.
+- A collapsed section may show its review status, but the user must expand and inspect the file before making a new decision.
+- Reject still requires its separate explicit destructive-action confirmation.
+
