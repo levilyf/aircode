@@ -2926,3 +2926,16 @@ The Main Agent creates and delegates work to subagents automatically when delega
 - The runtime enforces a configurable concurrency ceiling and queues additional work rather than exceeding available capacity.
 - Resource-aware scheduling must account for Android memory, CPU, thermal/battery constraints where available, and provider/runtime limits. Do not promise a fixed number of simultaneous agents across devices.
 - The Main Agent remains responsible for coordinating results, handling failures, avoiding conflicting edits, and reporting progress.
+
+
+### Agents & Subagents — Claude Code reference
+
+- The Agents & Subagents experience follows Claude Code's subagent interface and interaction model as closely as practical, adapted to Air Code's Android form factor.
+- Do not invent a separate agent-management dashboard or unrelated worker-management workflow.
+- Show actual subagents spawned for the current task, including their task descriptions, execution status, and available activity/output.
+- Preserve the relationship between the Main Agent and each subagent so users can understand who delegated what.
+- Tapping a subagent opens the details and activity/results that the underlying runtime actually exposes.
+- Show controls such as stop, retry, or resume only when supported by the Pi runtime integration and its lifecycle semantics. Never render controls that imply unsupported actions.
+- Agent configuration and custom-agent discovery should follow Claude Code's documented agent configuration concepts where compatible with Pi and Air Code; keep configuration distinct from live subagent instances.
+- Android adaptations may change layout, navigation, and touch interactions, but must not change the underlying agent behavior merely for visual convenience.
+- Before finalizing detailed screen behavior, inspect the exact Pi version and APIs in the Air Code repository. Mark each capability as directly supported, requiring Air Code integration, or unsupported/not yet verified.
