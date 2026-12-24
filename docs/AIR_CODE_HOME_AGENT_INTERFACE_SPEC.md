@@ -2897,3 +2897,13 @@ The Main Agent creates and delegates work to subagents automatically when delega
 - Automatic delegation does not grant extra permissions. Subagents inherit or receive only the tool access, workspace access, and permission policy explicitly enforced by the runtime. Risky actions remain subject to the applicable Air Code permission policy.
 - Do not silently expand a subagent's task beyond the delegated scope. Material scope changes must be surfaced to the Main Agent and handled through the existing task/approval rules.
 - If the selected runtime does not support subagents, automatic delegation must not be simulated. Show the capability as unavailable and continue with the Main Agent's supported workflow.
+
+
+### Agents & Subagents — delegation model
+
+- The Main Agent automatically decides when work should be delegated to a subagent.
+- The Main Agent selects the most suitable configured agent, launches it with a specific task and relevant context, monitors its execution, and incorporates its returned result.
+- Users do not need to approve ordinary subagent creation or routine delegation.
+- Existing permission and safety rules continue to govern subagent tool execution and actions that require approval. Automatic delegation does not grant extra permissions or bypass runtime restrictions.
+- Users can inspect active subagents, their assigned tasks, statuses, activity, outputs, and failures in the Agents & Subagents screen.
+- Manual launching of a configured agent remains available as an additional user-controlled workflow.
