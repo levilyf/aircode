@@ -2764,3 +2764,22 @@ The product must distinguish verified Claude Code interaction patterns from Air 
 - Use current official Claude Code documentation and observable product behavior as the reference when implementing parity-sensitive features. Re-verify behavior when the reference product changes.
 - For each material difference, document whether it is an Android constraint, runtime/provider limitation, or deliberate Air Code enhancement.
 - Never sacrifice data safety or misrepresent capability merely to imitate a reference interaction.
+
+
+## 29. Terminal access and navigation
+
+### 29.1 Terminal entry points — DECIDED
+
+Terminal is available from two contextual entry points. Do not add a permanent Terminal button to the Home screen or a duplicate entry in the Agent Workspace Actions menu.
+
+1. **Agent Workspace three-dot menu:** Add **Open Terminal**. This opens the terminal associated with the current task's working environment.
+2. **Files workspace file/folder context menu:** Add **Open in Terminal**. Open the terminal with the selected file's parent directory or the selected folder as its working directory, according to the selected item.
+
+The existing Agent Workspace **Actions** menu is a separate agent-workflow menu used for actions such as Plan Mode and other supported agent capabilities. It is not the three-dot conversation menu. Terminal is intentionally omitted from Actions to avoid duplicate navigation.
+
+### 29.2 Terminal presentation — DECIDED
+
+- On phones, Terminal opens as a dedicated full-screen view to provide adequate space for command input, output, scrolling, and the software keyboard.
+- On sufficiently wide windows, a docked or resizable terminal panel may be offered alongside the relevant workspace content.
+- Back/navigation returns to the exact originating screen and preserves its state.
+- Opening Terminal does not pause, cancel, restart, or implicitly approve the agent run.
