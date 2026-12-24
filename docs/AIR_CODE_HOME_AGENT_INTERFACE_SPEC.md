@@ -2675,3 +2675,13 @@ After a file is accepted or successfully rejected, keep its section visible in t
 - If Reject is blocked by a conflict or restore failure, retain the file in the list with a clear unresolved/error state; do not label it Rejected.
 - Keep the global unreviewed/attention count accurate as decisions and file states change.
 
+### 28.11 All files reviewed state — DECIDED: A
+
+When every changed file has a completed review decision, keep the user on the Review Changes screen and show a clear **All files reviewed** completion state.
+
+- Keep every changed-file section, diff, and Accepted/Rejected status available for inspection.
+- Do not automatically navigate back to Agent Workspace.
+- The user returns to Agent Workspace using the normal Back action when ready.
+- A file with a stale approval, unresolved conflict, failed revert, or other unresolved state is not considered successfully reviewed for completion purposes.
+- Do not imply that review completion creates a Git commit, stages changes, publishes, deploys, or ends the agent task.
+
