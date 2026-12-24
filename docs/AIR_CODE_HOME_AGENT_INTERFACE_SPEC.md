@@ -2798,3 +2798,17 @@ Support multiple terminal tabs within the task's terminal workspace.
 - If the app or runtime cannot preserve a session (for example, process termination or Android lifecycle constraints), show the actual session-loss state and explain what happened. Never display a stale tab as connected or running.
 - Tab labels should be concise and user-editable; use a sensible default such as **Terminal 1**, **Terminal 2**.
 - Terminal tab state is scoped to its task/workspace environment. Do not accidentally share a shell process or working directory between unrelated projects or independent tasks.
+
+
+### 29.4 Command execution model — DECIDED: A
+
+Use a real interactive shell/PTY-backed terminal, not a one-shot command runner, wherever the Android runtime and workspace environment support it.
+
+- Support interactive command input, streaming stdout/stderr, terminal resizing, shell prompts, environment variables, and normal working-directory behavior.
+- Support control-key input including Ctrl+C and other terminal control sequences required by common CLI tools.
+- Support long-running processes and interactive programs where the runtime permits them.
+- Preserve terminal session/process state across app screen navigation. Do not promise survival across Android process death, device reboot, force-stop, or runtime termination unless the implementation demonstrably supports it.
+- Use a real terminal emulator with appropriate ANSI/VT escape-sequence handling, cursor movement, colors, alternate screen behavior, and resize signaling; do not render terminal output as a plain scrolling text log.
+- Use the selected workspace's actual shell and execution environment. Do not silently fall back to a different shell or working directory.
+- If a shell, PTY, interactive feature, or command is unavailable due to Android/runtime constraints, show a clear actionable error or limitation. Never simulate successful execution.
+- Terminal execution must remain separate from the agent's own tool execution process while sharing only the intended workspace filesystem/environment. One terminal tab's process and input must not corrupt another tab or the agent's execution stream.
