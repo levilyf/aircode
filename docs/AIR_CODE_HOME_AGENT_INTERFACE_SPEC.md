@@ -3045,3 +3045,18 @@ The Main Agent creates and delegates work to subagents automatically when delega
 - Keep project-specific settings and project instruction files within their project context, not in Profile.
 - Preserve conversation history and project files on sign-out unless the user explicitly chooses a separate destructive data-removal action.
 - Account deletion, local data clearing, and sign-out are distinct actions and must never be conflated.
+
+### 26.14 Locked primary navigation model
+
+Air Code does not use persistent primary navigation destinations for Projects or Agents. It also does not use a bottom navigation bar or a persistent Navigation Rail on wide windows.
+
+- **Home** is the app's central conversation dashboard and the default app destination.
+- **Workspace selector** on Home provides All workspaces, individual projects, project creation/import, and GitHub cloning. There is no standalone Projects dashboard in primary navigation.
+- **Agent Workspace** is opened by selecting or creating a conversation. Task-specific Subagents are accessed from that conversation's three-dot menu. There is no global Agents dashboard in primary navigation.
+- **Profile** is opened from the Home app bar. Profile contains the personal/account area and the entry point to app Settings. Settings remains a distinct destination reached through Profile, not a persistent primary-navigation tab.
+- **Files**, **Review Changes**, and **Terminal** are contextual destinations opened from the relevant conversation or workspace. They must not become persistent primary-navigation tabs.
+- On wide windows, use the available width for the current screen's content and responsive layouts. Do not introduce a Navigation Rail or another persistent navigation system as a substitute for the removed phone navigation.
+- Back navigation returns to the originating screen and preserves its state as defined by each screen's specification.
+
+This is a product navigation rule, not merely a visual preference. Do not reintroduce Projects, Agents, or Settings as persistent primary-navigation destinations during the redesign.
+
