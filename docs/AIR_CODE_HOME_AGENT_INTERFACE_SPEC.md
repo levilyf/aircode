@@ -2939,3 +2939,22 @@ The Main Agent creates and delegates work to subagents automatically when delega
 - Agent configuration and custom-agent discovery should follow Claude Code's documented agent configuration concepts where compatible with Pi and Air Code; keep configuration distinct from live subagent instances.
 - Android adaptations may change layout, navigation, and touch interactions, but must not change the underlying agent behavior merely for visual convenience.
 - Before finalizing detailed screen behavior, inspect the exact Pi version and APIs in the Air Code repository. Mark each capability as directly supported, requiring Air Code integration, or unsupported/not yet verified.
+
+
+### Settings screen — Claude Code-aligned structure
+
+- The Settings experience follows Claude Code's configuration concepts and category structure, adapted to Air Code's Android UI and Pi runtime.
+- The Settings home is a clean category list with a dedicated detail screen for each category, rather than one long page of unrelated controls.
+- Initial categories:
+  1. General: default behavior and user preferences.
+  2. Appearance: theme and interface preferences.
+  3. Models: configured providers, models, and model defaults.
+  4. Permissions: approval modes and supported tool permission rules.
+  5. Tools: MCP servers and other supported integrations.
+  6. Agents: custom agent configuration and discovery, where supported by the runtime.
+  7. Advanced: supported runtime options, diagnostics, and technical configuration.
+- Configuration scope must be explicit wherever the underlying setting supports it: user-wide settings, shared project settings, and project-local settings. Do not expose scopes for settings that cannot be stored or applied at that scope.
+- Settings must read and write the actual underlying Pi/Air Code configuration. Do not create duplicate shadow settings that disagree with runtime behavior.
+- Only expose controls backed by implemented runtime capabilities. Mark unavailable or unsupported settings clearly rather than presenting nonfunctional toggles.
+- Preserve existing provider/model management behavior and integrate it into the Models category rather than creating a second provider configuration system.
+- Mobile navigation uses a category list and detail pages with a clear Back path; avoid copying desktop-only tab layouts literally.
