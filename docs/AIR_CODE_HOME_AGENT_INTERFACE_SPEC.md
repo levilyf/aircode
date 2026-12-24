@@ -2708,16 +2708,17 @@ When the agent or another process produces additional changes while Review Chang
 - If a file is added, removed, renamed, or otherwise changes identity, reconcile it by stable file identity/path metadata where available; do not silently transfer approval to a different file.
 - If the new change count or identity cannot be determined reliably, show a generic new-changes-available notice rather than inventing a count.
 
-### 28.14 Agent execution while Review Changes is open — DECIDED: B
+### 28.14 Agent execution while Review Changes is open — DECIDED: A (Claude Code-aligned)
 
-Pause the agent automatically while the user is on the Review Changes screen.
+Opening Review Changes does not pause or otherwise interrupt an active agent run. Reviewing a diff is an inspection/navigation action, not an execution-control command.
 
-- Entering Review Changes requests a safe pause of the active agent run. Do not interrupt a tool operation halfway through if the runtime cannot safely cancel it; pause at the next safe checkpoint.
-- Preserve the agent's conversation, execution state, pending approvals, tool results, and workspace state. Opening Review Changes must not cancel or restart the task.
-- While paused for review, the agent must not begin additional reasoning steps that produce new file modifications or start new tool operations.
-- Keep the review snapshot and displayed diffs stable while the user inspects and decides.
-- Do not treat the pause as task completion, cancellation, or approval of any pending action.
-- Resume behavior when the user leaves Review Changes is specified separately; do not assume that navigating away silently authorizes further work.
+- The agent continues its normal execution while Review Changes is open, subject to the task's existing permission policy, approval gates, and runtime safety checks.
+- Do not pause, cancel, restart, or alter the agent run merely because the user opened or is viewing Review Changes.
+- Preserve the current review snapshot. If additional changes arrive, use the new-changes notification and explicit refresh behavior defined in section 28.13; do not silently replace the diffs being inspected.
+- Any operation that requires user approval remains blocked until the user approves it. Opening Review Changes is never approval.
+- If the user explicitly pauses the agent using the agent's execution controls, honor that pause and keep it paused when navigating between screens.
+- If the agent was already paused before Review Changes opened, keep it paused. Leaving Review Changes must not resume it.
+- Do not imply that the Review Changes screen itself provides a pause or resume action unless a separate, clearly labelled execution control is present.
 
 ### 28.15 Claude Code as the agent-behavior reference
 
@@ -2728,3 +2729,15 @@ Use Claude Code as the primary behavioral reference for Air Code's coding-agent 
 - Implement only capabilities that Air Code's runtime, Android environment, and provider integrations can actually support. Clearly expose limitations; never simulate Claude Code behavior with fake status, fabricated tool results, or unsupported permissions.
 - When a behavior differs from Claude Code, document the reason and the Android/runtime-specific alternative in the relevant specification section.
 - This reference principle does not override explicit Air Code decisions already locked in this specification unless the user explicitly changes them.
+
+
+### 28.16 Leaving Review Changes and execution continuity — DECIDED
+
+Leaving Review Changes does not itself pause or resume the agent. Execution state is independent of screen navigation.
+
+- If the agent was running when Review Changes opened, it continues running while the user reviews and after the user navigates away, unless it naturally finishes, encounters a blocking approval/error, or the user explicitly pauses or stops it.
+- If the agent was already paused before Review Changes opened, it remains paused after the user leaves.
+- If the user explicitly pauses the agent while reviewing, it remains paused after navigation. Resume requires the user's explicit Resume action.
+- Never automatically resume a run that was explicitly paused, stopped, blocked on approval, or ended.
+- Preserve the exact Agent Workspace state when returning from Review Changes. Navigation must not submit prompts, approve tools, or change execution policy.
+- This resolves the former open question about automatic resume: there is no screen-triggered pause, so there is nothing to auto-resume.
