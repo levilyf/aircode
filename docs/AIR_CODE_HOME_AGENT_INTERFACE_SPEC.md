@@ -3117,6 +3117,54 @@ The redesign must define and document the following before individual screens ar
 - **Interaction feedback:** pressed, focused, selected, disabled, loading, pending, success, warning, error, and destructive feedback patterns.
 - **Accessibility:** touch targets, contrast, screen-reader labels and order, keyboard navigation where applicable, large text, and reduced motion.
 
+#### 31.4.1 Initial visual-system baseline — PROPOSED
+
+Use the following as the first implementation and prototype baseline. Validate it across Home, Agent Workspace, Files, Review Changes, and Terminal before treating the values as final.
+
+**Color direction**
+
+- Light canvas: cool near-white, starting at `#F8FAFC`; primary surface: `#FFFFFF`; secondary surface: `#EEF2F7`.
+- Dark canvas: deep neutral, starting at `#111419`; primary surface: `#1B2028`; secondary surface: `#252C36`.
+- Primary text: `#17191D` light and `#F2F4F7` dark. Secondary text: `#666D76` light and `#A0A8B3` dark.
+- Interactive accent: `#3978D5` light and `#83B5F5` dark. Use it for actions, focus, and selection, not as decoration on every surface.
+- Keep success, warning, danger, and informational colors semantic and restrained. Pair color with labels, icons, or shape so state is never communicated by color alone.
+- Keep the Home atmospheric tint extremely subtle. Coding workspaces should prioritize neutral reading surfaces over decorative gradients.
+
+**Typography**
+
+- Use the Android system sans-serif stack for interface text in the first pass. Do not bundle a custom font until a measurable design benefit justifies its APK size and runtime cost.
+- Establish these interface roles: compact metadata 12sp; secondary labels 13sp; standard body and controls 14–16sp; emphasized body 16–18sp; section heading 20–22sp; screen title 26–30sp.
+- Use regular, medium, and semibold weights as the normal hierarchy. Reserve bold for strong emphasis, not every heading.
+- Use the platform monospace face for code and terminal content in the first pass. Start at 12–13sp with comfortable line spacing; allow user font scaling and horizontal scrolling for genuinely unbreakable lines.
+- Treat the listed sizes as roles, not permission to hard-code text sizes that ignore Android font scaling.
+
+**Spacing and density**
+
+- Use a 4dp base rhythm with tokens 4, 8, 12, 16, 20, 24, 32, and 40dp.
+- Start with 16dp phone screen gutters and 24dp wide-window gutters. Increase content width only when the layout benefits; do not stretch reading-heavy content edge to edge.
+- Use 8–12dp internal gaps for compact controls and metadata, 16dp for normal grouping, and 24–32dp between major sections.
+- Home should have generous breathing room. Agent, Files, Review Changes, and Terminal should use tighter task-appropriate density without reducing touch targets.
+
+**Shape and surfaces**
+
+- Use a deliberate radius scale: 8dp for compact tags and code-adjacent controls; 12dp for fields and small controls; 16dp for buttons and compact grouped surfaces; 20dp for cards and tool-result surfaces; 24dp for the composer and major containers; 28dp for sheet/dialog top corners where appropriate.
+- Circular icon buttons are allowed when the control is genuinely icon-only. Avoid turning every text button or selector into a full capsule.
+- Use surface contrast and spacing first, subtle borders second, and elevation only when it communicates layering. Avoid stacking multiple bordered cards inside one another.
+- List rows should usually remain visually light, with clear pressed/selected states rather than a separate rounded card around every row.
+
+**Iconography and motion**
+
+- Use one consistent outline icon family with a consistent optical size and stroke. Standard icon artwork should generally occupy 20–24dp; touch targets should generally be at least 48dp.
+- Do not mix filled, thin-outline, and unrelated platform icon styles in the same control group. Use filled variants only for clear selected/active states where the icon family supports them.
+- Keep common transitions short and purposeful: approximately 120–180ms for control feedback and 180–240ms for sheets or screen transitions. Prefer native, low-cost transforms and fades; avoid blur, particle effects, and continuous decorative motion.
+- Respect system animation and reduced-motion settings. Streaming indicators must communicate real runtime activity without distracting from generated content.
+
+**Surface and component rule**
+
+- Do not use a card as the default wrapper for every section. Choose between plain layout, divider-separated group, inset surface, elevated surface, and modal layer based on the content's relationship and interaction.
+- A component's radius, padding, typography, border, and elevation must be defined together. Do not tune these independently screen by screen.
+- Every semantic color and surface must have a tested light and dark value. Avoid opacity-only text treatments that become unreadable across themes.
+
 ### 31.5 Component system
 
 Create a reusable visual and behavioral specification for at least:
