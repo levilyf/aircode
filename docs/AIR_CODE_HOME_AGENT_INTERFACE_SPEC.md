@@ -2851,3 +2851,20 @@ Use a compact, mobile-first terminal layout.
 - Preserve each tab's scroll position, input state where supported, working directory, and process/session state when switching tabs.
 - Ensure touch targets, text sizing, terminal selection/copy/paste, and horizontal scrolling are usable on narrow Android screens.
 - On wide windows, the same terminal session model may be presented as a docked/resizable panel; do not fork terminal behavior between layouts.
+
+
+### 29.8 Standard terminal interaction and usability — DECIDED
+
+Air Code Terminal should behave like a normal, capable developer terminal by default. Do not reduce it to a command input plus output viewer or require the user to configure basic terminal behavior.
+
+- Support touch text selection, select all, copy, paste, and Android system clipboard integration with a contextual selection toolbar.
+- Support standard terminal keyboard input and control keys, including Ctrl+C to send an interrupt signal to the foreground process, Ctrl+D for EOF where appropriate, Tab, Escape, arrow keys, Enter, Backspace, and modifier-key combinations.
+- Provide an accessible on-screen extra-keys row or equivalent for terminal keys that are awkward or unavailable on a mobile keyboard. It must not replace the normal Android keyboard.
+- Support command history and shell-native history behavior. Up/Down must reach shell history when the prompt is active; do not implement a competing app-level history that breaks shell behavior.
+- Support shell-native completion and suggestions when provided by the configured shell. Tab must be delivered correctly to the PTY.
+- Support ANSI/VT terminal rendering, colors, cursor movement, interactive full-screen CLI applications, terminal resize handling, scrollback, and reliable scrolling to the latest output.
+- Provide terminal text search where practical, without altering the shell session or command output.
+- Provide Clear Screen as a display operation. It must not terminate processes or erase shell history unless the shell's own command explicitly does so.
+- Preserve environment variables, current working directory, process state, and terminal state per session for as long as the underlying runtime keeps that session alive.
+- Do not intercept standard key combinations or input in ways that prevent normal shell/program behavior. Where Android/keyboard limitations prevent a key or interaction, provide an obvious alternative.
+- These are default product expectations, not optional premium features. If a capability cannot be supported by the selected shell, PTY, terminal emulator, Android version, or runtime, disclose the specific limitation rather than presenting a fake or partial implementation as a full terminal.
