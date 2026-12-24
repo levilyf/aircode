@@ -33,7 +33,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.ui.AirCodeViewModel
-import com.example.ui.components.AppBottomNavigation
 import com.example.ui.components.TopTab
 import com.example.ui.navigation.AirCodeRoute
 import com.example.ui.screens.AgentWorkspaceScreen
@@ -110,7 +109,7 @@ fun AirCodeAppRoot(
                     hostState = snackbarHostState,
                     modifier = Modifier
                         .navigationBarsPadding()
-                        .padding(bottom = if (topTab != null) 78.dp else 12.dp)
+                        .padding(bottom = 12.dp)
                 )
             }
         ) { _ ->
@@ -442,27 +441,6 @@ fun AirCodeAppRoot(
                             onBack = { navController.popBackStack() }
                         )
                     }
-                }
-
-                // Compact phones use the floating tab bar; expanded Android layouts use a navigation rail.
-                if (topTab != null && !expandedNavigation) {
-                    AppBottomNavigation(
-                        selectedTab = topTab,
-                        onSelectTab = { target ->
-                            val destination = when (target) {
-                                TopTab.HOME -> AirCodeRoute.Home
-                                TopTab.PROJECTS -> AirCodeRoute.Projects
-                                TopTab.AGENTS -> AirCodeRoute.Agents
-                                TopTab.SETTINGS -> AirCodeRoute.Settings
-                            }
-                            navController.navigate(destination) {
-                                popUpTo(AirCodeRoute.Home) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
                 }
                 }
             }
