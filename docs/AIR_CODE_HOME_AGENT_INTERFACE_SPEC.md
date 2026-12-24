@@ -2708,7 +2708,7 @@ When the agent or another process produces additional changes while Review Chang
 - If a file is added, removed, renamed, or otherwise changes identity, reconcile it by stable file identity/path metadata where available; do not silently transfer approval to a different file.
 - If the new change count or identity cannot be determined reliably, show a generic new-changes-available notice rather than inventing a count.
 
-### 28.14 Agent execution while Review Changes is open — DECIDED: A (Claude Code-aligned)
+### 28.14 Agent execution while Review Changes is open — DECIDED: A (Air Code behavior)
 
 Opening Review Changes does not pause or otherwise interrupt an active agent run. Reviewing a diff is an inspection/navigation action, not an execution-control command.
 
@@ -2741,3 +2741,26 @@ Leaving Review Changes does not itself pause or resume the agent. Execution stat
 - Never automatically resume a run that was explicitly paused, stopped, blocked on approval, or ended.
 - Preserve the exact Agent Workspace state when returning from Review Changes. Navigation must not submit prompts, approve tools, or change execution policy.
 - This resolves the former open question about automatic resume: there is no screen-triggered pause, so there is nothing to auto-resume.
+
+### 28.17 Claude Code parity versus Air Code enhancements
+
+The product must distinguish verified Claude Code interaction patterns from Air Code-specific product decisions. Do not label an Air Code enhancement as an exact Claude Code feature.
+
+**Behavioral patterns to follow where the runtime supports them:**
+- A coding-agent session is independent of the screen currently displaying it. Opening or leaving a review screen does not itself pause, resume, cancel, or restart execution.
+- Explicit user controls govern interruption and continuation. A paused, stopped, completed, or approval-blocked run must not be silently resumed by navigation.
+- Plan approval, tool/permission approval, and review of resulting code changes are distinct user decisions. One must never implicitly satisfy another.
+- Preserve session context and make progress, tool activity, permission requests, and failures visible. Do not fabricate activity or claim an operation succeeded before the runtime confirms it.
+
+**Air Code-specific review enhancements (not claimed as exact Claude Code parity):**
+- Dedicated full-screen Review Changes screen with per-file Accept and Reject controls.
+- Accept records review approval without staging or committing.
+- Reject attempts a guarded per-file restoration to the pre-agent state, with conflict checks and recovery safeguards.
+- Accept All is available; bulk Reject All is intentionally not provided.
+- Review snapshots remain stable while new changes are surfaced through an explicit refresh notification.
+- Per-file review status and Undo are provided where safe and supported.
+
+**Implementation rule:**
+- Use current official Claude Code documentation and observable product behavior as the reference when implementing parity-sensitive features. Re-verify behavior when the reference product changes.
+- For each material difference, document whether it is an Android constraint, runtime/provider limitation, or deliberate Air Code enhancement.
+- Never sacrifice data safety or misrepresent capability merely to imitate a reference interaction.
