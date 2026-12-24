@@ -2609,3 +2609,13 @@ Each changed-file section provides its own **Accept** and **Reject** controls. U
 - Do not treat expanding a diff, opening a file, or navigating away as an Accept or Reject decision.
 - The exact effects of Accept and Reject, including how they interact with the working tree, editor buffers, and undo/recovery, remain intentionally undefined until a separate product decision. Do not implement destructive or irreversible behaviour based on the labels alone.
 
+### 28.5 Meaning of Accept — DECIDED: A
+
+**Accept** means the user approves and keeps the agent's current changes for that file.
+
+- The changes already exist in the project's working tree; Accept records the user's review decision and does not write or re-apply file contents.
+- Accept does not stage the file, create a Git commit, publish, deploy, or perform any other Git operation.
+- Accept must not overwrite newer disk contents or an unsaved editor buffer.
+- Show the file's accepted review state in the Review Changes interface.
+- If the underlying file changes after review, invalidate or visibly mark the previous approval as stale so the user is not shown as having approved content they did not inspect.
+
