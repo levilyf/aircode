@@ -2994,3 +2994,14 @@ The Main Agent creates and delegates work to subagents automatically when delega
 - Clearly distinguish user-operated Terminal commands from agent-issued tool commands: the user's own terminal input remains outside agent approval prompts, while agent-issued commands follow the configured agent permission policy.
 - Changes to permissions must take effect according to verified runtime semantics. Do not imply retroactive approval of pending actions or live policy updates to an active run unless supported.
 - Never present a permission option as effective unless enforcement is implemented and tested.
+
+
+### Settings — tools and integrations
+
+- Tools and integrations follow Claude Code's MCP and tool-management concepts, adapted to the integrations actually supported by Air Code and Pi.
+- Provide an MCP server list with truthful connection and health states.
+- Where supported, users can add, edit, remove, enable, and disable MCP servers; configure authentication; inspect tools exposed by each server; and reconnect after failures.
+- Show actionable connection errors and distinguish disconnected, connecting, connected, and failed states only when the runtime can determine them.
+- Keep built-in runtime tools visually distinct from external MCP integrations.
+- Tool availability and connection state must come from the actual runtime. Never display fake connected states or tools that cannot be invoked.
+- Do not claim that changing server configuration updates active sessions immediately unless Pi's verified reload behavior supports it.
