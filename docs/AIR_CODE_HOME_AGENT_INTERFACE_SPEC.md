@@ -2643,3 +2643,13 @@ Place **Accept** and **Reject** at the bottom of each changed-file section, afte
 - A collapsed section may show its review status, but the user must expand and inspect the file before making a new decision.
 - Reject still requires its separate explicit destructive-action confirmation.
 
+### 28.8 Global review actions — DECIDED: B
+
+Provide a global **Accept All** action, but do not provide a global **Reject All** action.
+
+- Accept All records approval for every currently changed file in the review set.
+- Accept All does not write or re-apply file contents, stage files, create commits, publish, or deploy.
+- Before applying Accept All, verify that the reviewed file versions have not changed since they were displayed. Files with stale approvals or unresolved conflicts must not be silently approved; show which files need individual review.
+- Do not provide a bulk revert/reject control. Rejection remains an individual per-file operation with its own explicit confirmation and conflict safeguards.
+- Make the scope of Accept All clear, including the number of files it will approve.
+
