@@ -2505,6 +2505,7 @@ These are not settled by the architecture above. Resolve them one at a time befo
 - [ ] Save success is shown only after the write succeeds.
 - [ ] Unsupported/binary files are handled explicitly rather than rendered as garbled text.
 - [ ] Ask Agent can pass selected file context without silently sending a prompt or saving edits.
+- [ ] Ask Agent receives the current unsaved editor buffer as explicitly labelled ephemeral context, without writing it to disk or confusing it with saved file content.
 - [ ] File provenance is shown only when supported by reliable runtime data.
 - [ ] Files has no permanent bottom navigation bar.
 - [ ] The layout adapts to available width rather than assuming all Android devices are phones or desktops.
