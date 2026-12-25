@@ -226,6 +226,7 @@ fun AirCodeAppRoot(
 
                 composable<AirCodeRoute.NewTask> { entry ->
                     val projects by vm.projects.collectAsStateWithLifecycle()
+                    val credentials by vm.credentials.collectAsStateWithLifecycle()
                     val availableModels by vm.availableModels.collectAsStateWithLifecycle()
                     val route = entry.toRoute<AirCodeRoute.NewTask>()
                     NewTaskScreen(
@@ -235,6 +236,10 @@ fun AirCodeAppRoot(
                         selectedProviderId = settings.selectedProviderId,
                         selectedModelId = settings.selectedModelId,
                         availableModels = availableModels,
+                        credentials = credentials,
+                        approvalPolicy = settings.approvalPolicy,
+                        onUpdateApprovalPolicy = vm::updateApprovalPolicy,
+                        onOpenModelSettings = { navController.navigate(AirCodeRoute.Settings) { launchSingleTop = true } },
                         onSelectModel = vm::updateSelectedModel,
                         onImportAttachment = { proj, uri -> vm.importFileToProject(proj, uri) },
                         onCreateWorkspaceShortcut = {
@@ -254,15 +259,13 @@ fun AirCodeAppRoot(
                 }
 
                 composable<AirCodeRoute.AgentWorkspace> { entry ->
-                    val projects by vm.projects.collectAsStateWithLifecycle()
                     val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
                     val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
                     val route = entry.toRoute<AirCodeRoute.AgentWorkspace>()
                     val task by vm.observeTask(route.taskId).collectAsStateWithLifecycle(initialValue = null)
                     val timeline by vm.observeTimeline(route.taskId).collectAsStateWithLifecycle(initialValue = emptyList())
-                    val project = remember(projects, task?.projectId) {
-                        projects.firstOrNull { it.id == task?.projectId }
-                    }
+                    val projectId = task?.projectId
+                    val project by (if (projectId != null) vm.observeProject(projectId) else kotlinx.coroutines.flow.flowOf(null)).collectAsStateWithLifecycle(initialValue = null)
                     LaunchedEffect(project?.id) {
                         project?.let { vm.refreshDiffs(it) }
                     }
@@ -285,12 +288,9 @@ fun AirCodeAppRoot(
                 }
 
                 composable<AirCodeRoute.ProjectExplorer> { entry ->
-                    val projects by vm.projects.collectAsStateWithLifecycle()
                     val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
                     val route = entry.toRoute<AirCodeRoute.ProjectExplorer>()
-                    val project = remember(projects, route.projectId) {
-                        projects.firstOrNull { it.id == route.projectId }
-                    }
+                    val project by vm.observeProject(route.projectId).collectAsStateWithLifecycle(initialValue = null)
                     LaunchedEffect(project?.id) {
                         project?.let { vm.refreshDiffs(it) }
                     }
@@ -314,14 +314,11 @@ fun AirCodeAppRoot(
                 }
 
                 composable<AirCodeRoute.CodeEditor> { entry ->
-                    val projects by vm.projects.collectAsStateWithLifecycle()
                     val editorTabs by vm.editorTabs.collectAsStateWithLifecycle()
                     val activeEditorTabIndex by vm.activeEditorTabIndex.collectAsStateWithLifecycle()
                     val allTasks by vm.allTasks.collectAsStateWithLifecycle()
                     val route = entry.toRoute<AirCodeRoute.CodeEditor>()
-                    val project = remember(projects, route.projectId) {
-                        projects.firstOrNull { it.id == route.projectId }
-                    }
+                    val project by vm.observeProject(route.projectId).collectAsStateWithLifecycle(initialValue = null)
                     LaunchedEffect(route.initialFilePath) {
                         route.initialFilePath?.let { vm.openFileInEditor(it) }
                     }
@@ -348,12 +345,9 @@ fun AirCodeAppRoot(
                 }
 
                 composable<AirCodeRoute.Terminal> { entry ->
-                    val projects by vm.projects.collectAsStateWithLifecycle()
                     val terminalState by vm.terminalState.collectAsStateWithLifecycle()
                     val route = entry.toRoute<AirCodeRoute.Terminal>()
-                    val project = remember(projects, route.projectId) {
-                        projects.firstOrNull { it.id == route.projectId }
-                    }
+                    val project by vm.observeProject(route.projectId).collectAsStateWithLifecycle(initialValue = null)
                     LaunchedEffect(project?.id) {
                         project?.let { vm.prepareTerminal(it) }
                     }
@@ -370,12 +364,9 @@ fun AirCodeAppRoot(
                 }
 
                 composable<AirCodeRoute.ReviewChanges> { entry ->
-                    val projects by vm.projects.collectAsStateWithLifecycle()
                     val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
                     val route = entry.toRoute<AirCodeRoute.ReviewChanges>()
-                    val project = remember(projects, route.projectId) {
-                        projects.firstOrNull { it.id == route.projectId }
-                    }
+                    val project by vm.observeProject(route.projectId).collectAsStateWithLifecycle(initialValue = null)
                     LaunchedEffect(project?.id) {
                         project?.let { vm.refreshDiffs(it) }
                     }
