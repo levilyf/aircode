@@ -282,11 +282,15 @@ fun AgentWorkspaceScreen(
                         TimelineRole.ASSISTANT -> AssistantMessageBlock(item)
 
                         TimelineRole.ERROR -> Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = ext.diffDeletedBg,
+                            border = BorderStroke(1.dp, ext.statusDanger.copy(alpha = 0.24f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(modifier = Modifier.padding(12.dp)) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
                                 Icon(
                                     Icons.Rounded.ErrorOutline,
                                     "Error",
@@ -305,7 +309,8 @@ fun AgentWorkspaceScreen(
                         TimelineRole.SYSTEM -> Text(
                             text = item.content,
                             style = MaterialTheme.typography.bodySmall,
-                            color = ext.textSecondary
+                            color = ext.textSecondary,
+                            modifier = Modifier.padding(horizontal = 4.dp)
                         )
                     }
                 }
@@ -335,8 +340,8 @@ fun AgentWorkspaceScreen(
                         scope.launch { scrollToEnd() }
                     },
                     shape = CircleShape,
-                    color = ext.subtleSurface,
-                    shadowElevation = 4.dp,
+                    color = ext.raisedSurface,
+                    border = BorderStroke(1.dp, ext.hairlineBorder),
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
                 ) {
                     Row(
@@ -354,9 +359,8 @@ fun AgentWorkspaceScreen(
         taskApproval?.let { req ->
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
+                color = ext.raisedSurface,
                 border = BorderStroke(1.dp, ext.hairlineBorder),
-                shadowElevation = 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 920.dp)
@@ -380,7 +384,8 @@ fun AgentWorkspaceScreen(
                         Spacer(Modifier.height(8.dp))
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = ext.subtleSurface,
+                            color = ext.insetSurface,
+                            border = BorderStroke(1.dp, ext.hairlineBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             // Long commands scroll inside the card so the buttons stay visible.
@@ -634,7 +639,8 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
             AnimatedVisibility(visible = showThinking) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = ext.subtleSurface,
+                    color = ext.insetSurface,
+                    border = BorderStroke(1.dp, ext.hairlineBorder),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                 ) {
                     Text(
