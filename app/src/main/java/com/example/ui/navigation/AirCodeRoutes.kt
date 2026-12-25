@@ -7,6 +7,9 @@ sealed interface AirCodeRoute {
     data object Home : AirCodeRoute
 
     @Serializable
+    data object Profile : AirCodeRoute
+
+    @Serializable
     data object Projects : AirCodeRoute
 
     @Serializable
