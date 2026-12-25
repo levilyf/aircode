@@ -114,6 +114,21 @@ fun ReviewChangesScreen(
             }
         }
 
+        if (files.isNotEmpty()) {
+            Surface(
+                color = ext.subtleSurface,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "Read-only preview. Changes are compared with Git HEAD and may include edits made before this task.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ext.textSecondary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                )
+            }
+        }
+
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -155,27 +170,37 @@ fun ReviewChangesScreen(
                 HorizontalDivider(thickness = 0.6.dp, color = ext.hairlineBorder)
             }
 
-            if (files.isEmpty()) {
+            if (diffReport?.branch == "error" || diffReport?.branch == "no-git" || files.isEmpty()) {
                 item(key = "diff_empty") {
+                    val failed = diffReport?.branch == "error"
+                    val noGit = diffReport?.branch == "no-git"
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(top = 64.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 64.dp, horizontal = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
+                            imageVector = if (failed || noGit) Icons.Outlined.Description else Icons.Outlined.CheckCircle,
                             contentDescription = null,
-                            tint = ext.statusSuccess,
+                            tint = if (failed) MaterialTheme.colorScheme.error else ext.statusSuccess,
                             modifier = Modifier.size(36.dp)
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "Working tree clean",
+                            text = when {
+                                failed -> "Couldn't load changes"
+                                noGit -> "Git is not initialized"
+                                else -> "Working tree clean"
+                            },
                             style = MaterialTheme.typography.titleLarge,
                             color = ext.textPrimary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "No uncommitted edits in ${project?.name ?: "this workspace"}.",
+                            text = when {
+                                failed -> diffReport?.errorMessage ?: "An unexpected error occurred while reading this workspace."
+                                noGit -> "Initialize Git in this project to inspect its changes."
+                                else -> "No uncommitted edits in ${project?.name ?: "this workspace"}."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = ext.textSecondary
                         )
