@@ -117,7 +117,7 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -217,7 +217,7 @@ fun HomeScreen(
             Surface(
                 onClick = { onOpenNewTask("") },
                 shape = RoundedCornerShape(28.dp),
-                color = ext.subtleSurface,
+                color = ext.raisedSurface,
                 modifier = Modifier.fillMaxWidth().testTag("home_quick_prompt")
             ) {
                 Row(
