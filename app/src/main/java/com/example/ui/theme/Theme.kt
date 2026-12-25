@@ -62,9 +62,9 @@ private val DarkExtended = AirCodeExtendedColors(
     diffAddedText = DiffAddedTextDark,
     diffDeletedBg = DiffDeletedBgDark,
     diffDeletedText = DiffDeletedTextDark,
-    statusWarning = StatusWarning,
-    statusDanger = StatusDanger,
-    statusSuccess = StatusSuccess
+    statusWarning = DarkStatusWarning,
+    statusDanger = DarkStatusDanger,
+    statusSuccess = DarkStatusSuccess
 )
 
 val LocalAirCodeColors = staticCompositionLocalOf { LightExtended }
