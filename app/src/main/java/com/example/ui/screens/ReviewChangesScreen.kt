@@ -77,7 +77,6 @@ fun ReviewChangesScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Top header matching Antigravity Review Changes screenshot
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -123,7 +122,6 @@ fun ReviewChangesScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Compact change summary
             item(key = "diff_summary_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -159,9 +157,7 @@ fun ReviewChangesScreen(
             if (files.isEmpty()) {
                 item(key = "diff_empty") {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 64.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 64.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
@@ -195,8 +191,7 @@ fun ReviewChangesScreen(
             }
         }
     }
-
-
+}
 
 @Composable
 private fun ExpandableFileDiffCard(
@@ -212,16 +207,11 @@ private fun ExpandableFileDiffCard(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(0.75.dp, ext.hairlineBorder),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("diff_file_${diff.relativePath}")
+        modifier = Modifier.fillMaxWidth().testTag("diff_file_${diff.relativePath}")
     ) {
         Column {
-            // File header
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = !expanded }
+                modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -235,10 +225,7 @@ private fun ExpandableFileDiffCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = ext.subtleSurface
-                        ) {
+                        Surface(shape = RoundedCornerShape(6.dp), color = ext.subtleSurface) {
                             Text(
                                 text = diff.changeType,
                                 style = MaterialTheme.typography.labelSmall,
@@ -256,7 +243,6 @@ private fun ExpandableFileDiffCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "+${diff.additions}",
@@ -286,9 +272,7 @@ private fun ExpandableFileDiffCard(
                 Column {
                     HorizontalDivider(thickness = 0.6.dp, color = ext.hairlineBorder)
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                             .padding(vertical = 6.dp)
                     ) {
                         diff.lines.take(250).forEach { line ->
@@ -313,9 +297,7 @@ private fun ExpandableFileDiffCard(
                             val lineNumStr = (line.newLineNumber ?: line.oldLineNumber)?.toString() ?: ""
 
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(rowBg)
+                                modifier = Modifier.fillMaxWidth().background(rowBg)
                                     .padding(horizontal = 12.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -349,9 +331,7 @@ private fun ExpandableFileDiffCard(
                     if (diff.changeType != "DELETED") {
                         HorizontalDivider(thickness = 0.6.dp, color = ext.hairlineBorder)
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = onViewFile)
+                            modifier = Modifier.fillMaxWidth().clickable(onClick = onViewFile)
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                                 .testTag("view_file_${diff.relativePath}"),
                             verticalAlignment = Alignment.CenterVertically
