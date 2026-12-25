@@ -23,6 +23,7 @@ data class ProjectEntity(
     val gitRemoteUrl: String? = null,
     val defaultBranch: String = "main",
     val isGitRepo: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "0") val isTemporary: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val lastOpenedAt: Long = System.currentTimeMillis()
 )
