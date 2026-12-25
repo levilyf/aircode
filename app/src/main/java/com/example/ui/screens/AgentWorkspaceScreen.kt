@@ -654,7 +654,7 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = if (entry.toolOutput.length > 1600) {
-                                entry.toolOutput.take(1600) + "\\n… output truncated"
+                                entry.toolOutput.take(1600) + "\n… output truncated"
                             } else {
                                 entry.toolOutput
                             },
