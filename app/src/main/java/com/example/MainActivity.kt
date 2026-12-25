@@ -374,7 +374,6 @@ fun AirCodeAppRoot(
                         project = project,
                         diffReport = workspaceDiffs[route.projectId],
                         onRefresh = { project?.let { vm.refreshDiffs(it) } },
-                        onCommitAll = { msg -> project?.let { vm.commitWorkspace(it, msg) } },
                         onViewFile = { filePath ->
                             vm.openFileInEditor(filePath)
                             navController.navigate(AirCodeRoute.CodeEditor(route.projectId, filePath))
