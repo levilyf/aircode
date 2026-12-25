@@ -8,11 +8,14 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ProjectDao {
-    @Query("SELECT * FROM projects ORDER BY lastOpenedAt DESC")
+    @Query("SELECT * FROM projects WHERE isTemporary = 0 ORDER BY lastOpenedAt DESC")
     fun observeProjects(): Flow<List<ProjectEntity>>
 
     @Query("SELECT * FROM projects WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): ProjectEntity?
+
+    @Query("SELECT * FROM projects WHERE id = :id LIMIT 1")
+    fun observeById(id: String): Flow<ProjectEntity?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(project: ProjectEntity)
