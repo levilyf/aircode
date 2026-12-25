@@ -200,11 +200,9 @@ fun CodeEditorScreen(
                             color = if (selected) ext.accentBlue else ext.textPrimary
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clickable { onCloseTab(idx) },
-                            contentAlignment = Alignment.Center
+                        IconButton(
+                            onClick = { onCloseTab(idx) },
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 Icons.Rounded.Close,
