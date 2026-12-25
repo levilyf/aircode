@@ -237,7 +237,7 @@ fun NewTaskScreen(
                         Icon(Icons.Rounded.Add, "Add a file", tint = ext.textSecondary)
                     }
                     Surface(
-                        onClick = { onUpdateApprovalPolicy(if (approvalPolicy == ApprovalPolicy.AUTO_ALL) ApprovalPolicy.ASK_BASH else ApprovalPolicy.AUTO_ALL) },
+                        onClick = { onUpdateApprovalPolicy(if (approvalPolicy == ApprovalPolicy.AUTO_ALL || approvalPolicy == ApprovalPolicy.ASK_ALL) ApprovalPolicy.ASK_BASH else ApprovalPolicy.AUTO_ALL) },
                         shape = RoundedCornerShape(14.dp),
                         color = ext.subtleSurface,
                         modifier = Modifier.heightIn(min = 40.dp).testTag("new_task_permission_selector")
