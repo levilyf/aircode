@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/air_code_icon_fg_1797934700764"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1536"
+    android:viewportHeight="1536">
+    <path
+        android:fillColor="#F2F3F8"
+        android:pathData="M972,493 L674,492 L637,498 L602,515 L572,543 L362,790 L352,809 L348,830 L350,850 L356,865 L379,893 L477,972 L661,748 L723,742 L749,733 L787,710 L825,671 Z" />
+    <path
+        android:fillColor="#F2F3F8"
+        android:pathData="M1185,705 L1176,694 L1156,684 L1115,679 L948,680 L925,684 L890,698 L847,733 L590,1039 L875,1040 L909,1035 L944,1020 L987,981 L1171,763 L1187,730 Z" />
+</vector>
