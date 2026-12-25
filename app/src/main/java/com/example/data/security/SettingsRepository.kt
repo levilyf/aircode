@@ -30,7 +30,7 @@ data class AppSettings(
     val editorWordWrap: Boolean = true,
     val editorLineNumbers: Boolean = true,
     val notificationsEnabled: Boolean = true,
-    val approvalPolicy: ApprovalPolicy = ApprovalPolicy.ASK_ALL,
+    val approvalPolicy: ApprovalPolicy = ApprovalPolicy.ASK_BASH,
     val selectedProviderId: String = "anthropic",
     val selectedModelId: String = "claude-sonnet-4-20250514",
     val activeProjectId: String? = null
@@ -58,7 +58,7 @@ class SettingsRepository(private val context: Context) {
             editorWordWrap = prefs[Keys.WORD_WRAP] ?: true,
             editorLineNumbers = prefs[Keys.LINE_NUMBERS] ?: true,
             notificationsEnabled = prefs[Keys.NOTIFICATIONS] ?: true,
-            approvalPolicy = prefs[Keys.APPROVAL_POLICY]?.let { runCatching { ApprovalPolicy.valueOf(it) }.getOrNull() } ?: ApprovalPolicy.ASK_ALL,
+            approvalPolicy = prefs[Keys.APPROVAL_POLICY]?.let { runCatching { ApprovalPolicy.valueOf(it) }.getOrNull() } ?: ApprovalPolicy.ASK_BASH,
             selectedProviderId = prefs[Keys.PROVIDER_ID] ?: "anthropic",
             selectedModelId = prefs[Keys.MODEL_ID] ?: "claude-sonnet-4-20250514",
             activeProjectId = prefs[Keys.ACTIVE_PROJECT_ID]
