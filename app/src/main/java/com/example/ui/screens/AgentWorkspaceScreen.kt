@@ -89,6 +89,7 @@ import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
 import com.example.workspace.WorkspaceDiffReport
 import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.model.rememberMarkdownState
 import com.mikepenz.markdown.model.rememberStreamingMarkdownState
 import kotlinx.coroutines.launch
 
@@ -672,10 +673,13 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
 
         if (entry.content.isNotBlank()) {
             if (entry.isCompleted || !streamStateValid) {
-                Markdown(
+                val markdownState = rememberMarkdownState(
                     content = entry.content,
-                    modifier = Modifier.fillMaxWidth(),
                     retainState = true
+                )
+                Markdown(
+                    markdownState = markdownState,
+                    modifier = Modifier.fillMaxWidth()
                 )
             } else {
                 Markdown(
