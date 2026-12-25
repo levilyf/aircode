@@ -30,6 +30,7 @@ import com.example.ui.screens.AgentsScreen
 import com.example.ui.screens.CodeEditorScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.NewTaskScreen
+import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ProjectExplorerScreen
 import com.example.ui.screens.ProjectsScreen
 import com.example.ui.screens.ReviewChangesScreen
@@ -133,6 +134,17 @@ fun AirCodeAppRoot(
                                 launchSingleTop = true
                             }
                         },
+                        onOpenSettings = {
+                            navController.navigate(AirCodeRoute.Profile) {
+                                launchSingleTop = true
+                            }
+                        }
+                    )
+                }
+
+                composable<AirCodeRoute.Profile> {
+                    ProfileScreen(
+                        onBack = { navController.popBackStack() },
                         onOpenSettings = {
                             navController.navigate(AirCodeRoute.Settings) {
                                 launchSingleTop = true
