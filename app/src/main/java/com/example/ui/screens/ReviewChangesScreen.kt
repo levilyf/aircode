@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,17 +32,12 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,13 +63,11 @@ fun ReviewChangesScreen(
     project: ProjectEntity?,
     diffReport: WorkspaceDiffReport?,
     onRefresh: () -> Unit,
-    onCommitAll: (String) -> Unit,
     onViewFile: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
-    var showCommitDialog by remember { mutableStateOf(false) }
     val files = diffReport?.files.orEmpty()
 
     Column(
@@ -118,15 +111,6 @@ fun ReviewChangesScreen(
             )
             IconButton(onClick = onRefresh, modifier = Modifier.testTag("review_refresh_button")) {
                 Icon(Icons.Outlined.Refresh, contentDescription = "Refresh diffs", tint = ext.textPrimary)
-            }
-            if (files.isNotEmpty() && project?.isGitRepo == true) {
-                OutlinedButton(
-                    onClick = { showCommitDialog = true },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.testTag("review_commit_button")
-                ) {
-                    Text("Commit")
-                }
             }
         }
 
@@ -201,9 +185,10 @@ fun ReviewChangesScreen(
                     }
                 }
             } else {
-                items(files, key = { it.relativePath }) { fileDiff ->
+                itemsIndexed(files, key = { _, fileDiff -> fileDiff.relativePath }) { index, fileDiff ->
                     ExpandableFileDiffCard(
                         diff = fileDiff,
+                        initiallyExpanded = index == 0,
                         onViewFile = { onViewFile(fileDiff.absolutePath) }
                     )
                 }
@@ -211,42 +196,16 @@ fun ReviewChangesScreen(
         }
     }
 
-    if (showCommitDialog) {
-        var commitMessage by remember { mutableStateOf("Update via Air Code") }
-        AlertDialog(
-            onDismissRequest = { showCommitDialog = false },
-            title = { Text("Commit Changes") },
-            text = {
-                OutlinedTextField(
-                    value = commitMessage,
-                    onValueChange = { commitMessage = it },
-                    label = { Text("Commit message") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onCommitAll(commitMessage)
-                        showCommitDialog = false
-                    },
-                    enabled = commitMessage.isNotBlank()
-                ) { Text("Commit") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCommitDialog = false }) { Text("Cancel") }
-            }
-        )
-    }
-}
+
 
 @Composable
 private fun ExpandableFileDiffCard(
     diff: FileDiffSummary,
+    initiallyExpanded: Boolean,
     onViewFile: () -> Unit
 ) {
     val ext = LocalAirCodeColors.current
-    var expanded by remember { mutableStateOf(true) }
+    var expanded by remember(diff.relativePath) { mutableStateOf(initiallyExpanded) }
     val fileName = diff.relativePath.substringAfterLast('/')
 
     Surface(
