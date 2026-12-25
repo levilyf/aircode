@@ -151,7 +151,7 @@ fun AgentWorkspaceScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -419,7 +419,7 @@ fun AgentWorkspaceScreen(
 
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = ext.subtleSurface,
+            color = ext.raisedSurface,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 920.dp)
