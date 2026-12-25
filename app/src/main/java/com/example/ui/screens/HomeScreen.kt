@@ -136,7 +136,7 @@ fun HomeScreen(
                     Surface(
                         onClick = { workspaceSheet = true },
                         shape = CircleShape,
-                        color = ext.subtleSurface,
+                        color = ext.insetSurface,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("home_workspace_selector")
                     ) {
                         Row(
