@@ -417,7 +417,7 @@ class AgentCoordinator(
                     append(if (approved) "Permission allowed once: " else "Permission denied: ")
                     append(req.title)
                     if (req.message.isNotBlank()) {
-                        append("\\n")
+                        append("\n")
                         append(req.message)
                     }
                 }
