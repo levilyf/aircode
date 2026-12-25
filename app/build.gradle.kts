@@ -156,6 +156,7 @@ dependencies {
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.markdown.renderer)
   implementation(libs.markdown.renderer.m3)
+  implementation(libs.markdown.renderer.code)
   implementation(libs.eclipse.jgit)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
