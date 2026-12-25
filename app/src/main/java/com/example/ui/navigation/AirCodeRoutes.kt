@@ -34,5 +34,5 @@ sealed interface AirCodeRoute {
     data class Terminal(val projectId: String) : AirCodeRoute
 
     @Serializable
-    data class ReviewChanges(val projectId: String) : AirCodeRoute
+    data class ReviewChanges(val projectId: String, val taskId: String? = null) : AirCodeRoute
 }
