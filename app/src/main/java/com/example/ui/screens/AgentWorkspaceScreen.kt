@@ -195,7 +195,7 @@ fun AgentWorkspaceScreen(
                     onClick = { onOpenReviewChanges(project.id) },
                     shape = RoundedCornerShape(12.dp),
                     color = ext.subtleSurface,
-                    modifier = Modifier.testTag("workspace_diff_badge")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("workspace_diff_badge")
                 ) {
                     Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                         Text(
@@ -520,7 +520,7 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.heightIn(min = 44.dp).padding(horizontal = 8.dp),
+                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Outlined.Layers, null, Modifier.size(16.dp), ext.textSecondary)
@@ -581,7 +581,7 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .clickable { expanded = !expanded }
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 8.dp)
                 .testTag("tool_row_${entry.id}"),
             verticalAlignment = Alignment.CenterVertically
