@@ -57,6 +57,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ProjectEntity
+import com.example.data.security.ApprovalPolicy
+import com.example.data.security.ProviderCredential
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.ModelProvidersCatalog
 import com.example.ui.components.AirCodeMark
@@ -91,17 +93,21 @@ fun NewTaskScreen(
     selectedProviderId: String,
     selectedModelId: String,
     availableModels: List<AgentModelInfo>,
+    credentials: Map<String, ProviderCredential>,
+    approvalPolicy: ApprovalPolicy,
+    onUpdateApprovalPolicy: (ApprovalPolicy) -> Unit,
+    onOpenModelSettings: () -> Unit,
     onSelectModel: (String, String) -> Unit,
     onImportAttachment: (ProjectEntity, Uri) -> Unit,
     onCreateWorkspaceShortcut: () -> Unit,
-    onStartTask: (projectId: String, prompt: String, providerId: String, modelId: String) -> Unit,
+    onStartTask: (projectId: String?, prompt: String, providerId: String, modelId: String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
     var prompt by rememberSaveable(initialPrompt) { mutableStateOf(initialPrompt) }
     var projectId by rememberSaveable(initialProjectId) { mutableStateOf(initialProjectId) }
-    val selectedProject = projects.firstOrNull { it.id == projectId } ?: projects.firstOrNull()
+    val selectedProject = projects.firstOrNull { it.id == projectId }
     var showProjects by remember { mutableStateOf(false) }
     var showModels by remember { mutableStateOf(false) }
     var attachedLabel by rememberSaveable { mutableStateOf<String?>(null) }
@@ -124,7 +130,10 @@ fun NewTaskScreen(
     val modelName = availableModels
         .firstOrNull { it.provider == selectedProviderId && it.id == selectedModelId }
         ?.name?.takeIf { it.isNotBlank() } ?: selectedModelId
-    val canSubmit = prompt.isNotBlank() && selectedProject != null
+    val credential = credentials[selectedProviderId]
+    val hasCredential = credential != null && (credential.apiKey.isNotBlank() || (selectedProviderId == "openai-compatible" && credential.baseUrl.isNotBlank()))
+    val modelConfigured = selectedModelId.isNotBlank() && hasCredential
+    val canSubmit = prompt.isNotBlank() && modelConfigured
 
     Column(
         modifier = modifier
@@ -171,12 +180,10 @@ fun NewTaskScreen(
         ) {
             SelectorButton(
                 icon = Icons.Outlined.Folder,
-                label = selectedProject?.name ?: "Create project",
+                label = selectedProject?.name ?: "No project",
                 tag = "new_task_project_selector",
                 modifier = Modifier.weight(1f, fill = false),
-                onClick = {
-                    if (projects.isEmpty()) onCreateWorkspaceShortcut() else showProjects = true
-                }
+                onClick = { showProjects = true }
             )
             SelectorButton(
                 icon = Icons.Outlined.Memory,
@@ -229,12 +236,27 @@ fun NewTaskScreen(
                     ) {
                         Icon(Icons.Rounded.Add, "Add a file", tint = ext.textSecondary)
                     }
+                    Surface(
+                        onClick = { onUpdateApprovalPolicy(if (approvalPolicy == ApprovalPolicy.AUTO_ALL) ApprovalPolicy.ASK_BASH else ApprovalPolicy.AUTO_ALL) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = ext.subtleSurface,
+                        modifier = Modifier.heightIn(min = 40.dp).testTag("new_task_permission_selector")
+                    ) {
+                        Text(
+                            when (approvalPolicy) {
+                                ApprovalPolicy.AUTO_ALL -> "Unrestricted"
+                                ApprovalPolicy.ASK_BASH -> "Ask before risky"
+                                ApprovalPolicy.ASK_ALL -> "Ask before every tool"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ext.textPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp)
+                        )
+                    }
                     Spacer(Modifier.weight(1f))
                     Surface(
                         onClick = {
-                            selectedProject?.let {
-                                onStartTask(it.id, prompt, selectedProviderId, selectedModelId)
-                            }
+                            if (canSubmit) onStartTask(projectId, prompt, selectedProviderId, selectedModelId)
                         },
                         enabled = canSubmit,
                         shape = CircleShape,
@@ -251,12 +273,22 @@ fun NewTaskScreen(
                         }
                     }
                 }
+                if (!modelConfigured) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Configure a provider and API key before starting.", style = MaterialTheme.typography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(horizontal = 8.dp))
+                    Text("Configure model", style = MaterialTheme.typography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable(onClick = onOpenModelSettings).padding(8.dp))
+                }
             }
         }
     }
 
     if (showProjects) {
         EntrySheet("Select project", onDismiss = { showProjects = false }) {
+            EntrySheetItem("No project", projectId == null) {
+                projectId = null
+                attachedLabel = null
+                showProjects = false
+            }
             projects.forEach { project ->
                 EntrySheetItem(project.name, project.id == selectedProject?.id) {
                     projectId = project.id
@@ -264,7 +296,11 @@ fun NewTaskScreen(
                     showProjects = false
                 }
             }
-            EntrySheetItem("Add or clone a project", false) {
+            EntrySheetItem("Create project", false) {
+                showProjects = false
+                onCreateWorkspaceShortcut()
+            }
+            EntrySheetItem("Clone from GitHub", false) {
                 showProjects = false
                 onCreateWorkspaceShortcut()
             }
@@ -278,6 +314,10 @@ fun NewTaskScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = ext.textSecondary
             )
+            EntrySheetItem("Configure providers and models", false) {
+                showModels = false
+                onOpenModelSettings()
+            }
             ModelProvidersCatalog.providers.forEach { provider ->
                 val options = (
                     availableModels.filter { it.provider == provider.id }.map { it.id } +
