@@ -175,7 +175,7 @@ fun ReviewChangesScreen(
                     val failed = diffReport?.branch == "error"
                     val noGit = diffReport?.branch == "no-git"
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(top = 64.dp, horizontal = 20.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 64.dp, end = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
