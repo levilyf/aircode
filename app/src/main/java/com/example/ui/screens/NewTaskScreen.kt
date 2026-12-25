@@ -240,7 +240,7 @@ fun NewTaskScreen(
                         onClick = { onUpdateApprovalPolicy(if (approvalPolicy == ApprovalPolicy.AUTO_ALL || approvalPolicy == ApprovalPolicy.ASK_ALL) ApprovalPolicy.ASK_BASH else ApprovalPolicy.AUTO_ALL) },
                         shape = RoundedCornerShape(14.dp),
                         color = ext.subtleSurface,
-                        modifier = Modifier.heightIn(min = 40.dp).testTag("new_task_permission_selector")
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("new_task_permission_selector")
                     ) {
                         Text(
                             when (approvalPolicy) {
@@ -276,7 +276,7 @@ fun NewTaskScreen(
                 if (!modelConfigured) {
                     Spacer(Modifier.height(8.dp))
                     Text("Configure a provider and API key before starting.", style = MaterialTheme.typography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(horizontal = 8.dp))
-                    Text("Configure model", style = MaterialTheme.typography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable(onClick = onOpenModelSettings).padding(8.dp))
+                    Text("Configure model", style = MaterialTheme.typography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable(onClick = onOpenModelSettings).heightIn(min = 48.dp).padding(horizontal = 8.dp))
                 }
             }
         }
