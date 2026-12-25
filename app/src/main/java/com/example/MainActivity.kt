@@ -279,7 +279,7 @@ fun AirCodeAppRoot(
                         onSendFollowUp = { msg -> vm.sendFollowUp(route.taskId, msg) },
                         onStopRun = { vm.stopTask(route.taskId) },
                         onApprove = vm::respondToApproval,
-                        onOpenReviewChanges = { pid -> navController.navigate(AirCodeRoute.ReviewChanges(pid)) },
+                        onOpenReviewChanges = { pid -> navController.navigate(AirCodeRoute.ReviewChanges(pid, route.taskId)) },
                         onOpenExplorer = { pid -> navController.navigate(AirCodeRoute.ProjectExplorer(pid)) },
                         onOpenEditor = { pid -> navController.navigate(AirCodeRoute.CodeEditor(pid)) },
                         onOpenTerminal = { pid -> navController.navigate(AirCodeRoute.Terminal(pid)) },
