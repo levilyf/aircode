@@ -409,7 +409,19 @@ class AgentCoordinator(
     suspend fun approveRequest(requestId: String, approved: Boolean) {
         val req = agentRuntime.pendingApproval.value
         agentRuntime.respondToApproval(requestId, approved)
-        if (req != null) {
+        if (req != null && req.id == requestId) {
+            appendEntry(
+                taskId = req.taskId,
+                role = TimelineRole.SYSTEM,
+                content = buildString {
+                    append(if (approved) "Permission allowed once: " else "Permission denied: ")
+                    append(req.title)
+                    if (req.message.isNotBlank()) {
+                        append("\\n")
+                        append(req.message)
+                    }
+                }
+            )
             taskDao.updateStatus(
                 req.taskId,
                 TaskStatus.RUNNING,
