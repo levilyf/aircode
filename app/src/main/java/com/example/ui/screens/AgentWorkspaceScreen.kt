@@ -265,7 +265,7 @@ fun AgentWorkspaceScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
-                                color = ext.subtleSurface,
+                                color = ext.accentBlueTint,
                                 modifier = Modifier.widthIn(max = 310.dp)
                             ) {
                                 Text(
@@ -418,8 +418,9 @@ fun AgentWorkspaceScreen(
         }
 
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(24.dp),
             color = ext.raisedSurface,
+            border = BorderStroke(1.dp, ext.hairlineBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 920.dp)
@@ -538,8 +539,10 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
                 .clickable { expanded = !expanded }
                 .heightIn(min = 44.dp)
+                .padding(horizontal = 8.dp)
                 .testTag("tool_row_${entry.id}"),
             verticalAlignment = Alignment.CenterVertically
         ) {
