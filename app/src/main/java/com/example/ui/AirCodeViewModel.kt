@@ -150,6 +150,8 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
 
     fun observeTimeline(taskId: String): Flow<List<ChatTimelineEntity>> = timelineDao.observeTimeline(taskId)
 
+    fun observeProject(projectId: String): Flow<ProjectEntity?> = projectDao.observeById(projectId)
+
     fun markTaskRead(taskId: String) {
         viewModelScope.launch { taskDao.setUnread(taskId, false) }
     }
@@ -217,21 +219,33 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun startNewTask(
-        projectId: String,
+        projectId: String?,
         prompt: String,
         providerId: String,
         modelId: String,
         onTaskStarted: (String) -> Unit
     ) {
         viewModelScope.launch {
-            val project = projectDao.getById(projectId)
-            if (project == null) {
-                _uiNotice.value = "Select or create a workspace first"
-                return@launch
+            val project = if (projectId == null) {
+                workspaceManager.createTemporaryWorkspace().getOrElse {
+                    _uiNotice.value = it.message ?: "Unable to create temporary workspace"
+                    return@launch
+                }.also { projectDao.upsert(it) }
+            } else {
+                projectDao.getById(projectId) ?: run {
+                    _uiNotice.value = "Selected project no longer exists"
+                    return@launch
+                }
             }
             val result = coordinator.startNewTask(project, prompt, providerId, modelId)
             result.onSuccess { taskId -> onTaskStarted(taskId) }
-                .onFailure { err -> _uiNotice.value = err.message ?: "Unable to start task" }
+                .onFailure { err ->
+                    if (project.isTemporary) {
+                        projectDao.deleteById(project.id)
+                        workspaceManager.deleteProjectDirectory(project.rootPath)
+                    }
+                    _uiNotice.value = err.message ?: "Unable to start task"
+                }
         }
     }
 
