@@ -372,6 +372,7 @@ fun AirCodeAppRoot(
                     }
                     ReviewChangesScreen(
                         project = project,
+                        taskId = route.taskId,
                         diffReport = workspaceDiffs[route.projectId],
                         onRefresh = { project?.let { vm.refreshDiffs(it) } },
                         onViewFile = { filePath ->
