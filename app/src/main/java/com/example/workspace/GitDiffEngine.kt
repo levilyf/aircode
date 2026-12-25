@@ -40,7 +40,8 @@ data class FileDiffSummary(
 data class WorkspaceDiffReport(
     val branch: String,
     val files: List<FileDiffSummary>,
-    val statusMap: Map<String, String>
+    val statusMap: Map<String, String>,
+    val errorMessage: String? = null
 ) {
     val totalAdditions: Int get() = files.sumOf { it.additions }
     val totalDeletions: Int get() = files.sumOf { it.deletions }
@@ -145,8 +146,13 @@ class GitDiffEngine {
                         statusMap = statusMap
                     )
                 }
-            }.getOrElse {
-                WorkspaceDiffReport(branch = "error", files = emptyList(), statusMap = emptyMap())
+            }.getOrElse { error ->
+                WorkspaceDiffReport(
+                    branch = "error",
+                    files = emptyList(),
+                    statusMap = emptyMap(),
+                    errorMessage = error.message ?: error::class.java.simpleName
+                )
             }
         }
 
