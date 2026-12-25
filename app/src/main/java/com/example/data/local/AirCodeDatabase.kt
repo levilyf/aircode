@@ -23,7 +23,7 @@ class AirCodeConverters {
 
 @Database(
     entities = [ProjectEntity::class, AgentTaskEntity::class, ChatTimelineEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(AirCodeConverters::class)
@@ -33,6 +33,12 @@ abstract class AirCodeDatabase : RoomDatabase() {
     abstract fun chatTimelineDao(): ChatTimelineDao
 
     companion object {
+        private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE projects ADD COLUMN isTemporary INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: AirCodeDatabase? = null
 
@@ -42,7 +48,7 @@ abstract class AirCodeDatabase : RoomDatabase() {
                     context.applicationContext,
                     AirCodeDatabase::class.java,
                     "aircode.db"
-                ).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
             }
         }
     }
