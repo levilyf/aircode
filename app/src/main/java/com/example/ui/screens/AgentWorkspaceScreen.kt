@@ -555,6 +555,25 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
 private fun ToolExecutionRow(entry: ChatTimelineEntity) {
     val ext = LocalAirCodeColors.current
     var expanded by remember { mutableStateOf(false) }
+    val rawToolName = entry.toolName.orEmpty()
+    val toolLabel = when (rawToolName.lowercase()) {
+        "read" -> "Read file"
+        "write" -> "Create or write file"
+        "edit" -> "Edit file"
+        "bash" -> "Run command"
+        "find" -> "Find files"
+        "grep" -> "Search in files"
+        "ls" -> "List directory"
+        else -> rawToolName.ifBlank { "Tool" }
+            .replace('_', ' ')
+            .replaceFirstChar { it.uppercase() }
+    }
+    val stateLabel = when {
+        !entry.isCompleted -> "Running"
+        entry.isError -> "Failed"
+        else -> "Completed"
+    }
+    val summary = entry.toolArgsJson.orEmpty().trim()
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -579,17 +598,30 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                text = (if (entry.isCompleted) "Used " else "Running ") + (entry.toolName ?: "tool"),
+                text = buildString {
+                    append(toolLabel)
+                    if (summary.isNotBlank()) append(" · ${summary}")
+                },
                 style = MaterialTheme.typography.bodySmall,
-                color = ext.textSecondary,
+                color = ext.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stateLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = when {
+                    !entry.isCompleted -> ext.accentBlue
+                    entry.isError -> ext.statusDanger
+                    else -> ext.textSecondary
+                }
             )
             Spacer(Modifier.width(4.dp))
             Icon(
                 imageVector = if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = "Expand tool output",
+                contentDescription = if (expanded) "Collapse tool details" else "Expand tool details",
                 tint = ext.textSecondary,
                 modifier = Modifier.size(16.dp)
             )
@@ -598,26 +630,46 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
         AnimatedVisibility(visible = expanded) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = ext.subtleSurface,
+                color = ext.insetSurface,
+                border = BorderStroke(1.dp, ext.hairlineBorder),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    if (!entry.toolArgsJson.isNullOrBlank()) {
+                    if (summary.isNotBlank()) {
                         Text(
-                            text = "${entry.toolName}: ${entry.toolArgsJson}",
+                            text = "Input",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ext.textSecondary
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = summary,
                             fontFamily = CodeFontFamily,
                             fontSize = 11.sp,
+                            lineHeight = 16.sp,
                             color = ext.textPrimary
                         )
                     }
                     if (!entry.toolOutput.isNullOrBlank()) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(
-                            text = entry.toolOutput.take(1600),
+                            text = if (entry.toolOutput.length > 1600) {
+                                entry.toolOutput.take(1600) + "\\n… output truncated"
+                            } else {
+                                entry.toolOutput
+                            },
                             fontFamily = CodeFontFamily,
                             fontSize = 11.sp,
                             lineHeight = 16.sp,
                             color = if (entry.isError) ext.diffDeletedText else ext.textSecondary
+                        )
+                    }
+                    if (entry.isError) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "This tool reported an error.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ext.statusDanger
                         )
                     }
                 }
