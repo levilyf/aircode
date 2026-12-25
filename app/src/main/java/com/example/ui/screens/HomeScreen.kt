@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -216,8 +218,9 @@ fun HomeScreen(
             // Prompt box: opens the new task screen.
             Surface(
                 onClick = { onOpenNewTask("") },
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = ext.raisedSurface,
+                border = BorderStroke(1.dp, ext.hairlineBorder),
                 modifier = Modifier.fillMaxWidth().testTag("home_quick_prompt")
             ) {
                 Row(
@@ -330,8 +333,10 @@ private fun ConversationRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .heightIn(min = 56.dp)
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 10.dp)
             .testTag("task_row_${task.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
