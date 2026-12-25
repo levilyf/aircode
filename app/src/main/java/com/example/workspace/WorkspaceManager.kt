@@ -56,6 +56,16 @@ class WorkspaceManager(private val context: Context) {
             }
         }
 
+
+    suspend fun createTemporaryWorkspace(): Result<ProjectEntity> = withContext(Dispatchers.IO) {
+        runCatching {
+            val id = UUID.randomUUID().toString()
+            val root = File(workspacesRoot, "temporary-" + id.take(8)).apply { mkdirs() }
+            initGitAndInitialCommit(root)
+            ProjectEntity(id = id, name = "Temporary workspace", rootPath = root.absolutePath, isGitRepo = true, isTemporary = true)
+        }
+    }
+
     suspend fun cloneGitRepository(url: String, customName: String? = null): Result<ProjectEntity> =
         withContext(Dispatchers.IO) {
             runCatching {
