@@ -355,7 +355,7 @@ fun AirCodeAppRoot(
                         project = project,
                         terminalState = terminalState,
                         onExecuteCommand = { cmd ->
-                            if (project != null) vm.runTerminalCommand(project, cmd)
+                            project?.let { vm.runTerminalCommand(it, cmd) }
                         },
                         onStopProcess = vm::stopTerminalProcess,
                         onClear = vm::clearTerminal,
