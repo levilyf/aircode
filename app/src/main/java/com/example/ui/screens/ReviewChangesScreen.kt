@@ -61,6 +61,7 @@ import com.example.workspace.WorkspaceDiffReport
 @Composable
 fun ReviewChangesScreen(
     project: ProjectEntity?,
+    taskId: String? = null,
     diffReport: WorkspaceDiffReport?,
     onRefresh: () -> Unit,
     onViewFile: (String) -> Unit,
