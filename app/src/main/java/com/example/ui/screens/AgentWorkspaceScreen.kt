@@ -55,7 +55,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -503,25 +502,35 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
     val expanded = choice ?: running
 
     Column(Modifier.fillMaxWidth()) {
-        TextButton(onClick = { choice = !expanded }) {
-            Icon(Icons.Outlined.Layers, null, Modifier.size(16.dp), ext.textSecondary)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = buildString {
-                    append(if (running) "Working through " else "Ran ")
-                    append("${entries.size} steps")
-                    if (failed > 0) append(", $failed failed")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (failed > 0) ext.statusDanger else ext.textSecondary
-            )
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                null,
-                Modifier.size(16.dp),
-                ext.textSecondary
-            )
+        Surface(
+            onClick = { choice = !expanded },
+            shape = RoundedCornerShape(10.dp),
+            color = Color.Transparent,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.heightIn(min = 44.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Outlined.Layers, null, Modifier.size(16.dp), ext.textSecondary)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = buildString {
+                        append(if (running) "Working through " else "Ran ")
+                        append("${entries.size} steps")
+                        if (failed > 0) append(", $failed failed")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (failed > 0) ext.statusDanger else ext.textSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    null,
+                    Modifier.size(16.dp),
+                    ext.textSecondary
+                )
+            }
         }
         AnimatedVisibility(visible = expanded) {
             Column(Modifier.padding(start = 20.dp)) {
