@@ -88,6 +88,8 @@ import com.example.ui.components.AirThinking
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
 import com.example.workspace.WorkspaceDiffReport
+import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.model.rememberStreamingMarkdownState
 import kotlinx.coroutines.launch
 
 /** Consecutive tool calls share one block; everything else is its own block. */
@@ -625,6 +627,21 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
     val ext = LocalAirCodeColors.current
     val clipboard = LocalClipboardManager.current
     var showThinking by remember { mutableStateOf(false) }
+    val streamingMarkdownState = rememberStreamingMarkdownState()
+    var streamedContent by remember(entry.id) { mutableStateOf("") }
+    var streamStateValid by remember(entry.id) { mutableStateOf(true) }
+
+    LaunchedEffect(entry.id, entry.content) {
+        if (entry.content.startsWith(streamedContent)) {
+            val delta = entry.content.substring(streamedContent.length)
+            if (delta.isNotEmpty()) streamingMarkdownState.append(delta)
+            streamedContent = entry.content
+        } else {
+            // Runtime corrections cannot be appended safely to the parser's immutable stream.
+            streamStateValid = false
+            streamedContent = entry.content
+        }
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         if (entry.thinking.isNotBlank()) {
@@ -654,133 +671,24 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
         }
 
         if (entry.content.isNotBlank()) {
+            if (entry.isCompleted || !streamStateValid) {
+                Markdown(
+                    content = entry.content,
+                    modifier = Modifier.fillMaxWidth(),
+                    retainState = true
+                )
+            } else {
+                Markdown(
+                    streamingMarkdownState = streamingMarkdownState,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
             if (entry.isCompleted) {
-                val segments = remember(entry.content) { splitAssistantMessage(entry.content) }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    segments.forEach { segment ->
-                        if (segment.code == null) {
-                            val formatted = remember(segment.text, ext.subtleSurface) {
-                                formatInlineCodeText(segment.text, ext.subtleSurface)
-                            }
-                            if (segment.text.isNotEmpty()) {
-                                Text(
-                                    text = formatted,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = ext.textPrimary,
-                                    lineHeight = 23.sp
-                                )
-                            }
-                        } else {
-                            AssistantCodeBlock(
-                                language = segment.language,
-                                code = segment.code,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                }
                 IconButton(onClick = { clipboard.setText(AnnotatedString(entry.content)) }) {
                     Icon(Icons.Outlined.ContentCopy, "Copy response", Modifier.size(18.dp), ext.textSecondary)
                 }
-            } else {
-                Text(
-                    text = entry.content,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = ext.textPrimary,
-                    lineHeight = 23.sp
-                )
             }
         }
-    }
-}
-
-private data class AssistantMessageSegment(
-    val text: String = "",
-    val language: String = "",
-    val code: String? = null
-)
-
-private fun splitAssistantMessage(content: String): List<AssistantMessageSegment> {
-    val segments = mutableListOf<AssistantMessageSegment>()
-    val fence = Regex("(?s)```([^\\n`]*)\\n(.*?)```")
-    var cursor = 0
-    fence.findAll(content).forEach { match ->
-        if (match.range.first > cursor) {
-            segments += AssistantMessageSegment(text = content.substring(cursor, match.range.first))
-        }
-        segments += AssistantMessageSegment(
-            language = match.groupValues[1].trim().ifBlank { "Code" },
-            code = match.groupValues[2].trimEnd()
-        )
-        cursor = match.range.last + 1
-    }
-    if (cursor < content.length) {
-        segments += AssistantMessageSegment(text = content.substring(cursor))
-    }
-    return segments.ifEmpty { listOf(AssistantMessageSegment(text = content)) }
-}
-
-@Composable
-private fun AssistantCodeBlock(
-    language: String,
-    code: String,
-    modifier: Modifier = Modifier
-) {
-    val ext = LocalAirCodeColors.current
-    val clipboard = LocalClipboardManager.current
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = ext.subtleSurface
-    ) {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = language,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ext.textSecondary,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = { clipboard.setText(AnnotatedString(code)) }) {
-                    Icon(Icons.Outlined.ContentCopy, "Copy code", Modifier.size(16.dp), ext.textSecondary)
-                }
-            }
-            Text(
-                text = code,
-                fontFamily = CodeFontFamily,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                color = ext.textPrimary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-            )
-        }
-    }
-}
-
-private fun formatInlineCodeText(text: String, codeBg: Color) = buildAnnotatedString {
-    val regex = Regex("`([^`]+)`")
-    var lastIndex = 0
-    for (match in regex.findAll(text)) {
-        if (match.range.first > lastIndex) {
-            append(text.substring(lastIndex, match.range.first))
-        }
-        val code = match.groupValues[1]
-        val start = length
-        append(" $code ")
-        addStyle(
-            SpanStyle(fontFamily = CodeFontFamily, fontSize = 13.sp, background = codeBg),
-            start,
-            length
-        )
-        lastIndex = match.range.last + 1
-    }
-    if (lastIndex < text.length) {
-        append(text.substring(lastIndex))
     }
 }
