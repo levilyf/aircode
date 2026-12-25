@@ -36,7 +36,7 @@ val DiffDeletedBgDark = Color(0xFF391C22)
 val DiffDeletedTextDark = Color(0xFFFF9B9B)
 
 // Semantic status colours. Dark variants preserve contrast on dark surfaces.
-val StatusWarning = Color(0xFFB86A08)
+val StatusWarning = Color(0xFF9A5700)
 val StatusDanger = Color(0xFFB9282F)
 val StatusSuccess = Color(0xFF17703C)
 
