@@ -88,6 +88,9 @@ import com.example.ui.components.AirThinking
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
 import com.example.workspace.WorkspaceDiffReport
+import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.highlightedCodeBlock
+import com.mikepenz.markdown.compose.elements.highlightedCodeFence
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.model.rememberMarkdownState
 import com.mikepenz.markdown.model.rememberStreamingMarkdownState
@@ -627,6 +630,12 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
 private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
     val ext = LocalAirCodeColors.current
     val clipboard = LocalClipboardManager.current
+    val codeComponents = remember {
+        markdownComponents(
+            codeBlock = highlightedCodeBlock,
+            codeFence = highlightedCodeFence
+        )
+    }
     var showThinking by remember { mutableStateOf(false) }
     val streamingMarkdownState = rememberStreamingMarkdownState()
     var streamedContent by remember(entry.id) { mutableStateOf("") }
@@ -679,11 +688,13 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
                 )
                 Markdown(
                     markdownState = markdownState,
+                    components = codeComponents,
                     modifier = Modifier.fillMaxWidth()
                 )
             } else {
                 Markdown(
                     streamingMarkdownState = streamingMarkdownState,
+                    components = codeComponents,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
