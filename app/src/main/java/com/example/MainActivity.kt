@@ -27,11 +27,11 @@ import androidx.navigation.toRoute
 import com.example.ui.AirCodeViewModel
 import com.example.ui.navigation.AirCodeRoute
 import com.example.ui.screens.AgentWorkspaceScreen
-import com.example.ui.screens.AgentsScreen
 import com.example.ui.screens.CodeEditorScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.NewTaskScreen
 import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.ArchivedConversationsScreen
 import com.example.ui.screens.ProjectExplorerScreen
 import com.example.ui.screens.ProjectsScreen
 import com.example.ui.screens.ReviewChangesScreen
@@ -155,6 +155,21 @@ fun AirCodeAppRoot(
                     )
                 }
 
+                composable<AirCodeRoute.ArchivedConversations> {
+                    val archivedTasks by vm.archivedTasks.collectAsStateWithLifecycle()
+                    val projects by vm.projects.collectAsStateWithLifecycle()
+                    ArchivedConversationsScreen(
+                        tasks = archivedTasks,
+                        projects = projects,
+                        onBack = { navController.popBackStack() },
+                        onUnarchive = { task -> vm.unarchiveTask(task.id) },
+                        onOpenTask = { task ->
+                            vm.unarchiveTask(task.id)
+                            navController.navigate(AirCodeRoute.AgentWorkspace(task.id))
+                        }
+                    )
+                }
+
                 composable<AirCodeRoute.Projects> {
                     val projects by vm.projects.collectAsStateWithLifecycle()
                     val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
@@ -179,23 +194,6 @@ fun AirCodeAppRoot(
                         onStartTaskInProject = { id ->
                             navController.navigate(AirCodeRoute.NewTask(projectId = id))
                         }
-                    )
-                }
-
-                composable<AirCodeRoute.Agents> {
-                    val allTasks by vm.allTasks.collectAsStateWithLifecycle()
-                    val projects by vm.projects.collectAsStateWithLifecycle()
-                    val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
-                    AgentsScreen(
-                        tasks = allTasks,
-                        projects = projects,
-                        pendingApproval = pendingApproval,
-                        onOpenTask = { id ->
-                            vm.markTaskRead(id)
-                            navController.navigate(AirCodeRoute.AgentWorkspace(id))
-                        },
-                        onStopTask = vm::stopTask,
-                        onApprove = vm::respondToApproval
                     )
                 }
 
