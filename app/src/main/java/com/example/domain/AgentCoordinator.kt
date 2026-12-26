@@ -468,21 +468,23 @@ class AgentCoordinator(
     }
 
     suspend fun stopTask(taskId: String): Result<Unit> = runtimeLaunchMutex.withLock {
-        val task = taskDao.getById(taskId) ?: return@withLock Result.success(Unit)
+        stopTaskLocked(taskId)
+    }
+
+    private suspend fun stopTaskLocked(taskId: String): Result<Unit> {
+        val task = taskDao.getById(taskId) ?: return Result.success(Unit)
         if (task.status != TaskStatus.RUNNING && task.status != TaskStatus.WAITING_APPROVAL) {
-            return@withLock Result.success(Unit)
+            return Result.success(Unit)
         }
         if (activeRuntimeTaskId != null && activeRuntimeTaskId != taskId) {
-            return@withLock Result.failure(
-                IllegalStateException("A different agent task is currently active")
-            )
+            return Result.failure(IllegalStateException("A different agent task is currently active"))
         }
 
         val abortResult = if (activeRuntimeTaskId == taskId) agentRuntime.abortRun() else Result.success(Unit)
         if (abortResult.isFailure) {
             val message = abortResult.exceptionOrNull()?.message ?: "Could not confirm that the agent stopped"
             taskDao.updateStatus(taskId, task.status, "Stop failed: ${message.take(60)}", unread = true)
-            return@withLock Result.failure(abortResult.exceptionOrNull() ?: IllegalStateException(message))
+            return Result.failure(abortResult.exceptionOrNull() ?: IllegalStateException(message))
         }
 
         eventMutex.withLock {
@@ -490,18 +492,18 @@ class AgentCoordinator(
             taskDao.updateStatus(taskId, TaskStatus.STOPPED, "Stopped by user", unread = false)
         }
         AgentForegroundService.stop(context)
-        Result.success(Unit)
+        return Result.success(Unit)
     }
 
-    suspend fun deleteTask(taskId: String): Result<Unit> {
-        val stopResult = stopTask(taskId)
-        if (stopResult.isFailure) return stopResult
+    suspend fun deleteTask(taskId: String): Result<Unit> = runtimeLaunchMutex.withLock {
+        val stopResult = stopTaskLocked(taskId)
+        if (stopResult.isFailure) return@withLock stopResult
 
         eventMutex.withLock {
             if (activeRuntimeTaskId == taskId) activeRuntimeTaskId = null
             taskDao.deleteById(taskId)
         }
-        return Result.success(Unit)
+        Result.success(Unit)
     }
 
     suspend fun approveRequest(requestId: String, approved: Boolean) {
