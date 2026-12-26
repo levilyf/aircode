@@ -433,7 +433,7 @@ private fun ExpandableFileDiffCard(
                     }
 
                     if (diff.changeType != "DELETED") {
-                        HorizontalDivider(thickness = 0.6.dp, color = ext.hairlineBorder)
+                        AirDivider()
                         Row(
                             modifier = Modifier.fillMaxWidth().clickable(onClick = onViewFile)
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
