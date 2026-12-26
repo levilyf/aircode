@@ -887,8 +887,11 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
             }
 
             if (entry.isCompleted) {
-                IconButton(onClick = { clipboard.setText(AnnotatedString(entry.content)) }) {
-                    Icon(Icons.Outlined.ContentCopy, "Copy response", Modifier.size(18.dp), ext.textSecondary)
+                AirIconButton(
+                    contentDescription = "Copy response",
+                    onClick = { clipboard.setText(AnnotatedString(entry.content)) }
+                ) {
+                    Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp), ext.textSecondary)
                 }
             }
         }
