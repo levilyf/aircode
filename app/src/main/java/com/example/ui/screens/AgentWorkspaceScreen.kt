@@ -236,54 +236,49 @@ fun AgentWorkspaceScreen(
                 ) {
                     Icon(Icons.Rounded.MoreVert, null, tint = ext.textPrimary)
                 }
-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                    @Composable
-                    fun entry(label: String, icon: ImageVector, action: () -> Unit) {
-                        DropdownMenuItem(
-                            text = { Text(label) },
-                            leadingIcon = { Icon(icon, contentDescription = null) },
-                            onClick = {
-                                showMenu = false
-                                action()
+                if (showMenu) {
+                    Dialog(onDismissRequest = { showMenu = false }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(ext.raisedSurface)
+                                .padding(vertical = 8.dp)
+                        ) {
+                            @Composable
+                            fun entry(label: String, icon: ImageVector, action: () -> Unit, danger: Boolean = false) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clickable {
+                                            showMenu = false
+                                            action()
+                                        }
+                                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(icon, null, Modifier.size(18.dp), if (danger) ext.statusDanger else ext.textSecondary)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(label, color = if (danger) ext.statusDanger else ext.textPrimary)
+                                }
                             }
-                        )
+                            entry("Subagents", Icons.Outlined.Layers) { onOpenSubagents() }
+                            if (project != null) {
+                                entry("Files", Icons.Outlined.Folder) { onOpenExplorer(project.id) }
+                                entry("Editor", Icons.Outlined.Code) { onOpenEditor(project.id) }
+                                entry("Review changes", Icons.Outlined.CompareArrows) { onOpenReviewChanges(project.id) }
+                                entry("Open Terminal", Icons.Outlined.Terminal) { onOpenTerminal(project.id) }
+                            }
+                            entry(if (task?.isPinned == true) "Unpin" else "Pin", Icons.Rounded.MoreVert) { onTogglePin() }
+                            entry("Rename conversation", Icons.Outlined.Code) {
+                                renameTitle = task?.title.orEmpty()
+                                showRenameDialog = true
+                            }
+                            entry("Archive conversation", Icons.Outlined.Folder) { onArchiveTask() }
+                            entry("Delete conversation", Icons.Rounded.ErrorOutline, danger = true) { showDeleteDialog = true }
+                        }
                     }
-                    entry("Subagents", Icons.Outlined.Layers) { onOpenSubagents() }
-                    if (project != null) {
-                        entry("Files", Icons.Outlined.Folder) { onOpenExplorer(project.id) }
-                        entry("Editor", Icons.Outlined.Code) { onOpenEditor(project.id) }
-                        entry("Review changes", Icons.Outlined.CompareArrows) { onOpenReviewChanges(project.id) }
-                        entry("Open Terminal", Icons.Outlined.Terminal) { onOpenTerminal(project.id) }
-                    }
-                    DropdownMenuItem(
-                        text = { Text(if (task?.isPinned == true) "Unpin" else "Pin") },
-                        onClick = {
-                            showMenu = false
-                            onTogglePin()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Rename conversation") },
-                        onClick = {
-                            showMenu = false
-                            renameTitle = task?.title.orEmpty()
-                            showRenameDialog = true
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Archive conversation") },
-                        onClick = {
-                            showMenu = false
-                            onArchiveTask()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Delete conversation", color = ext.statusDanger) },
-                        onClick = {
-                            showMenu = false
-                            showDeleteDialog = true
-                        }
-                    )
                 }
             }
         }
