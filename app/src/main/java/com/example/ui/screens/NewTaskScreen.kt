@@ -3,7 +3,10 @@ package com.example.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,13 +37,14 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +56,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,8 +68,74 @@ import com.example.data.security.ProviderCredential
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.ModelProvidersCatalog
 import com.example.ui.components.AirCodeMark
+import com.example.ui.components.AirIconButton
 import com.example.ui.theme.LocalAirCodeColors
 import java.util.Calendar
+
+
+private object AirTypography {
+    val headlineMedium = TextStyle(fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
+    val titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+    val bodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 22.sp)
+    val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
+    val labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+    val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+}
+
+@Composable
+private fun AirText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    color: Color = Color.Unspecified,
+    textAlign: TextAlign? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip
+) {
+    BasicText(
+        text = text,
+        modifier = modifier,
+        style = style.copy(color = if (color == Color.Unspecified) style.color else color, textAlign = textAlign ?: style.textAlign),
+        maxLines = maxLines,
+        overflow = overflow
+    )
+}
+
+@Composable
+private fun AirIcon(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.Unspecified
+) {
+    Image(
+        painter = rememberVectorPainter(imageVector),
+        contentDescription = contentDescription,
+        modifier = modifier,
+        colorFilter = if (tint == Color.Unspecified) null else ColorFilter.tint(tint)
+    )
+}
+
+@Composable
+private fun EntrySurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(16.dp),
+    color: Color = Color.Transparent,
+    border: BorderStroke? = null,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(color)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier)
+    ) {
+        content()
+    }
+}
 
 private val SUBTITLES = listOf(
     "What should we work on?",
@@ -138,10 +210,10 @@ fun NewTaskScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(if (ext.isDark) Color(0xFF111419) else Color(0xFFF8FAFC))
             .background(
                 Brush.verticalGradient(
-                    0.55f to MaterialTheme.colorScheme.surface,
+                    0.55f to if (ext.isDark) Color(0xFF111419) else Color(0xFFF8FAFC),
                     1f to ext.accentBlueTint
                 )
             )
@@ -152,8 +224,8 @@ fun NewTaskScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth().widthIn(max = 600.dp)) {
-            IconButton(onClick = onClose, modifier = Modifier.testTag("new_task_close_button")) {
-                Icon(Icons.Rounded.Close, "Close", tint = ext.textPrimary)
+            AirIconButton(contentDescription = "Close", onClick = onClose, modifier = Modifier.testTag("new_task_close_button")) {
+                AirIcon(Icons.Rounded.Close, "Close", tint = ext.textPrimary)
             }
         }
 
@@ -168,9 +240,9 @@ fun NewTaskScreen(
             ) {
                 AirCodeMark(size = 36.dp)
                 Spacer(Modifier.height(16.dp))
-                Text(greeting(), style = MaterialTheme.typography.headlineMedium, color = ext.textPrimary)
+                AirText(greeting(), style = AirTypography.headlineMedium, color = ext.textPrimary)
                 Spacer(Modifier.height(4.dp))
-                Text(subtitle, color = ext.textSecondary, textAlign = TextAlign.Center)
+                AirText(subtitle, color = ext.textSecondary, textAlign = TextAlign.Center)
             }
         }
 
@@ -194,17 +266,17 @@ fun NewTaskScreen(
             )
         }
 
-        Surface(
+        EntrySurface(
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = if (ext.isDark) Color(0xFF242C37) else Color.White,
             shadowElevation = 1.dp,
             modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)
         ) {
             Column(Modifier.padding(12.dp)) {
                 attachedLabel?.let {
-                    Text(
+                    AirText(
                         "Imported to project: $it",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = AirTypography.labelSmall,
                         color = ext.accentBlue,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -217,32 +289,33 @@ fun NewTaskScreen(
                         .padding(8.dp)
                 ) {
                     if (prompt.isEmpty()) {
-                        Text(hint, style = MaterialTheme.typography.bodyLarge, color = ext.textSecondary)
+                        AirText(hint, style = AirTypography.bodyLarge, color = ext.textSecondary)
                     }
                     BasicTextField(
                         value = prompt,
                         onValueChange = { prompt = it },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = ext.textPrimary),
+                        textStyle = AirTypography.bodyLarge.copy(color = ext.textPrimary),
                         cursorBrush = SolidColor(ext.accentBlue),
                         modifier = Modifier.fillMaxWidth().testTag("new_task_prompt_input")
                     )
                 }
 
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
+                    AirIconButton(
+                        contentDescription = "Add a file",
                         onClick = { documentPicker.launch(arrayOf("*/*")) },
                         enabled = selectedProject != null,
                         modifier = Modifier.testTag("new_task_attach_button")
                     ) {
-                        Icon(Icons.Rounded.Add, "Add a file", tint = ext.textSecondary)
+                        AirIcon(Icons.Rounded.Add, "Add a file", tint = ext.textSecondary)
                     }
-                    Surface(
+                    EntrySurface(
                         onClick = { onUpdateApprovalPolicy(if (approvalPolicy == ApprovalPolicy.AUTO_ALL || approvalPolicy == ApprovalPolicy.ASK_ALL) ApprovalPolicy.ASK_BASH else ApprovalPolicy.AUTO_ALL) },
                         shape = RoundedCornerShape(14.dp),
                         color = ext.subtleSurface,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("new_task_permission_selector")
                     ) {
-                        Text(
+                        AirText(
                             when (approvalPolicy) {
                                 ApprovalPolicy.AUTO_ALL -> "Unrestricted"
                                 ApprovalPolicy.ASK_BASH -> "Ask before risky"
@@ -254,7 +327,7 @@ fun NewTaskScreen(
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    Surface(
+                    EntrySurface(
                         onClick = {
                             if (canSubmit) onStartTask(projectId, prompt, selectedProviderId, selectedModelId)
                         },
@@ -264,10 +337,10 @@ fun NewTaskScreen(
                         modifier = Modifier.size(48.dp).testTag("new_task_submit_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
+                            AirIcon(
                                 Icons.Rounded.ArrowUpward,
                                 "Send",
-                                tint = if (canSubmit) MaterialTheme.colorScheme.onPrimary else ext.textSecondary,
+                                tint = if (canSubmit) if (ext.isDark) Color(0xFF08182B) else Color.White else ext.textSecondary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -275,8 +348,8 @@ fun NewTaskScreen(
                 }
                 if (!modelConfigured) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Configure a provider and API key before starting.", style = MaterialTheme.typography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(horizontal = 8.dp))
-                    Text("Configure model", style = MaterialTheme.typography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable(onClick = onOpenModelSettings).heightIn(min = 48.dp).padding(horizontal = 8.dp))
+                    AirText("Configure a provider and API key before starting.", style = AirTypography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(horizontal = 8.dp))
+                    AirText("Configure model", style = AirTypography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable(onClick = onOpenModelSettings).heightIn(min = 48.dp).padding(horizontal = 8.dp))
                 }
             }
         }
@@ -309,9 +382,9 @@ fun NewTaskScreen(
 
     if (showModels) {
         EntrySheet("Select model", onDismiss = { showModels = false }) {
-            Text(
+            AirText(
                 "Current provider: $providerName",
-                style = MaterialTheme.typography.bodySmall,
+                style = AirTypography.bodySmall,
                 color = ext.textSecondary
             )
             EntrySheetItem("Configure providers and models", false) {
@@ -349,7 +422,7 @@ private fun SelectorButton(
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
-    Surface(
+    EntrySurface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         color = ext.subtleSurface,
@@ -359,23 +432,22 @@ private fun SelectorButton(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, null, Modifier.size(18.dp), ext.textSecondary)
+            AirIcon(icon, null, Modifier.size(18.dp), ext.textSecondary)
             Spacer(Modifier.width(8.dp))
-            Text(
+            AirText(
                 label,
-                style = MaterialTheme.typography.labelLarge,
+                style = AirTypography.labelLarge,
                 color = ext.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
             Spacer(Modifier.width(4.dp))
-            Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), ext.textSecondary)
+            AirIcon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), ext.textSecondary)
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EntrySheet(
     title: String,
@@ -390,7 +462,7 @@ private fun EntrySheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            AirText(title, style = AirTypography.titleMedium)
             Spacer(Modifier.height(12.dp))
             content()
         }
@@ -403,7 +475,7 @@ private fun EntrySheetItem(label: String, selected: Boolean, onClick: () -> Unit
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (selected) Text("✓")
+        AirText(label, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (selected) AirText("✓")
     }
 }
