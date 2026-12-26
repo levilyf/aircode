@@ -567,21 +567,20 @@ fun AgentWorkspaceScreen(
 
                 val showStop = isRunning && composerText.isBlank()
                 val enabled = showStop || composerText.isNotBlank()
-                Surface(
-                    onClick = {
-                        if (showStop) {
-                            onStopRun()
-                        } else {
-                            onSendFollowUp(composerText)
-                            composerText = ""
-                            follow = true
-                        }
-                    },
-                    enabled = enabled,
-                    shape = CircleShape,
-                    color = if (enabled) ext.accentBlue else MaterialTheme.colorScheme.surface,
+                Box(
                     modifier = Modifier
                         .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (enabled) ext.accentBlue else ext.subtleSurface)
+                        .clickable(enabled = enabled) {
+                            if (showStop) {
+                                onStopRun()
+                            } else {
+                                onSendFollowUp(composerText)
+                                composerText = ""
+                                follow = true
+                            }
+                        }
                         .testTag(if (showStop) "workspace_stop_button" else "workspace_send_button")
                 ) {
                     Box(contentAlignment = Alignment.Center) {
