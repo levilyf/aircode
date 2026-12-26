@@ -302,7 +302,7 @@ fun AirCodeAppRoot(
                         task = task,
                         project = project,
                         timeline = timeline,
-                        pendingApproval = pendingApproval,
+                        pendingApproval = pendingApproval?.takeIf { it.taskId == route.taskId },
                         diffReport = project?.let { workspaceDiffs[it.id] },
                         onBack = { navController.popBackStack() },
                         onSendFollowUp = { msg -> vm.sendFollowUp(route.taskId, msg) },
