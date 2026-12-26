@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -17,14 +18,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -32,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.AirCodeMark
+import com.example.ui.components.AirIconButton
+import com.example.ui.components.AirSurface
 import com.example.ui.theme.LocalAirCodeColors
 
 // Only shows what exists today: no account or billing backend, so none is invented.
@@ -39,6 +45,7 @@ import com.example.ui.theme.LocalAirCodeColors
 fun ProfileScreen(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenArchived: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
@@ -51,7 +58,7 @@ fun ProfileScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(ext.canvas)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
@@ -63,39 +70,43 @@ fun ProfileScreen(
             modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = ext.textPrimary)
+            AirIconButton("Back", onBack) {
+                Image(painter = rememberVectorPainter(Icons.Rounded.ArrowBack), contentDescription = null, colorFilter = ColorFilter.tint(ext.textPrimary))
             }
-            Text("Profile", style = MaterialTheme.typography.titleLarge, color = ext.textPrimary)
+            BasicText("Profile", style = TextStyle(color = ext.textPrimary, fontSize = 20.sp))
         }
 
         AirCodeMark(size = 56.dp)
-        Text("Air Code", style = MaterialTheme.typography.titleMedium, color = ext.textPrimary)
+        BasicText("Air Code", style = TextStyle(color = ext.textPrimary, fontSize = 16.sp))
 
-        Surface(
-            onClick = onOpenSettings,
-            shape = RoundedCornerShape(16.dp),
-            color = ext.subtleSurface,
-            modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)
-        ) {
-            Row(
-                modifier = Modifier.heightIn(min = 56.dp).padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Outlined.Settings, null, tint = ext.textSecondary)
-                Spacer(Modifier.width(12.dp))
-                Text("Settings", color = ext.textPrimary)
-            }
-        }
+        ProfileRow("Settings", Icons.Outlined.Settings, onOpenSettings)
+        ProfileRow("Archived conversations", Icons.Outlined.Archive, onOpenArchived)
 
         Row(
             modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).heightIn(min = 56.dp).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Outlined.Info, null, tint = ext.textSecondary)
+            Image(painter = rememberVectorPainter(Icons.Outlined.Info), contentDescription = null, colorFilter = ColorFilter.tint(ext.textSecondary))
             Spacer(Modifier.width(12.dp))
-            Text("Version", color = ext.textPrimary, modifier = Modifier.weight(1f))
-            Text(version, color = ext.textSecondary)
+            BasicText("Version", style = TextStyle(color = ext.textPrimary, fontSize = 14.sp), modifier = Modifier.weight(1f))
+            BasicText(version, style = TextStyle(color = ext.textSecondary, fontSize = 13.sp))
         }
+    }
+}
+
+
+@Composable
+private fun ProfileRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    val colors = LocalAirCodeColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)
+            .heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
+            .background(colors.subtleSurface).clickable(onClick = onClick)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Image(painter = rememberVectorPainter(icon), contentDescription = null, colorFilter = ColorFilter.tint(colors.textSecondary))
+        Spacer(Modifier.width(12.dp))
+        BasicText(label, style = TextStyle(color = colors.textPrimary, fontSize = 14.sp))
     }
 }
