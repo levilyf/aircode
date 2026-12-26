@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.CreateNewFolder
@@ -73,7 +72,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.ProjectEntity
 import com.example.ui.components.formatRelativeTime
@@ -288,15 +286,7 @@ fun ProjectsScreen(
                     color = ext.textSecondary
                 )
             }
-            AirButton(
-                onClick = { showCloneDialog = true },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.testTag("projects_clone_button")
-            ) {
-                AirIcon(Icons.Outlined.AccountTree, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                AirText("Clone")
-            }
+            AirButton("Clone", onClick = { showCloneDialog = true }, style = AirButtonStyle.SECONDARY, modifier = Modifier.testTag("projects_clone_button"))
             Spacer(modifier = Modifier.width(8.dp))
             AirButton("New", onClick = { showCreateDialog = true }, modifier = Modifier.testTag("projects_new_button"))
         }
