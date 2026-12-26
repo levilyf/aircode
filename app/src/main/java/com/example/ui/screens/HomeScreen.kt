@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.window.Dialog
@@ -43,7 +44,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,9 +54,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import com.example.data.local.AgentTaskEntity
 import com.example.data.local.ProjectEntity
@@ -170,7 +172,7 @@ fun HomeScreen(
                         ) {
                             Icon(Icons.Outlined.Folder, null, tint = ext.textSecondary)
                             Spacer(Modifier.height(12.dp))
-                            Text(
+                            AirText(
                                 when {
                                     query.isNotBlank() -> "No titles match"
                                     selectedWorkspaceId != null -> "No conversations in this project yet"
@@ -181,7 +183,7 @@ fun HomeScreen(
                             if (query.isBlank()) {
                                 Text(
                                     "Conversations appear here after you start working.",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
                                     color = ext.textSecondary
                                 )
                                 Spacer(Modifier.height(16.dp))
@@ -258,6 +260,35 @@ fun HomeScreen(
     }
 }
 
+
+
+@Composable
+private fun AirText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = LocalAirCodeColors.current.textPrimary,
+    fontSize: androidx.compose.ui.unit.TextUnit = 14.sp,
+    fontWeight: FontWeight = FontWeight.Normal,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+    textAlign: TextAlign? = null,
+    style: TextStyle? = null
+) {
+    androidx.compose.foundation.text.BasicText(
+        text = text,
+        modifier = modifier,
+        style = style ?: TextStyle(
+            color = color,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            lineHeight = lineHeight,
+            textAlign = textAlign
+        ),
+        maxLines = maxLines,
+        overflow = overflow
+    )
+}
 
 @Composable
 private fun AirSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
@@ -371,7 +402,7 @@ private fun ConversationRow(
             }
         }
         Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.testTag("pin_task_${task.id}")) {
+            AirIconButton("More options", { menu = true }, modifier = Modifier.testTag("pin_task_${task.id}")) {
                 Icon(Icons.Rounded.MoreVert, "More options", tint = ext.textSecondary)
             }
             if (menu) {
