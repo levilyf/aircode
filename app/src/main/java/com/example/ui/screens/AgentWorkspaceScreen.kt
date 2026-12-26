@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -59,6 +60,8 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -77,6 +80,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
@@ -116,7 +120,10 @@ import com.mikepenz.markdown.model.DefaultMarkdownColors
 import com.mikepenz.markdown.model.DefaultMarkdownTypography
 import com.mikepenz.markdown.model.rememberMarkdownState
 import com.mikepenz.markdown.model.rememberStreamingMarkdownState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.InputStreamReader
 
 
 private object AgentWorkspaceTypography {
@@ -230,6 +237,7 @@ fun AgentWorkspaceScreen(
     onBack: () -> Unit,
     onSendFollowUp: (String) -> Unit,
     onUpdateApprovalPolicy: (ApprovalPolicy) -> Unit,
+    onAttachmentError: (String) -> Unit,
     onStopRun: () -> Unit,
     onApprove: (String, Boolean) -> Unit,
     onOpenReviewChanges: (String) -> Unit,
@@ -249,6 +257,45 @@ fun AgentWorkspaceScreen(
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showPermissionMenu by remember { mutableStateOf(false) }
+    var showContextMenu by remember { mutableStateOf(false) }
+    var attachedContext by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
+    var attachedContextName by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                            ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Attached file"
+                        val content = context.contentResolver.openInputStream(uri)?.use { stream ->
+                            InputStreamReader(stream).use { reader ->
+                                val output = StringBuilder()
+                                val buffer = CharArray(4096)
+                                var count: Int
+                                while (output.length <= 64 * 1024 && reader.read(buffer).also { count = it } > 0) {
+                                    output.append(buffer, 0, minOf(count, 64 * 1024 + 1 - output.length))
+                                }
+                                if (output.length > 64 * 1024) error("Text attachments must be 64 KB or smaller")
+                                output.toString()
+                            }
+                        } ?: error("Could not read selected file")
+                        name to content
+                    }
+                }
+                result.onSuccess { (name, content) ->
+                    attachedContextName = name
+                    attachedContext = content
+                }.onFailure { error ->
+                    attachedContext = null
+                    attachedContextName = null
+                    // Surface a clear message through the existing app notice channel.
+                    onAttachmentError(error.message ?: "Could not attach file")
+                }
+            }
+        }
+    }
     var renameTitle by rememberSaveable(task?.id) { mutableStateOf(task?.title.orEmpty()) }
     var follow by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
@@ -685,12 +732,40 @@ fun AgentWorkspaceScreen(
                 }
 
                 val showStop = isRunning && composerText.isBlank()
-                val enabled = showStop || composerText.isNotBlank()
+                val enabled = showStop || composerText.isNotBlank() || attachedContext != null
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AirIconButton(
+                            contentDescription = "Add text or code context",
+                            onClick = { showContextMenu = true },
+                            modifier = Modifier.testTag("workspace_add_context_button")
+                        ) {
+                            AirIcon(Icons.Rounded.Add, null, tint = ext.textSecondary)
+                        }
+                        if (attachedContextName != null) {
+                            AirWorkspaceSurface(
+                                color = ext.accentBlueTint,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.widthIn(max = 150.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AirText(attachedContextName!!, style = AgentWorkspaceTypography.labelSmall, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    AirIconButton(
+                                        contentDescription = "Remove attachment",
+                                        onClick = { attachedContext = null; attachedContextName = null },
+                                        modifier = Modifier.size(32.dp)
+                                    ) { AirText("×", color = ext.textSecondary) }
+                                }
+                            }
+                        }
+                    }
                     val permissionLabel = when (approvalPolicy) {
                         ApprovalPolicy.ASK_BASH -> "Ask before risky commands"
                         ApprovalPolicy.ASK_ALL -> "Ask before every change"
@@ -726,8 +801,22 @@ fun AgentWorkspaceScreen(
                                 if (showStop) {
                                     onStopRun()
                                 } else {
-                                    onSendFollowUp(composerText)
+                                    val message = buildString {
+                                        append(composerText.trim())
+                                        val name = attachedContextName
+                                        val content = attachedContext
+                                        if (name != null && content != null) {
+                                            append("\n\n[Attached text context: ")
+                                            append(name)
+                                            append("]\n\`\`\`text\n")
+                                            append(content)
+                                            append("\n\`\`\`")
+                                        }
+                                    }
+                                    onSendFollowUp(message)
                                     composerText = ""
+                                    attachedContext = null
+                                    attachedContextName = null
                                     follow = true
                                 }
                             }
@@ -740,6 +829,35 @@ fun AgentWorkspaceScreen(
                             tint = if (enabled) Color.White else ext.textSecondary,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+                }
+
+                if (showContextMenu) {
+                    Dialog(onDismissRequest = { showContextMenu = false }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(ext.raisedSurface)
+                                .border(1.dp, ext.hairlineBorder, RoundedCornerShape(20.dp))
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AirText("Add context", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
+                            AirText(
+                                "Attach a small text or source-code file. Its contents will be included with your next message.",
+                                style = AgentWorkspaceTypography.bodySmall,
+                                color = ext.textSecondary
+                            )
+                            AirButton(
+                                label = "Choose text / code file",
+                                onClick = {
+                                    showContextMenu = false
+                                    attachmentPicker.launch(arrayOf("text/*", "application/json", "application/xml", "application/javascript", "application/x-yaml"))
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
 
