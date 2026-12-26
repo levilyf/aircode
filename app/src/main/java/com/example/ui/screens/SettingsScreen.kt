@@ -327,13 +327,13 @@ fun SettingsScreen(
                             onClick = { onUpdateFontSize(settings.editorFontSizeSp - 1) },
                             enabled = settings.editorFontSizeSp > 10,
                             modifier = Modifier.testTag("settings_font_decrease")
-                        ) { AirText("\u2212", style = AirTypography.titleMedium) }
+                        ) { AirText("\u2212", style = AirTypography.titleMedium, color = ext.textPrimary) }
                         AirIconButton(
                             contentDescription = "Increase editor font size",
                             onClick = { onUpdateFontSize(settings.editorFontSizeSp + 1) },
                             enabled = settings.editorFontSizeSp < 22,
                             modifier = Modifier.testTag("settings_font_increase")
-                        ) { AirText("+", style = AirTypography.titleMedium) }
+                        ) { AirText("+", style = AirTypography.titleMedium, color = ext.textPrimary) }
                     }
                     SettingRow("Tab size") {
                         listOf(2, 4, 8).forEach { size ->
@@ -410,6 +410,7 @@ fun SettingsScreen(
                         AirButton(
                             label = "Clear all stored API keys",
                             onClick = { confirmClear = true },
+                            style = AirButtonStyle.DANGER,
                             modifier = Modifier.testTag("settings_clear_credentials_button")
                         )
                     }
