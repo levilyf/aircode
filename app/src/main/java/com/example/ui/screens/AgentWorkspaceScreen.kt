@@ -985,26 +985,26 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
         CompositionLocalProvider(LocalUriHandler provides safeUriHandler) {
             if (entry.content.isNotBlank()) {
                 if (entry.isCompleted || !streamStateValid) {
-                val markdownState = rememberMarkdownState(
-                    content = entry.content,
-                    retainState = true
-                )
-                Markdown(
-                    markdownState = markdownState,
-                    colors = markdownColors,
-                    typography = markdownTypography,
-                    components = codeComponents,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                Markdown(
-                    streamingMarkdownState = streamingMarkdownState,
-                    colors = markdownColors,
-                    typography = markdownTypography,
-                    components = codeComponents,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+                    val markdownState = rememberMarkdownState(
+                        content = entry.content,
+                        retainState = true
+                    )
+                    Markdown(
+                        markdownState = markdownState,
+                        colors = markdownColors,
+                        typography = markdownTypography,
+                        components = codeComponents,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Markdown(
+                        streamingMarkdownState = streamingMarkdownState,
+                        colors = markdownColors,
+                        typography = markdownTypography,
+                        components = codeComponents,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 if (entry.isCompleted) {
                     AirIconButton(
