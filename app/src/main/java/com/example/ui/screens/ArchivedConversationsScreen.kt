@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -39,7 +38,6 @@ import com.example.data.local.AgentTaskEntity
 import com.example.data.local.ProjectEntity
 import com.example.ui.components.AirButton
 import com.example.ui.components.AirButtonStyle
-import com.example.ui.components.AirCodeMark
 import com.example.ui.components.AirIconButton
 import com.example.ui.components.formatRelativeTime
 import com.example.ui.theme.LocalAirCodeColors
