@@ -82,7 +82,7 @@ import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
 
 
-private object AirTypography {
+private object SettingsTypography {
     val titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
     val titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
     val bodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
@@ -164,7 +164,7 @@ private fun AirChoiceChip(label: String, selected: Boolean, onClick: () -> Unit,
             .padding(horizontal = 14.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        AirText(label, style = AirTypography.labelMedium, color = if (selected) ext.accentBlue else ext.textPrimary)
+        AirText(label, style = SettingsTypography.labelMedium, color = if (selected) ext.accentBlue else ext.textPrimary)
     }
 }
 
@@ -179,7 +179,7 @@ private fun CredentialField(
 ) {
     val ext = LocalAirCodeColors.current
     Column(modifier = modifier) {
-        AirText(label, style = AirTypography.labelSmall, color = ext.textSecondary)
+        AirText(label, style = SettingsTypography.labelSmall, color = ext.textSecondary)
         Spacer(Modifier.height(6.dp))
         Box(
             modifier = Modifier
@@ -221,7 +221,7 @@ private fun SettingsDialog(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            AirText(title, style = AirTypography.titleMedium, color = ext.textPrimary)
+            AirText(title, style = SettingsTypography.titleMedium, color = ext.textPrimary)
             content()
         }
     }
@@ -289,7 +289,7 @@ fun SettingsScreen(
             }
             AirText(
                 category?.title ?: "Settings",
-                style = AirTypography.titleLarge,
+                style = SettingsTypography.titleLarge,
                 color = ext.textPrimary
             )
         }
@@ -329,13 +329,13 @@ fun SettingsScreen(
                             onClick = { onUpdateFontSize(settings.editorFontSizeSp - 1) },
                             enabled = settings.editorFontSizeSp > 10,
                             modifier = Modifier.testTag("settings_font_decrease")
-                        ) { AirText("\u2212", style = AirTypography.titleMedium, color = ext.textPrimary) }
+                        ) { AirText("\u2212", style = SettingsTypography.titleMedium, color = ext.textPrimary) }
                         AirIconButton(
                             contentDescription = "Increase editor font size",
                             onClick = { onUpdateFontSize(settings.editorFontSizeSp + 1) },
                             enabled = settings.editorFontSizeSp < 22,
                             modifier = Modifier.testTag("settings_font_increase")
-                        ) { AirText("+", style = AirTypography.titleMedium, color = ext.textPrimary) }
+                        ) { AirText("+", style = SettingsTypography.titleMedium, color = ext.textPrimary) }
                     }
                     SettingRow("Tab size") {
                         listOf(2, 4, 8).forEach { size ->
@@ -389,7 +389,7 @@ fun SettingsScreen(
 
                     AirText(
                         "Default model",
-                        style = AirTypography.titleMedium,
+                        style = SettingsTypography.titleMedium,
                         color = ext.textPrimary,
                         modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
                     )
@@ -467,7 +467,7 @@ fun SettingsScreen(
         ) {
             AirText(
                 "Encrypted with AndroidKeyStore. Never stored in plain text.",
-                style = AirTypography.bodySmall,
+                style = SettingsTypography.bodySmall,
                 color = ext.textSecondary
             )
             CredentialField(
@@ -543,7 +543,7 @@ fun SettingsScreen(
             AirText(
                 licenseText,
                 fontFamily = CodeFontFamily,
-                style = AirTypography.labelSmall,
+                style = SettingsTypography.labelSmall,
                 modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 color = ext.textSecondary
             )
@@ -580,9 +580,9 @@ private fun SettingRow(
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {
-            AirText(title, style = AirTypography.bodyLarge, color = ext.textPrimary)
+            AirText(title, style = SettingsTypography.bodyLarge, color = ext.textPrimary)
             if (!summary.isNullOrBlank()) {
-                AirText(summary, style = AirTypography.bodySmall, color = ext.textSecondary)
+                AirText(summary, style = SettingsTypography.bodySmall, color = ext.textSecondary)
             }
         }
         trailing()
