@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicText
@@ -14,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -71,6 +73,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.ProjectEntity
 import com.example.ui.components.formatRelativeTime
@@ -295,15 +298,7 @@ fun ProjectsScreen(
                 AirText("Clone")
             }
             Spacer(modifier = Modifier.width(8.dp))
-            AirButton(
-                onClick = { showCreateDialog = true },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.testTag("projects_new_button")
-            ) {
-                AirIcon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                AirText("New")
-            }
+            AirButton("New", onClick = { showCreateDialog = true }, modifier = Modifier.testTag("projects_new_button"))
         }
 
         LazyColumn(
@@ -426,56 +421,52 @@ fun ProjectsScreen(
 
     val pendingDeletion = projectPendingDeletion
     if (pendingDeletion != null) {
-        AlertDialog(
-            onDismissRequest = { projectPendingDeletion = null },
-            title = { AirText("Delete workspace?") },
-            text = {
-                AirText("Delete " + pendingDeletion.name + " from this device? This removes the local workspace and its files. This action cannot be undone.")
-            },
-            confirmButton = {
+        ProjectDialog(title = "Delete workspace?", onDismiss = { projectPendingDeletion = null }) {
+            AirText(
+                "Delete ${pendingDeletion.name} from this device? This removes the local workspace and its files. This action cannot be undone.",
+                color = ext.textSecondary
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                AirButton("Cancel", onClick = { projectPendingDeletion = null }, style = AirButtonStyle.QUIET)
                 AirButton(
+                    "Delete",
                     onClick = {
                         onDeleteProject(pendingDeletion)
                         projectPendingDeletion = null
                     },
+                    style = AirButtonStyle.DANGER,
                     modifier = Modifier.testTag("confirm_delete_project_button")
-                ) {
-                    AirText("Delete", color = ext.statusDanger)
-                }
-            },
-            dismissButton = {
-                AirButton(onClick = { projectPendingDeletion = null }) { AirText("Cancel") }
+                )
             }
-        )
+        }
     }
     if (showCreateDialog) {
         var name by remember { mutableStateOf("") }
         var template by remember { mutableStateOf(ProjectTemplate.KOTLIN_APP) }
-        AlertDialog(
-            onDismissRequest = { showCreateDialog = false },
-            title = { AirText("New Workspace") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { AirText("Project name") },
-                        placeholder = { AirText("my-app") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+        ProjectDialog(title = "New Workspace", onDismiss = { showCreateDialog = false }) {
+            ProjectField(
+                value = name,
+                onValueChange = { name = it },
+                label = "Project name",
+                placeholder = "my-app"
+            )
+            AirText("Template", style = AirTypography.labelMedium, color = ext.textSecondary)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ProjectTemplate.entries.forEach { option ->
+                    ProjectChoiceChip(
+                        label = option.label,
+                        selected = template == option,
+                        onClick = { template = option }
                     )
-                    AirText("Template", style = AirTypography.labelMedium, color = ext.textSecondary)
-                    ProjectTemplate.entries.forEach { t ->
-                        FilterChip(
-                            selected = template == t,
-                            onClick = { template = t },
-                            label = { AirText(t.label) }
-                        )
-                    }
                 }
-            },
-            confirmButton = {
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                AirButton("Cancel", onClick = { showCreateDialog = false }, style = AirButtonStyle.QUIET)
                 AirButton(
+                    "Create",
                     onClick = {
                         if (name.isNotBlank()) {
                             onCreateProject(name, template)
@@ -483,41 +474,30 @@ fun ProjectsScreen(
                         }
                     },
                     enabled = name.isNotBlank()
-                ) { AirText("Create") }
-            },
-            dismissButton = {
-                AirButton(onClick = { showCreateDialog = false }) { AirText("Cancel") }
+                )
             }
-        )
+        }
     }
-
     if (showCloneDialog) {
         var url by remember { mutableStateOf("") }
         var name by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showCloneDialog = false },
-            title = { AirText("Clone Git Repository") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it },
-                        label = { AirText("HTTPS Git URL") },
-                        placeholder = { AirText("https://github.com/user/repo.git") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { AirText("Folder name (optional)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
+        ProjectDialog(title = "Clone Git Repository", onDismiss = { showCloneDialog = false }) {
+            ProjectField(
+                value = url,
+                onValueChange = { url = it },
+                label = "HTTPS Git URL",
+                placeholder = "https://github.com/user/repo.git"
+            )
+            ProjectField(
+                value = name,
+                onValueChange = { name = it },
+                label = "Folder name (optional)",
+                placeholder = "my-repository"
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                AirButton("Cancel", onClick = { showCloneDialog = false }, style = AirButtonStyle.QUIET)
                 AirButton(
+                    "Clone",
                     onClick = {
                         if (url.isNotBlank()) {
                             onCloneRepository(url, name.ifBlank { null })
@@ -525,12 +505,9 @@ fun ProjectsScreen(
                         }
                     },
                     enabled = url.isNotBlank()
-                ) { AirText("Clone") }
-            },
-            dismissButton = {
-                AirButton(onClick = { showCloneDialog = false }) { AirText("Cancel") }
+                )
             }
-        )
+        }
     }
 }
 
@@ -630,7 +607,7 @@ fun ProjectExplorerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (ext.isDark) Color(0xFF111419) else Color(0xFFF8FAFC))
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -897,44 +874,27 @@ fun ProjectExplorerScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            AirButton(
-                onClick = onOpenTerminal,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                AirIcon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                AirText("Terminal")
-            }
-            AirButton(
-                onClick = onOpenReviewChanges,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                AirIcon(Icons.Outlined.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                AirText("Changes (${diffReport?.files?.size ?: 0})")
-            }
+            AirButton("Terminal", onClick = onOpenTerminal, style = AirButtonStyle.SECONDARY, modifier = Modifier.weight(1f))
+            AirButton("Changes (${diffReport?.files?.size ?: 0})", onClick = onOpenReviewChanges, style = AirButtonStyle.SECONDARY, modifier = Modifier.weight(1f))
         }
     }
 
     val createIsDir = showCreateFileDialog
     if (createIsDir != null && project != null) {
         var entryName by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showCreateFileDialog = null },
-            title = { AirText(if (createIsDir) "New Folder" else "New File") },
-            text = {
-                OutlinedTextField(
-                    value = entryName,
-                    onValueChange = { entryName = it },
-                    placeholder = { AirText(if (createIsDir) "src/utils" else "src/Helper.kt") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
+        ProjectDialog(
+            title = if (createIsDir) "New Folder" else "New File",
+            onDismiss = { showCreateFileDialog = null }
+        ) {
+            ProjectField(
+                value = entryName,
+                onValueChange = { entryName = it },
+                placeholder = if (createIsDir) "src/utils" else "src/Helper.kt"
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                AirButton("Cancel", onClick = { showCreateFileDialog = null }, style = AirButtonStyle.QUIET)
                 AirButton(
+                    "Create",
                     onClick = {
                         if (entryName.isNotBlank()) {
                             onCreateEntry(project, project.rootPath, entryName, createIsDir) {
@@ -944,11 +904,8 @@ fun ProjectExplorerScreen(
                         }
                     },
                     enabled = entryName.isNotBlank()
-                ) { AirText("Create") }
-            },
-            dismissButton = {
-                AirButton(onClick = { showCreateFileDialog = null }) { AirText("Cancel") }
+                )
             }
-        )
+        }
     }
 }
