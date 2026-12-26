@@ -75,7 +75,7 @@ import com.example.ui.theme.LocalAirCodeColors
 import java.util.Calendar
 
 
-private object AirTypography {
+private object NewTaskTypography {
     val headlineMedium = TextStyle(fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
     val titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
     val bodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 22.sp)
@@ -243,7 +243,7 @@ fun NewTaskScreen(
             ) {
                 AirCodeMark(size = 36.dp)
                 Spacer(Modifier.height(16.dp))
-                AirText(greeting(), style = AirTypography.headlineMedium, color = ext.textPrimary)
+                AirText(greeting(), style = NewTaskTypography.headlineMedium, color = ext.textPrimary)
                 Spacer(Modifier.height(4.dp))
                 AirText(subtitle, color = ext.textSecondary, textAlign = TextAlign.Center)
             }
@@ -279,7 +279,7 @@ fun NewTaskScreen(
                 attachedLabel?.let {
                     AirText(
                         "Imported to project: $it",
-                        style = AirTypography.labelSmall,
+                        style = NewTaskTypography.labelSmall,
                         color = ext.accentBlue,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -292,12 +292,12 @@ fun NewTaskScreen(
                         .padding(8.dp)
                 ) {
                     if (prompt.isEmpty()) {
-                        AirText(hint, style = AirTypography.bodyLarge, color = ext.textSecondary)
+                        AirText(hint, style = NewTaskTypography.bodyLarge, color = ext.textSecondary)
                     }
                     BasicTextField(
                         value = prompt,
                         onValueChange = { prompt = it },
-                        textStyle = AirTypography.bodyLarge.copy(color = ext.textPrimary),
+                        textStyle = NewTaskTypography.bodyLarge.copy(color = ext.textPrimary),
                         cursorBrush = SolidColor(ext.accentBlue),
                         modifier = Modifier.fillMaxWidth().testTag("new_task_prompt_input")
                     )
@@ -324,7 +324,7 @@ fun NewTaskScreen(
                                 ApprovalPolicy.ASK_BASH -> "Ask before risky"
                                 ApprovalPolicy.ASK_ALL -> "Ask before every tool"
                             },
-                            style = AirTypography.labelMedium,
+                            style = NewTaskTypography.labelMedium,
                             color = ext.textPrimary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp)
                         )
@@ -351,8 +351,8 @@ fun NewTaskScreen(
                 }
                 if (!modelConfigured) {
                     Spacer(Modifier.height(8.dp))
-                    AirText("Configure a provider and API key before starting.", style = AirTypography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(horizontal = 8.dp))
-                    AirText("Configure model", style = AirTypography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable(onClick = onOpenModelSettings).heightIn(min = 48.dp).padding(horizontal = 8.dp))
+                    AirText("Configure a provider and API key before starting.", style = NewTaskTypography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(horizontal = 8.dp))
+                    AirText("Configure model", style = NewTaskTypography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable(onClick = onOpenModelSettings).heightIn(min = 48.dp).padding(horizontal = 8.dp))
                 }
             }
         }
@@ -387,7 +387,7 @@ fun NewTaskScreen(
         EntrySheet("Select model", onDismiss = { showModels = false }) {
             AirText(
                 "Current provider: $providerName",
-                style = AirTypography.bodySmall,
+                style = NewTaskTypography.bodySmall,
                 color = ext.textSecondary
             )
             EntrySheetItem("Configure providers and models", false) {
@@ -439,7 +439,7 @@ private fun SelectorButton(
             Spacer(Modifier.width(8.dp))
             AirText(
                 label,
-                style = AirTypography.labelLarge,
+                style = NewTaskTypography.labelLarge,
                 color = ext.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -481,7 +481,7 @@ private fun EntrySheet(
                     .padding(horizontal = 20.dp)
                     .padding(top = 20.dp, bottom = 32.dp)
             ) {
-                AirText(title, style = AirTypography.titleMedium, color = LocalAirCodeColors.current.textPrimary)
+                AirText(title, style = NewTaskTypography.titleMedium, color = LocalAirCodeColors.current.textPrimary)
                 Spacer(Modifier.height(12.dp))
                 content()
             }
