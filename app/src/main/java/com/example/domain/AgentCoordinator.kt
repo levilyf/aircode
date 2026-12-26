@@ -508,8 +508,9 @@ class AgentCoordinator(
 
     suspend fun approveRequest(requestId: String, approved: Boolean) {
         val req = agentRuntime.pendingApproval.value
+        if (req == null || req.id != requestId || req.taskId != activeRuntimeTaskId) return
         agentRuntime.respondToApproval(requestId, approved)
-        if (req != null && req.id == requestId) {
+        if (req.id == requestId) {
             appendEntry(
                 taskId = req.taskId,
                 role = TimelineRole.SYSTEM,
