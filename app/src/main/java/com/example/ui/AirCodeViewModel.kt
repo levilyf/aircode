@@ -138,6 +138,10 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         _uiNotice.value = null
     }
 
+    fun showUiNotice(message: String) {
+        _uiNotice.value = message
+    }
+
     fun setTaskFilter(filter: TaskFilter) {
         _taskFilter.value = filter
     }
