@@ -407,13 +407,13 @@ class AgentCoordinator(
         val trimmed = message.trim()
         if (trimmed.isEmpty()) return Result.success(Unit)
 
-        return runtimeLaunchMutex.withLock runtimeLock@ {
+        return runtimeLaunchMutex.withLock {
             eventMutex.withLock eventLock@ {
                 val task = taskDao.getById(taskId)
                     ?: return@eventLock Result.failure(IllegalStateException("Conversation no longer exists"))
                 val activeOtherTask = taskDao.getActiveTasksOnce().firstOrNull { it.id != taskId }
                 if ((activeRuntimeTaskId != null && activeRuntimeTaskId != taskId) || activeOtherTask != null) {
-                    return@withLock Result.failure(
+                    return@eventLock Result.failure(
                         IllegalStateException("Another agent task is already active. Stop it before resuming this conversation.")
                     )
                 }
