@@ -6,6 +6,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.draw.clip
@@ -95,15 +97,21 @@ fun HomeScreen(
     onSearchQueryChange: (String) -> Unit,
     onOpenTask: (String) -> Unit,
     onTogglePin: (AgentTaskEntity) -> Unit,
+    onArchiveTask: (AgentTaskEntity) -> Unit,
+    onDeleteTask: (AgentTaskEntity) -> Unit,
+    onRenameTask: (AgentTaskEntity, String) -> Unit,
     onOpenNewTask: (String) -> Unit,
     onOpenProjects: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
     val projectMap = remember(projects) { projects.associateBy { it.id } }
     var workspaceSheet by remember { mutableStateOf(false) }
     var sortSheet by remember { mutableStateOf(false) }
+    var taskToRename by remember { mutableStateOf<AgentTaskEntity?>(null) }
+    var taskToDelete by remember { mutableStateOf<AgentTaskEntity?>(null) }
+    var renameTitle by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(HomeSort.UPDATED) }
     val workspaceName = selectedWorkspaceId?.let { projectMap[it]?.name } ?: "All workspaces"
@@ -150,7 +158,7 @@ fun HomeScreen(
                 AirIconButton("Sort and search", { sortSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
                     Image(painter = rememberVectorPainter(Icons.Outlined.FilterList), contentDescription = "Sort and search", colorFilter = ColorFilter.tint(ext.textPrimary))
                 }
-                AirIconButton("Profile", onOpenSettings) {
+                AirIconButton("Profile", onOpenProfile) {
                     Image(painter = rememberVectorPainter(Icons.Outlined.Person), contentDescription = "Profile", colorFilter = ColorFilter.tint(ext.textPrimary))
                 }
             }
@@ -197,7 +205,10 @@ fun HomeScreen(
                         task = task,
                         projectName = projectMap[task.projectId]?.name ?: "No project",
                         onClick = { onOpenTask(task.id) },
-                        onTogglePin = { onTogglePin(task) }
+                        onTogglePin = { onTogglePin(task) },
+                        onRename = { taskToRename = task; renameTitle = task.title },
+                        onArchive = { onArchiveTask(task) },
+                        onDelete = { taskToDelete = task }
                     )
                 }
             }
@@ -257,6 +268,44 @@ fun HomeScreen(
                 SheetItem(option.label, option == sort) { sort = option }
             }
         }
+    }
+
+    taskToRename?.let { task ->
+        HomeActionDialog(
+            title = "Rename conversation",
+            onDismiss = { taskToRename = null },
+            content = {
+                BasicTextField(
+                    value = renameTitle,
+                    onValueChange = { renameTitle = it },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    textStyle = TextStyle(color = ext.textPrimary, fontSize = 16.sp),
+                    cursorBrush = SolidColor(ext.accentBlue),
+                    modifier = Modifier.fillMaxWidth().padding(12.dp)
+                )
+            },
+            confirmLabel = "Save",
+            onConfirm = {
+                onRenameTask(task, renameTitle)
+                taskToRename = null
+            },
+            confirmEnabled = renameTitle.trim().isNotEmpty()
+        )
+    }
+
+    taskToDelete?.let { task ->
+        HomeActionDialog(
+            title = "Delete conversation?",
+            message = "This permanently deletes the conversation and its history. Project files are not deleted.",
+            onDismiss = { taskToDelete = null },
+            confirmLabel = "Delete",
+            destructive = true,
+            onConfirm = {
+                onDeleteTask(task)
+                taskToDelete = null
+            }
+        )
     }
 }
 
@@ -356,7 +405,10 @@ private fun ConversationRow(
     task: AgentTaskEntity,
     projectName: String,
     onClick: () -> Unit,
-    onTogglePin: () -> Unit
+    onTogglePin: () -> Unit,
+    onRename: () -> Unit,
+    onArchive: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val ext = LocalAirCodeColors.current
     var menu by remember { mutableStateOf(false) }
@@ -406,13 +458,71 @@ private fun ConversationRow(
             }
             if (menu) {
                 Popup(alignment = Alignment.TopEnd, onDismissRequest = { menu = false }, properties = PopupProperties(focusable = true)) {
-                    Row(
-                        modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(14.dp)).background(ext.raisedSurface)
-                            .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp)).clickable { menu = false; onTogglePin() }
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) { AirText(if (task.isPinned) "Unpin" else "Pin", color = ext.textPrimary) }
+                    Column(
+                        modifier = Modifier.padding(8.dp).widthIn(min = 176.dp)
+                            .clip(RoundedCornerShape(14.dp)).background(ext.raisedSurface)
+                            .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp))
+                            .padding(vertical = 6.dp)
+                    ) {
+                        ConversationMenuItem("Rename") { menu = false; onRename() }
+                        ConversationMenuItem(if (task.isPinned) "Unpin" else "Pin") { menu = false; onTogglePin() }
+                        ConversationMenuItem("Archive") { menu = false; onArchive() }
+                        ConversationMenuItem("Delete", destructive = true) { menu = false; onDelete() }
+                    }
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ConversationMenuItem(
+    label: String,
+    destructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    val colors = LocalAirCodeColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AirText(label, color = if (destructive) colors.statusDanger else colors.textPrimary)
+    }
+}
+
+@Composable
+private fun HomeActionDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    message: String? = null,
+    destructive: Boolean = false,
+    confirmEnabled: Boolean = true,
+    content: (@Composable () -> Unit)? = null
+) {
+    val colors = LocalAirCodeColors.current
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                .background(colors.raisedSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(24.dp))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            AirText(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            message?.let { AirText(it, color = colors.textSecondary) }
+            content?.invoke()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                AirButton("Cancel", onDismiss, style = AirButtonStyle.QUIET)
+                AirButton(
+                    confirmLabel,
+                    onConfirm,
+                    enabled = confirmEnabled,
+                    style = if (destructive) AirButtonStyle.SECONDARY else AirButtonStyle.PRIMARY
+                )
             }
         }
     }
