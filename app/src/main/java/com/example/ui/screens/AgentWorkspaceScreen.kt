@@ -979,15 +979,16 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
 @Composable
 private fun ToolExecutionRow(entry: ChatTimelineEntity) {
     val ext = LocalAirCodeColors.current
+    val clipboard = LocalClipboardManager.current
     var expanded by remember { mutableStateOf(false) }
     val rawToolName = entry.toolName.orEmpty()
     val toolLabel = when (rawToolName.lowercase()) {
         "read" -> "Read file"
-        "write" -> "Create or write file"
+        "write" -> "Write file"
         "edit" -> "Edit file"
         "bash" -> "Run command"
         "find" -> "Find files"
-        "grep" -> "Search in files"
+        "grep" -> "Search files"
         "ls" -> "List directory"
         else -> rawToolName.ifBlank { "Tool" }
             .replace('_', ' ')
@@ -999,6 +1000,13 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
         else -> "Completed"
     }
     val summary = entry.toolArgsJson.orEmpty().trim()
+    val toolIcon = when (rawToolName.lowercase()) {
+        "read" -> Icons.Outlined.Code
+        "write", "edit" -> Icons.Outlined.Edit
+        "bash" -> Icons.Outlined.Terminal
+        "find", "grep", "ls" -> Icons.Outlined.Folder
+        else -> Icons.Outlined.Layers
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -1015,7 +1023,7 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
                 AirSpinner(Modifier.size(14.dp), ext.accentBlue)
             } else {
                 AirIcon(
-                    imageVector = if (entry.isError) Icons.Rounded.ErrorOutline else Icons.Outlined.Layers,
+                    imageVector = if (entry.isError) Icons.Rounded.ErrorOutline else toolIcon,
                     contentDescription = null,
                     tint = if (entry.isError) ext.statusDanger else ext.textSecondary,
                     modifier = Modifier.size(16.dp)
@@ -1023,10 +1031,7 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
             }
             Spacer(Modifier.width(8.dp))
             AirText(
-                text = buildString {
-                    append(toolLabel)
-                    if (summary.isNotBlank()) append(" · ${summary}")
-                },
+                text = toolLabel,
                 style = AgentWorkspaceTypography.bodySmall,
                 color = ext.textPrimary,
                 maxLines = 1,
@@ -1077,16 +1082,27 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
                     }
                     if (!entry.toolOutput.isNullOrBlank()) {
                         Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            AirText("Output", style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary)
+                            AirIconButton(
+                                contentDescription = "Copy tool output",
+                                onClick = { clipboard.setText(AnnotatedString(entry.toolOutput)) },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                AirIcon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), ext.textSecondary)
+                            }
+                        }
                         AirText(
-                            text = if (entry.toolOutput.length > 1600) {
-                                entry.toolOutput.take(1600) + "\n… output truncated"
-                            } else {
-                                entry.toolOutput
-                            },
+                            text = entry.toolOutput,
                             fontFamily = CodeFontFamily,
                             fontSize = 11.sp,
                             lineHeight = 16.sp,
-                            color = if (entry.isError) ext.diffDeletedText else ext.textSecondary
+                            color = if (entry.isError) ext.diffDeletedText else ext.textSecondary,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())
                         )
                     }
                     if (entry.isError) {
