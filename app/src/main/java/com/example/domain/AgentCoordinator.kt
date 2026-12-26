@@ -268,7 +268,7 @@ class AgentCoordinator(
                 if (activeRuntimeTaskId == event.taskId) activeRuntimeTaskId = null
             }
             is AgentStreamEvent.RuntimeError -> {
-                val tid = event.taskId
+                val tid = event.taskId?.takeIf { it.isNotBlank() } ?: activeRuntimeTaskId
                 if (!tid.isNullOrBlank()) {
                     appendEntry(tid, TimelineRole.ERROR, event.error, isError = true)
                     taskDao.updateStatus(tid, TaskStatus.FAILED, event.error.take(80), unread = true)
