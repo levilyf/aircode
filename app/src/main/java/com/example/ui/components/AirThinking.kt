@@ -2,11 +2,10 @@ package com.example.ui.components
 
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,9 +19,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalAirCodeColors
 import kotlin.math.PI
 import kotlin.math.abs
@@ -93,7 +94,7 @@ fun AirThinking(modifier: Modifier = Modifier) {
             path.close()
             drawPath(path, ext.accentBlue)
         }
-        Text(
+        BasicText(
             text = buildAnnotatedString {
                 word.forEachIndexed { n, ch ->
                     val wave = cos((n - (t * 9f) % (word.length + 6)) * 0.7f)
@@ -101,7 +102,7 @@ fun AirThinking(modifier: Modifier = Modifier) {
                     withStyle(SpanStyle(color = ext.textSecondary.copy(alpha = alpha))) { append(ch) }
                 }
             },
-            style = MaterialTheme.typography.bodyMedium
+            style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = ext.textSecondary)
         )
     }
 }
