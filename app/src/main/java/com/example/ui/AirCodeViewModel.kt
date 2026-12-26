@@ -181,7 +181,13 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteTask(taskId: String) {
-        viewModelScope.launch { taskDao.deleteById(taskId) }
+        viewModelScope.launch {
+            val task = taskDao.getById(taskId)
+            if (task?.status == TaskStatus.RUNNING || task?.status == TaskStatus.WAITING_APPROVAL) {
+                coordinator.stopTask(taskId)
+            }
+            taskDao.deleteById(taskId)
+        }
     }
 
     fun createProject(name: String, template: ProjectTemplate, onCreated: (ProjectEntity) -> Unit = {}) {
