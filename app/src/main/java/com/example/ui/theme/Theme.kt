@@ -1,16 +1,10 @@
 package com.example.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import com.example.data.security.ThemeMode
 
 data class AirCodeExtendedColors(
@@ -75,43 +69,6 @@ private val DarkExtended = AirCodeExtendedColors(
 
 val LocalAirCodeColors = staticCompositionLocalOf { LightExtended }
 
-private val AirCodeLightScheme = lightColorScheme(
-    primary = LightAccentBlue,
-    onPrimary = Color.White,
-    primaryContainer = LightAccentBlueTint,
-    onPrimaryContainer = LightAccentBlue,
-    background = LightBackground,
-    onBackground = LightTextPrimary,
-    surface = LightSurface,
-    onSurface = LightTextPrimary,
-    surfaceVariant = LightSurfaceSubtle,
-    onSurfaceVariant = LightTextSecondary,
-    outline = LightBorder,
-    error = StatusDanger
-)
-
-private val AirCodeDarkScheme = darkColorScheme(
-    primary = DarkAccentBlue,
-    onPrimary = Color(0xFF071A36),
-    primaryContainer = DarkAccentBlueTint,
-    onPrimaryContainer = DarkAccentBlue,
-    background = DarkBackground,
-    onBackground = DarkTextPrimary,
-    surface = DarkSurface,
-    onSurface = DarkTextPrimary,
-    surfaceVariant = DarkSurfaceSubtle,
-    onSurfaceVariant = DarkTextSecondary,
-    outline = DarkBorder,
-    error = DiffDeletedTextDark
-)
-
-val AirCodeShapes = Shapes(
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(20.dp)
-)
-
 @Composable
 fun AirCodeTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -123,14 +80,5 @@ fun AirCodeTheme(
         ThemeMode.DARK -> true
     }
     val extended = if (darkTheme) DarkExtended else LightExtended
-    val colorScheme = if (darkTheme) AirCodeDarkScheme else AirCodeLightScheme
-
-    CompositionLocalProvider(LocalAirCodeColors provides extended) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = AirCodeTypography,
-            shapes = AirCodeShapes,
-            content = content
-        )
-    }
+    CompositionLocalProvider(LocalAirCodeColors provides extended, content = content)
 }
