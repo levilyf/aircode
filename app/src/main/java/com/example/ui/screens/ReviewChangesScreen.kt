@@ -2,7 +2,9 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,12 +34,11 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,9 +57,84 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.ProjectEntity
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
+import com.example.ui.components.AirIconButton
+import com.example.ui.components.AirDivider
 import com.example.workspace.DiffLineKind
 import com.example.workspace.FileDiffSummary
 import com.example.workspace.WorkspaceDiffReport
+
+
+private object AirTypography {
+    val titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
+    val titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+    val bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
+    val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
+    val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+    val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+}
+
+@Composable
+private fun AirText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    color: Color = Color.Unspecified,
+    fontFamily: FontFamily? = null,
+    fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    fontWeight: FontWeight? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip
+) {
+    BasicText(
+        text = text,
+        modifier = modifier,
+        style = style.copy(
+            color = if (color == Color.Unspecified) style.color else color,
+            fontFamily = fontFamily ?: style.fontFamily,
+            fontSize = if (fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) style.fontSize else fontSize,
+            lineHeight = if (lineHeight == androidx.compose.ui.unit.TextUnit.Unspecified) style.lineHeight else lineHeight,
+            fontWeight = fontWeight ?: style.fontWeight
+        ),
+        maxLines = maxLines,
+        overflow = overflow
+    )
+}
+
+@Composable
+private fun AirIcon(
+    imageVector: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.Unspecified
+) {
+    Image(
+        painter = rememberVectorPainter(imageVector),
+        contentDescription = contentDescription,
+        modifier = modifier,
+        colorFilter = if (tint == Color.Unspecified) null else ColorFilter.tint(tint)
+    )
+}
+
+@Composable
+private fun DiffSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp),
+    color: Color = Color.Transparent,
+    border: BorderStroke? = null,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(color)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+    ) {
+        content()
+    }
+}
 
 @Composable
 fun ReviewChangesScreen(
@@ -74,7 +152,7 @@ fun ReviewChangesScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (ext.isDark) Color(0xFF111419) else Color(0xFFF8FAFC))
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -86,14 +164,14 @@ fun ReviewChangesScreen(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("review_back_button")) {
-                Surface(
+            AirIconButton(contentDescription = "Back", onClick = onBack, modifier = Modifier.testTag("review_back_button")) {
+                DiffSurface(
                     shape = CircleShape,
                     color = ext.subtleSurface,
                     modifier = Modifier.size(38.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
+                        AirIcon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             tint = ext.textPrimary,
@@ -103,26 +181,26 @@ fun ReviewChangesScreen(
                 }
             }
             Spacer(modifier = Modifier.width(8.dp))
-            Text(
+            AirText(
                 text = "Review Changes",
-                style = MaterialTheme.typography.titleLarge,
+                style = AirTypography.titleLarge,
                 color = ext.textPrimary,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onRefresh, modifier = Modifier.testTag("review_refresh_button")) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh diffs", tint = ext.textPrimary)
+            AirIconButton(contentDescription = "Refresh diffs", onClick = onRefresh, modifier = Modifier.testTag("review_refresh_button")) {
+                AirIcon(Icons.Outlined.Refresh, contentDescription = "Refresh diffs", tint = ext.textPrimary)
             }
         }
 
         if (files.isNotEmpty()) {
-            Surface(
+            DiffSurface(
                 color = ext.subtleSurface,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
-                Text(
+                AirText(
                     text = "Read-only preview. Changes are compared with Git HEAD and may include edits made before this task.",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = AirTypography.bodySmall,
                     color = ext.textSecondary,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                 )
@@ -143,31 +221,31 @@ fun ReviewChangesScreen(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    AirText(
                         text = if (files.size == 1) "1 file changed" else "${files.size} files changed",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = AirTypography.titleMedium,
                         color = ext.textPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     if (diffReport != null && files.isNotEmpty()) {
-                        Text(
+                        AirText(
                             text = "+${diffReport.totalAdditions}",
                             fontFamily = CodeFontFamily,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = AirTypography.labelMedium,
                             color = ext.diffAddedText,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(
+                        AirText(
                             text = "-${diffReport.totalDeletions}",
                             fontFamily = CodeFontFamily,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = AirTypography.labelMedium,
                             color = ext.diffDeletedText,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
-                HorizontalDivider(thickness = 0.6.dp, color = ext.hairlineBorder)
+                AirDivider()
             }
 
             if (diffReport?.branch == "error" || diffReport?.branch == "no-git" || files.isEmpty()) {
@@ -178,30 +256,30 @@ fun ReviewChangesScreen(
                         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 64.dp, end = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(
+                        AirIcon(
                             imageVector = if (failed || noGit) Icons.Outlined.Description else Icons.Outlined.CheckCircle,
                             contentDescription = null,
-                            tint = if (failed) MaterialTheme.colorScheme.error else ext.statusSuccess,
+                            tint = if (failed) ext.statusDanger else ext.statusSuccess,
                             modifier = Modifier.size(36.dp)
                         )
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text(
+                        AirText(
                             text = when {
                                 failed -> "Couldn't load changes"
                                 noGit -> "Git is not initialized"
                                 else -> "Working tree clean"
                             },
-                            style = MaterialTheme.typography.titleLarge,
+                            style = AirTypography.titleLarge,
                             color = ext.textPrimary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(
+                        AirText(
                             text = when {
                                 failed -> diffReport?.errorMessage ?: "An unexpected error occurred while reading this workspace."
                                 noGit -> "Initialize Git in this project to inspect its changes."
                                 else -> "No uncommitted edits in ${project?.name ?: "this workspace"}."
                             },
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = AirTypography.bodyMedium,
                             color = ext.textSecondary
                         )
                     }
@@ -229,9 +307,9 @@ private fun ExpandableFileDiffCard(
     var expanded by remember(diff.relativePath) { mutableStateOf(initiallyExpanded) }
     val fileName = diff.relativePath.substringAfterLast('/')
 
-    Surface(
+    DiffSurface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = ext.raisedSurface,
         border = BorderStroke(0.75.dp, ext.hairlineBorder),
         modifier = Modifier.fillMaxWidth().testTag("diff_file_${diff.relativePath}")
     ) {
@@ -243,50 +321,50 @@ private fun ExpandableFileDiffCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
+                        AirText(
                             text = fileName,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = AirTypography.titleMedium,
                             color = ext.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Surface(shape = RoundedCornerShape(6.dp), color = ext.subtleSurface) {
-                            Text(
+                        DiffSurface(shape = RoundedCornerShape(6.dp), color = ext.subtleSurface) {
+                            AirText(
                                 text = diff.changeType,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = AirTypography.labelSmall,
                                 color = ext.textSecondary,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                     }
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    AirText(
                         text = diff.relativePath,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = AirTypography.bodySmall,
                         color = ext.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
+                AirText(
                     text = "+${diff.additions}",
                     fontFamily = CodeFontFamily,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = AirTypography.labelMedium,
                     color = ext.diffAddedText,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(
+                AirText(
                     text = "-${diff.deletions}",
                     fontFamily = CodeFontFamily,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = AirTypography.labelMedium,
                     color = ext.diffDeletedText,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Icon(
+                AirIcon(
                     imageVector = if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = "Toggle diff",
                     tint = ext.textSecondary,
@@ -296,7 +374,7 @@ private fun ExpandableFileDiffCard(
 
             AnimatedVisibility(visible = expanded) {
                 Column {
-                    HorizontalDivider(thickness = 0.6.dp, color = ext.hairlineBorder)
+                    AirDivider()
                     Column(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                             .padding(vertical = 6.dp)
@@ -328,14 +406,14 @@ private fun ExpandableFileDiffCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (line.kind != DiffLineKind.HUNK_HEADER) {
-                                    Text(
+                                    AirText(
                                         text = lineNumStr.padStart(4),
                                         fontFamily = CodeFontFamily,
                                         fontSize = 11.sp,
                                         color = ext.textSecondary.copy(alpha = 0.7f),
                                         modifier = Modifier.width(34.dp)
                                     )
-                                    Text(
+                                    AirText(
                                         text = prefix,
                                         fontFamily = CodeFontFamily,
                                         fontSize = 12.sp,
@@ -343,7 +421,7 @@ private fun ExpandableFileDiffCard(
                                         modifier = Modifier.width(14.dp)
                                     )
                                 }
-                                Text(
+                                AirText(
                                     text = line.text,
                                     fontFamily = CodeFontFamily,
                                     fontSize = 12.sp,
@@ -362,20 +440,20 @@ private fun ExpandableFileDiffCard(
                                 .testTag("view_file_${diff.relativePath}"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
+                            AirIcon(
                                 imageVector = Icons.Outlined.Description,
                                 contentDescription = null,
                                 tint = ext.accentBlue,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
+                            AirText(
                                 text = "View File",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = AirTypography.titleMedium,
                                 color = ext.accentBlue,
                                 modifier = Modifier.weight(1f)
                             )
-                            Icon(
+                            AirIcon(
                                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                 contentDescription = null,
                                 tint = ext.textSecondary,
