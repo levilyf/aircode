@@ -262,6 +262,7 @@ fun AgentWorkspaceScreen(
     var attachedContext by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
     var attachedContextName by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -300,7 +301,6 @@ fun AgentWorkspaceScreen(
     var renameTitle by rememberSaveable(task?.id) { mutableStateOf(task?.title.orEmpty()) }
     var follow by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
 
     val isRunning = task?.status == TaskStatus.RUNNING || task?.status == TaskStatus.WAITING_APPROVAL
     val taskApproval = pendingApproval?.takeIf { it.taskId == task?.id }
