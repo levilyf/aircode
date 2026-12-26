@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -21,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -101,6 +105,7 @@ fun AirIconButton(
     Box(
         modifier = modifier
             .size(48.dp)
+            .semantics { this.contentDescription = contentDescription }
             .clip(shape)
             .background(
                 when {
@@ -187,7 +192,8 @@ fun AirDivider(modifier: Modifier = Modifier) {
     val colors = LocalAirCodeColors.current
     Box(
         modifier = modifier
-            .size(width = 1.dp, height = 1.dp)
+            .fillMaxWidth()
+            .height(1.dp)
             .background(colors.hairlineBorder)
     )
 }
