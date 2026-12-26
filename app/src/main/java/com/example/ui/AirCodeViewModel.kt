@@ -184,7 +184,10 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val task = taskDao.getById(taskId)
             if (task?.status == TaskStatus.RUNNING || task?.status == TaskStatus.WAITING_APPROVAL) {
-                coordinator.stopTask(taskId)
+                coordinator.stopTask(taskId).onFailure {
+                    _uiNotice.value = it.message ?: "Could not stop the agent; conversation was not deleted"
+                    return@launch
+                }
             }
             taskDao.deleteById(taskId)
         }
@@ -277,13 +280,17 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
 
     fun sendFollowUp(taskId: String, message: String) {
         viewModelScope.launch {
-            coordinator.sendMessageInTask(taskId, message)
+            coordinator.sendMessageInTask(taskId, message).onFailure {
+                _uiNotice.value = it.message ?: "Could not send message"
+            }
         }
     }
 
     fun stopTask(taskId: String) {
         viewModelScope.launch {
-            coordinator.stopTask(taskId)
+            coordinator.stopTask(taskId).onFailure {
+                _uiNotice.value = it.message ?: "Could not stop the agent"
+            }
         }
     }
 
