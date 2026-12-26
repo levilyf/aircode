@@ -24,7 +24,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +49,8 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SubagentsScreen
 import com.example.ui.screens.TerminalScreen
 import com.example.ui.theme.AirCodeTheme
+import com.example.ui.theme.DarkBackground
+import com.example.ui.theme.LightBackground
 import com.example.ui.theme.LocalAirCodeColors
 import kotlinx.coroutines.delay
 
@@ -105,7 +106,7 @@ fun AirCodeAppRoot(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (colors.isDark) Color(0xFF111419) else Color(0xFFF8FAFC))
+                .background(if (colors.isDark) DarkBackground else LightBackground)
         ) {
             NavHost(
                 navController = navController,
