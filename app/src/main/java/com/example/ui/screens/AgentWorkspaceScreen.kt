@@ -810,9 +810,9 @@ fun AgentWorkspaceScreen(
                                         if (name != null && content != null) {
                                             append("\n\n[Attached text context: ")
                                             append(name)
-                                            append("]\n\`\`\`text\n")
+                                            append("]\n```text\n")
                                             append(content)
-                                            append("\n\`\`\`")
+                                            append("\n```")
                                         }
                                     }
                                     onSendFollowUp(message)
