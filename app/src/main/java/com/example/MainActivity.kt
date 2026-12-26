@@ -302,6 +302,15 @@ fun AirCodeAppRoot(
                         onOpenEditor = { pid -> navController.navigate(AirCodeRoute.CodeEditor(pid)) },
                         onOpenTerminal = { pid -> navController.navigate(AirCodeRoute.Terminal(pid)) },
                         onTogglePin = { task?.let { vm.toggleTaskPinned(it.id, it.isPinned) } },
+                        onRenameTask = { title -> vm.renameTask(route.taskId, title) },
+                        onArchiveTask = {
+                            vm.archiveTask(route.taskId)
+                            navController.popBackStack()
+                        },
+                        onDeleteTask = {
+                            vm.deleteTask(route.taskId)
+                            navController.popBackStack()
+                        },
                         onOpenSubagents = { navController.navigate(AirCodeRoute.Subagents(route.taskId)) }
                     )
                 }
