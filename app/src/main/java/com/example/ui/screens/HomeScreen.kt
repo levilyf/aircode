@@ -333,7 +333,7 @@ private fun AirText(
             fontSize = fontSize,
             fontWeight = fontWeight,
             lineHeight = lineHeight,
-            textAlign = textAlign
+            textAlign = textAlign ?: TextAlign.Start
         ),
         maxLines = maxLines,
         overflow = overflow
