@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -62,6 +63,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.local.ProjectEntity
 import com.example.data.security.ApprovalPolicy
 import com.example.data.security.ProviderCredential
@@ -78,6 +80,7 @@ private object AirTypography {
     val titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
     val bodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 22.sp)
     val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
+    val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
     val labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
     val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
 }
@@ -269,7 +272,7 @@ fun NewTaskScreen(
         EntrySurface(
             shape = RoundedCornerShape(28.dp),
             color = if (ext.isDark) Color(0xFF242C37) else Color.White,
-            shadowElevation = 1.dp,
+            border = BorderStroke(1.dp, ext.hairlineBorder),
             modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)
         ) {
             Column(Modifier.padding(12.dp)) {
@@ -321,7 +324,7 @@ fun NewTaskScreen(
                                 ApprovalPolicy.ASK_BASH -> "Ask before risky"
                                 ApprovalPolicy.ASK_ALL -> "Ask before every tool"
                             },
-                            style = MaterialTheme.typography.labelMedium,
+                            style = AirTypography.labelMedium,
                             color = ext.textPrimary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp)
                         )
@@ -454,17 +457,34 @@ private fun EntrySheet(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.34f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.BottomCenter
         ) {
-            AirText(title, style = AirTypography.titleMedium)
-            Spacer(Modifier.height(12.dp))
-            content()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+                    .background(
+                        LocalAirCodeColors.current.raisedSurface,
+                        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                    )
+                    .clickable(onClick = {})
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 20.dp, bottom = 32.dp)
+            ) {
+                AirText(title, style = AirTypography.titleMedium, color = LocalAirCodeColors.current.textPrimary)
+                Spacer(Modifier.height(12.dp))
+                content()
+            }
         }
     }
 }
