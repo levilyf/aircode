@@ -275,11 +275,12 @@ fun AgentWorkspaceScreen(
                             InputStreamReader(stream).use { reader ->
                                 val output = StringBuilder()
                                 val buffer = CharArray(4096)
-                                var count: Int
-                                while (output.length <= 64 * 1024 && reader.read(buffer).also { count = it } > 0) {
+                                var count = reader.read(buffer)
+                                while (count > 0 && output.length <= 64 * 1024) {
                                     output.append(buffer, 0, minOf(count, 64 * 1024 + 1 - output.length))
+                                    if (output.length > 64 * 1024) error("Text attachments must be 64 KB or smaller")
+                                    count = reader.read(buffer)
                                 }
-                                if (output.length > 64 * 1024) error("Text attachments must be 64 KB or smaller")
                                 output.toString()
                             }
                         } ?: error("Could not read selected file")
