@@ -181,7 +181,7 @@ fun HomeScreen(
                                 color = ext.textPrimary
                             )
                             if (query.isBlank()) {
-                                Text(
+                                AirText(
                                     "Conversations appear here after you start working.",
                                     style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
                                     color = ext.textSecondary
@@ -216,7 +216,7 @@ fun HomeScreen(
                         Image(Icons.Rounded.Add, "New task", colorFilter = ColorFilter.tint(ext.textPrimary))
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text("Start a new conversation", color = ext.textSecondary)
+                    AirText("Start a new conversation", color = ext.textSecondary)
                 }
             }
         }
@@ -251,7 +251,7 @@ fun HomeScreen(
                         onOpenTask(task.id)
                     }
                 }
-                if (shown.isEmpty()) Text("No titles match", color = ext.textSecondary)
+                if (shown.isEmpty()) AirText("No titles match", color = ext.textSecondary)
             }
             HomeSort.entries.forEach { option ->
                 SheetItem(option.label, option == sort) { sort = option }
@@ -307,7 +307,7 @@ private fun AirSearchField(value: String, onValueChange: (String) -> Unit, place
             textStyle = androidx.compose.ui.text.TextStyle(color = colors.textPrimary, fontSize = 15.sp),
             modifier = Modifier.weight(1f),
             decorationBox = { inner ->
-                if (value.isEmpty()) Text(placeholder, color = colors.textSecondary, fontSize = 15.sp)
+                if (value.isEmpty()) AirText(placeholder, color = colors.textSecondary, fontSize = 15.sp)
                 inner()
             }
         )
@@ -332,7 +332,7 @@ private fun HomeSheet(
             ) {
                 Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(LocalAirCodeColors.current.hairlineBorder))
                 Spacer(Modifier.height(18.dp))
-                Text(title, color = LocalAirCodeColors.current.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                AirText(title, color = LocalAirCodeColors.current.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(12.dp))
                 content()
             }
@@ -346,8 +346,8 @@ private fun SheetItem(label: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (selected) Text("✓")
+        AirText(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (selected) AirText("✓")
     }
 }
 
@@ -377,7 +377,7 @@ private fun ConversationRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-            Text(task.title, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            AirText(task.title, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (task.status == TaskStatus.RUNNING) {
                     androidx.compose.foundation.Canvas(Modifier.size(14.dp)) {
@@ -411,7 +411,7 @@ private fun ConversationRow(
                             .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp)).clickable { menu = false; onTogglePin() }
                             .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
-                    ) { Text(if (task.isPinned) "Unpin" else "Pin", color = ext.textPrimary) }
+                    ) { AirText(if (task.isPinned) "Unpin" else "Pin", color = ext.textPrimary) }
                 }
             }
         }
