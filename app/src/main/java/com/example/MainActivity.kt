@@ -36,6 +36,7 @@ import com.example.ui.screens.ProjectExplorerScreen
 import com.example.ui.screens.ProjectsScreen
 import com.example.ui.screens.ReviewChangesScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SubagentsScreen
 import com.example.ui.screens.TerminalScreen
 import com.example.ui.theme.AirCodeTheme
 
@@ -178,6 +179,15 @@ fun AirCodeAppRoot(
                     )
                 }
 
+                composable<AirCodeRoute.Subagents> { entry ->
+                    val route = entry.toRoute<AirCodeRoute.Subagents>()
+                    val task by vm.observeTask(route.taskId).collectAsStateWithLifecycle(initialValue = null)
+                    SubagentsScreen(
+                        taskTitle = task?.title ?: "Conversation",
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
                 composable<AirCodeRoute.Projects> {
                     val projects by vm.projects.collectAsStateWithLifecycle()
                     val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
@@ -291,7 +301,8 @@ fun AirCodeAppRoot(
                         onOpenExplorer = { pid -> navController.navigate(AirCodeRoute.ProjectExplorer(pid)) },
                         onOpenEditor = { pid -> navController.navigate(AirCodeRoute.CodeEditor(pid)) },
                         onOpenTerminal = { pid -> navController.navigate(AirCodeRoute.Terminal(pid)) },
-                        onTogglePin = { task?.let { vm.toggleTaskPinned(it.id, it.isPinned) } }
+                        onTogglePin = { task?.let { vm.toggleTaskPinned(it.id, it.isPinned) } },
+                        onOpenSubagents = { navController.navigate(AirCodeRoute.Subagents(route.taskId)) }
                     )
                 }
 
