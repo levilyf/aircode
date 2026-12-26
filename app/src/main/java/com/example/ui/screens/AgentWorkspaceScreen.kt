@@ -44,15 +44,9 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -91,6 +85,7 @@ import com.example.data.local.TimelineRole
 import com.example.runtime.AgentApprovalRequest
 import com.example.ui.components.AirThinking
 import com.example.ui.components.AirButton
+import com.example.ui.components.AirIconButton
 import com.example.ui.components.AirButtonStyle
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
@@ -186,8 +181,12 @@ fun AgentWorkspaceScreen(
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("workspace_back_button")) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = ext.textPrimary)
+            AirIconButton(
+                contentDescription = "Back",
+                onClick = onBack,
+                modifier = Modifier.testTag("workspace_back_button")
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = ext.textPrimary)
             }
             Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(
@@ -230,11 +229,12 @@ fun AgentWorkspaceScreen(
             }
 
             Box {
-                IconButton(
+                AirIconButton(
+                    contentDescription = "More options",
                     onClick = { showMenu = true },
                     modifier = Modifier.testTag("workspace_more_button")
                 ) {
-                    Icon(Icons.Rounded.MoreVert, "More options", tint = ext.textPrimary)
+                    Icon(Icons.Rounded.MoreVert, null, tint = ext.textPrimary)
                 }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     @Composable
