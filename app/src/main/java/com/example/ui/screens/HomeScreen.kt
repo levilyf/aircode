@@ -1,6 +1,12 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,19 +42,8 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,11 +55,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import com.example.data.local.AgentTaskEntity
 import com.example.data.local.ProjectEntity
 import com.example.data.local.TaskStatus
 import com.example.ui.TaskFilter
 import com.example.ui.components.AirCodeMark
+import com.example.ui.components.AirButton
+import com.example.ui.components.AirButtonStyle
+import com.example.ui.components.AirIconButton
+import com.example.ui.components.AirSelectorPill
 import com.example.ui.components.formatRelativeTime
 import com.example.ui.theme.LocalAirCodeColors
 
@@ -119,7 +121,7 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (ext.isDark) Color(0xFF101318) else Color(0xFFF4F6FA))
             .statusBarsPadding(),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -135,40 +137,23 @@ fun HomeScreen(
                 AirCodeMark(size = 36.dp)
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
-                    Surface(
+                    AirSelectorPill(
+                        label = workspaceName,
                         onClick = { workspaceSheet = true },
-                        shape = CircleShape,
-                        color = ext.insetSurface,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("home_workspace_selector")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                workspaceName,
-                                color = ext.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(20.dp), ext.textSecondary)
-                        }
-                    }
+                        modifier = Modifier.testTag("home_workspace_selector"),
+                        trailing = { Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), ext.textSecondary) }
+                    )
                 }
-                IconButton(onClick = { sortSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
+                AirIconButton("Sort and search", { sortSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
                     Icon(Icons.Outlined.FilterList, "Sort and search", tint = ext.textPrimary)
                 }
-                IconButton(onClick = onOpenSettings) {
+                AirIconButton("Profile", onOpenSettings) {
                     Icon(Icons.Outlined.Person, "Profile", tint = ext.textPrimary)
                 }
             }
 
             if (!hasAnyCredential) {
-                TextButton(onClick = onOpenSettings, modifier = Modifier.testTag("setup_api_key_banner")) {
-                    Text("Add a model provider key to start")
-                }
+                AirButton("Add a model provider key to start", onOpenSettings, style = AirButtonStyle.SECONDARY, modifier = Modifier.testTag("setup_api_key_banner"))
             }
 
             LazyColumn(
@@ -200,7 +185,7 @@ fun HomeScreen(
                                     color = ext.textSecondary
                                 )
                                 Spacer(Modifier.height(16.dp))
-                                Button(onClick = { onOpenNewTask("") }) { Text("Create a conversation") }
+                                AirButton("Create a conversation", { onOpenNewTask("") })
                             }
                         }
                     }
@@ -216,12 +201,10 @@ fun HomeScreen(
             }
 
             // Prompt box: opens the new task screen.
-            Surface(
-                onClick = { onOpenNewTask("") },
-                shape = RoundedCornerShape(24.dp),
-                color = ext.raisedSurface,
-                border = BorderStroke(1.dp, ext.hairlineBorder),
-                modifier = Modifier.fillMaxWidth().testTag("home_quick_prompt")
+            Box(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    .background(ext.raisedSurface).border(1.dp, ext.hairlineBorder, RoundedCornerShape(24.dp))
+                    .clickable(onClick = { onOpenNewTask("") }).testTag("home_quick_prompt")
             ) {
                 Row(
                     modifier = Modifier.padding(4.dp).heightIn(min = 48.dp),
@@ -257,14 +240,7 @@ fun HomeScreen(
     if (sortSheet) {
         // Search text is cleared when the sheet closes; the list keeps the sort.
         HomeSheet("Sort and search", onDismiss = { sortSheet = false; query = "" }) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Search titles") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+            AirSearchField(query, { query = it }, "Search titles")
             if (query.isNotBlank()) {
                 shown.forEach { task ->
                     SheetItem(task.title, false) {
@@ -282,24 +258,53 @@ fun HomeScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+
+@Composable
+private fun AirSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    val colors = LocalAirCodeColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(colors.insetSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            cursorBrush = SolidColor(colors.accentBlue),
+            textStyle = androidx.compose.ui.text.TextStyle(color = colors.textPrimary, fontSize = 15.sp),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                if (value.isEmpty()) Text(placeholder, color = colors.textSecondary, fontSize = 15.sp)
+                inner()
+            }
+        )
+    }
+}
+
 @Composable
 private fun HomeSheet(
     title: String,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(12.dp))
-            content()
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)), contentAlignment = Alignment.BottomCenter) {
+            Column(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .background(LocalAirCodeColors.current.raisedSurface).navigationBarsPadding()
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 24.dp)
+            ) {
+                Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(LocalAirCodeColors.current.hairlineBorder))
+                Spacer(Modifier.height(18.dp))
+                Text(title, color = LocalAirCodeColors.current.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(12.dp))
+                content()
+            }
         }
     }
 }
@@ -307,7 +312,7 @@ private fun HomeSheet(
 @Composable
 private fun SheetItem(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -344,7 +349,9 @@ private fun ConversationRow(
             Text(task.title, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (task.status == TaskStatus.RUNNING) {
-                    CircularProgressIndicator(Modifier.size(14.dp), color = ext.accentBlue, strokeWidth = 2.dp)
+                    androidx.compose.foundation.Canvas(Modifier.size(14.dp)) {
+                        drawArc(ext.accentBlue, -90f, 260f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                    }
                 } else {
                     Icon(
                         if (task.isPinned) Icons.Rounded.PushPin else Icons.Outlined.Folder,
@@ -367,11 +374,15 @@ private fun ConversationRow(
             IconButton(onClick = { menu = true }, modifier = Modifier.testTag("pin_task_${task.id}")) {
                 Icon(Icons.Rounded.MoreVert, "More options", tint = ext.textSecondary)
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text(if (task.isPinned) "Unpin" else "Pin") },
-                    onClick = { menu = false; onTogglePin() }
-                )
+            if (menu) {
+                Popup(alignment = Alignment.TopEnd, onDismissRequest = { menu = false }, properties = PopupProperties(focusable = true)) {
+                    Row(
+                        modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(14.dp)).background(ext.raisedSurface)
+                            .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp)).clickable { menu = false; onTogglePin() }
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) { Text(if (task.isPinned) "Unpin" else "Pin", color = ext.textPrimary) }
+                }
             }
         }
     }
