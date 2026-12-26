@@ -216,7 +216,7 @@ fun NewTaskScreen(
             .background(if (ext.isDark) Color(0xFF111419) else Color(0xFFF8FAFC))
             .background(
                 Brush.verticalGradient(
-                    0.55f to if (ext.isDark) Color(0xFF111419) else Color(0xFFF8FAFC),
+                    0.55f to (if (ext.isDark) Color(0xFF111419) else Color(0xFFF8FAFC)),
                     1f to ext.accentBlueTint
                 )
             )
