@@ -40,7 +40,8 @@ import com.example.ui.theme.LocalAirCodeColors
 enum class AirButtonStyle {
     PRIMARY,
     SECONDARY,
-    QUIET
+    QUIET,
+    DANGER
 }
 
 @Composable
@@ -56,11 +57,13 @@ fun AirButton(
         AirButtonStyle.PRIMARY -> colors.accentBlue
         AirButtonStyle.SECONDARY -> colors.subtleSurface
         AirButtonStyle.QUIET -> Color.Transparent
+        AirButtonStyle.DANGER -> colors.statusDanger.copy(alpha = 0.12f)
     }
     val foreground = when (style) {
         AirButtonStyle.PRIMARY -> if (colors.isDark) Color(0xFF08182B) else Color.White
         AirButtonStyle.SECONDARY -> colors.textPrimary
         AirButtonStyle.QUIET -> colors.accentBlue
+        AirButtonStyle.DANGER -> colors.statusDanger
     }
     val shape = RoundedCornerShape(16.dp)
 
@@ -70,7 +73,7 @@ fun AirButton(
             .clip(shape)
             .background(background.copy(alpha = if (enabled) 1f else 0.42f))
             .then(
-                if (style == AirButtonStyle.SECONDARY) {
+                if (style == AirButtonStyle.SECONDARY || style == AirButtonStyle.DANGER) {
                     Modifier.border(1.dp, colors.hairlineBorder, shape)
                 } else Modifier
             )
