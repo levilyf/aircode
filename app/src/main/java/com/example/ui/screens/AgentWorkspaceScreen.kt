@@ -75,6 +75,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,7 +98,9 @@ import com.example.workspace.WorkspaceDiffReport
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.highlightedCodeBlock
 import com.mikepenz.markdown.compose.elements.highlightedCodeFence
-import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.compose.Markdown
+import com.mikepenz.markdown.model.DefaultMarkdownColors
+import com.mikepenz.markdown.model.DefaultMarkdownTypography
 import com.mikepenz.markdown.model.rememberMarkdownState
 import com.mikepenz.markdown.model.rememberStreamingMarkdownState
 import kotlinx.coroutines.launch
@@ -781,6 +787,36 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
 private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
     val ext = LocalAirCodeColors.current
     val clipboard = LocalClipboardManager.current
+    val markdownColors = remember(ext) {
+        DefaultMarkdownColors(
+            text = ext.textPrimary,
+            codeBackground = ext.insetSurface,
+            inlineCodeBackground = ext.subtleSurface,
+            dividerColor = ext.hairlineBorder,
+            tableBackground = ext.subtleSurface
+        )
+    }
+    val bodyStyle = TextStyle(color = ext.textPrimary, fontSize = 14.sp, lineHeight = 22.sp)
+    val markdownTypography = remember(ext) {
+        DefaultMarkdownTypography(
+            h1 = bodyStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
+            h2 = bodyStyle.copy(fontSize = 21.sp, fontWeight = FontWeight.SemiBold),
+            h3 = bodyStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+            h4 = bodyStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+            h5 = bodyStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+            h6 = bodyStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+            text = bodyStyle,
+            code = bodyStyle.copy(fontFamily = CodeFontFamily, fontSize = 12.sp, lineHeight = 18.sp),
+            inlineCode = bodyStyle.copy(fontFamily = CodeFontFamily, fontSize = 13.sp),
+            quote = bodyStyle.copy(color = ext.textSecondary),
+            paragraph = bodyStyle,
+            ordered = bodyStyle,
+            bullet = bodyStyle,
+            list = bodyStyle,
+            textLink = TextLinkStyles(style = SpanStyle(color = ext.accentBlue, textDecoration = TextDecoration.Underline)),
+            table = bodyStyle
+        )
+    }
     val codeComponents = remember {
         markdownComponents(
             codeBlock = highlightedCodeBlock,
@@ -839,12 +875,16 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
                 )
                 Markdown(
                     markdownState = markdownState,
+                    colors = markdownColors,
+                    typography = markdownTypography,
                     components = codeComponents,
                     modifier = Modifier.fillMaxWidth()
                 )
             } else {
                 Markdown(
                     streamingMarkdownState = streamingMarkdownState,
+                    colors = markdownColors,
+                    typography = markdownTypography,
                     components = codeComponents,
                     modifier = Modifier.fillMaxWidth()
                 )
