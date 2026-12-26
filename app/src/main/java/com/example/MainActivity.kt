@@ -123,11 +123,14 @@ fun AirCodeAppRoot(
                             navController.navigate(AirCodeRoute.AgentWorkspace(taskId))
                         },
                         onTogglePin = { task -> vm.toggleTaskPinned(task.id, task.isPinned) },
+                        onArchiveTask = { task -> vm.archiveTask(task.id) },
+                        onDeleteTask = { task -> vm.deleteTask(task.id) },
+                        onRenameTask = { task, title -> vm.renameTask(task.id, title) },
                         onOpenNewTask = { prompt ->
                             navController.navigate(
                                 AirCodeRoute.NewTask(
                                     initialPrompt = prompt,
-                                    projectId = workspaceFilterId ?: settings.activeProjectId
+                                    projectId = workspaceFilterId
                                 )
                             )
                         },
@@ -136,7 +139,7 @@ fun AirCodeAppRoot(
                                 launchSingleTop = true
                             }
                         },
-                        onOpenSettings = {
+                        onOpenProfile = {
                             navController.navigate(AirCodeRoute.Profile) {
                                 launchSingleTop = true
                             }
@@ -149,6 +152,11 @@ fun AirCodeAppRoot(
                         onBack = { navController.popBackStack() },
                         onOpenSettings = {
                             navController.navigate(AirCodeRoute.Settings) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenArchived = {
+                            navController.navigate(AirCodeRoute.ArchivedConversations) {
                                 launchSingleTop = true
                             }
                         }
