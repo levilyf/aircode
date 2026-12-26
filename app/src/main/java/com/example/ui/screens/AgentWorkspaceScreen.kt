@@ -644,17 +644,21 @@ fun AgentWorkspaceScreen(
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
-                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp, max = 144.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (composerText.isEmpty()) {
                         AirText(
-                            text = if (isRunning) "Steer or ask" else "Reply",
+                            text = if (isRunning) "Steer or ask" else "Reply to the agent...",
                             style = AgentWorkspaceTypography.bodyLarge,
                             color = ext.textSecondary
                         )
@@ -662,32 +666,44 @@ fun AgentWorkspaceScreen(
                     BasicTextField(
                         value = composerText,
                         onValueChange = { composerText = it },
-                        textStyle = AgentWorkspaceTypography.bodyLarge.copy(color = ext.textPrimary),
+                        textStyle = AgentWorkspaceTypography.bodyLarge.copy(
+                            color = ext.textPrimary,
+                            lineHeight = 24.sp
+                        ),
                         cursorBrush = SolidColor(ext.accentBlue),
                         maxLines = 5,
-                        modifier = Modifier.fillMaxWidth().testTag("workspace_composer_input")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp, max = 144.dp)
+                            .verticalScroll(rememberScrollState())
+                            .testTag("workspace_composer_input")
                     )
                 }
 
                 val showStop = isRunning && composerText.isBlank()
                 val enabled = showStop || composerText.isNotBlank()
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(if (enabled) ext.accentBlue else ext.subtleSurface)
-                        .clickable(enabled = enabled) {
-                            if (showStop) {
-                                onStopRun()
-                            } else {
-                                onSendFollowUp(composerText)
-                                composerText = ""
-                                follow = true
-                            }
-                        }
-                        .testTag(if (showStop) "workspace_stop_button" else "workspace_send_button")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(if (enabled) ext.accentBlue else ext.subtleSurface)
+                            .clickable(enabled = enabled) {
+                                if (showStop) {
+                                    onStopRun()
+                                } else {
+                                    onSendFollowUp(composerText)
+                                    composerText = ""
+                                    follow = true
+                                }
+                            }
+                            .testTag(if (showStop) "workspace_stop_button" else "workspace_send_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
                         AirIcon(
                             imageVector = if (showStop) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
                             contentDescription = if (showStop) "Stop run" else "Send",
