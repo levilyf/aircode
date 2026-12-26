@@ -71,7 +71,7 @@ fun AirButton(
         modifier = modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
             .clip(shape)
-            .background(background.copy(alpha = if (enabled) 1f else 0.42f))
+            .background(background.copy(alpha = background.alpha * if (enabled) 1f else 0.42f))
             .then(
                 if (style == AirButtonStyle.SECONDARY || style == AirButtonStyle.DANGER) {
                     Modifier.border(1.dp, colors.hairlineBorder, shape)
