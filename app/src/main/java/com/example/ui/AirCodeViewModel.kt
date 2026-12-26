@@ -182,14 +182,9 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteTask(taskId: String) {
         viewModelScope.launch {
-            val task = taskDao.getById(taskId)
-            if (task?.status == TaskStatus.RUNNING || task?.status == TaskStatus.WAITING_APPROVAL) {
-                coordinator.stopTask(taskId).onFailure {
-                    _uiNotice.value = it.message ?: "Could not stop the agent; conversation was not deleted"
-                    return@launch
-                }
+            coordinator.deleteTask(taskId).onFailure {
+                _uiNotice.value = it.message ?: "Could not delete conversation"
             }
-            taskDao.deleteById(taskId)
         }
     }
 
