@@ -94,6 +94,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.security.ApprovalPolicy
 import com.example.data.local.AgentTaskEntity
 import com.example.data.local.ChatTimelineEntity
 import com.example.data.local.ProjectEntity
@@ -224,9 +225,11 @@ fun AgentWorkspaceScreen(
     project: ProjectEntity?,
     timeline: List<ChatTimelineEntity>,
     pendingApproval: AgentApprovalRequest?,
+    approvalPolicy: ApprovalPolicy,
     diffReport: WorkspaceDiffReport?,
     onBack: () -> Unit,
     onSendFollowUp: (String) -> Unit,
+    onUpdateApprovalPolicy: (ApprovalPolicy) -> Unit,
     onStopRun: () -> Unit,
     onApprove: (String, Boolean) -> Unit,
     onOpenReviewChanges: (String) -> Unit,
@@ -245,6 +248,7 @@ fun AgentWorkspaceScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showPermissionMenu by remember { mutableStateOf(false) }
     var renameTitle by rememberSaveable(task?.id) { mutableStateOf(task?.title.orEmpty()) }
     var follow by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
@@ -685,8 +689,34 @@ fun AgentWorkspaceScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    val permissionLabel = when (approvalPolicy) {
+                        ApprovalPolicy.ASK_BASH -> "Ask before risky commands"
+                        ApprovalPolicy.ASK_ALL -> "Ask before every change"
+                        ApprovalPolicy.AUTO_ALL -> "Allow agent tools"
+                    }
+                    AirWorkspaceSurface(
+                        shape = CircleShape,
+                        color = ext.subtleSurface,
+                        border = BorderStroke(1.dp, ext.hairlineBorder),
+                        onClick = { showPermissionMenu = true },
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .testTag("workspace_permission_selector")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AirIcon(Icons.Outlined.Shield, null, tint = ext.textSecondary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            AirText(permissionLabel, style = AgentWorkspaceTypography.labelSmall, color = ext.textPrimary, maxLines = 1)
+                            Spacer(Modifier.width(4.dp))
+                            AirIcon(Icons.Rounded.KeyboardArrowDown, null, tint = ext.textSecondary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+
                     Box(
                         modifier = Modifier
                             .size(48.dp)
@@ -710,6 +740,60 @@ fun AgentWorkspaceScreen(
                             tint = if (enabled) Color.White else ext.textSecondary,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+                }
+
+                if (showPermissionMenu) {
+                    Dialog(onDismissRequest = { showPermissionMenu = false }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(ext.raisedSurface)
+                                .border(1.dp, ext.hairlineBorder, RoundedCornerShape(20.dp))
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AirText("Execution permissions", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
+                            AirText(
+                                "This changes which agent tools require approval. Android sandbox and granted workspace access still apply.",
+                                style = AgentWorkspaceTypography.bodySmall,
+                                color = ext.textSecondary
+                            )
+                            @Composable
+                            fun policyOption(policy: ApprovalPolicy, title: String, detail: String) {
+                                AirWorkspaceSurface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (approvalPolicy == policy) ext.accentBlueTint else ext.subtleSurface,
+                                    border = BorderStroke(1.dp, if (approvalPolicy == policy) ext.accentBlue.copy(alpha = 0.35f) else ext.hairlineBorder),
+                                    onClick = {
+                                        showPermissionMenu = false
+                                        onUpdateApprovalPolicy(policy)
+                                    },
+                                    modifier = Modifier.fillMaxWidth().testTag("permission_option_${policy.name.lowercase()}")
+                                ) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        AirText(title, style = AgentWorkspaceTypography.labelLarge, color = ext.textPrimary)
+                                        AirText(detail, style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary)
+                                    }
+                                }
+                            }
+                            policyOption(
+                                ApprovalPolicy.ASK_BASH,
+                                "Ask before risky commands",
+                                "File reads and edits are allowed; shell commands need approval."
+                            )
+                            policyOption(
+                                ApprovalPolicy.ASK_ALL,
+                                "Ask before every change",
+                                "Request approval for shell commands and file writes or edits."
+                            )
+                            policyOption(
+                                ApprovalPolicy.AUTO_ALL,
+                                "Allow agent tools",
+                                "Run supported tools without approval prompts. Platform limits still apply."
+                            )
+                        }
                     }
                 }
             }
