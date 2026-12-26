@@ -65,7 +65,7 @@ import com.example.workspace.FileDiffSummary
 import com.example.workspace.WorkspaceDiffReport
 
 
-private object AirTypography {
+private object ReviewTypography {
     val titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
     val titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
     val bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
@@ -184,7 +184,7 @@ fun ReviewChangesScreen(
             Spacer(modifier = Modifier.width(8.dp))
             AirText(
                 text = "Review Changes",
-                style = AirTypography.titleLarge,
+                style = ReviewTypography.titleLarge,
                 color = ext.textPrimary,
                 modifier = Modifier.weight(1f)
             )
@@ -201,7 +201,7 @@ fun ReviewChangesScreen(
             ) {
                 AirText(
                     text = "Read-only preview. Changes are compared with Git HEAD and may include edits made before this task.",
-                    style = AirTypography.bodySmall,
+                    style = ReviewTypography.bodySmall,
                     color = ext.textSecondary,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                 )
@@ -224,7 +224,7 @@ fun ReviewChangesScreen(
                 ) {
                     AirText(
                         text = if (files.size == 1) "1 file changed" else "${files.size} files changed",
-                        style = AirTypography.titleMedium,
+                        style = ReviewTypography.titleMedium,
                         color = ext.textPrimary,
                         modifier = Modifier.weight(1f)
                     )
@@ -232,7 +232,7 @@ fun ReviewChangesScreen(
                         AirText(
                             text = "+${diffReport.totalAdditions}",
                             fontFamily = CodeFontFamily,
-                            style = AirTypography.labelMedium,
+                            style = ReviewTypography.labelMedium,
                             color = ext.diffAddedText,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -240,7 +240,7 @@ fun ReviewChangesScreen(
                         AirText(
                             text = "-${diffReport.totalDeletions}",
                             fontFamily = CodeFontFamily,
-                            style = AirTypography.labelMedium,
+                            style = ReviewTypography.labelMedium,
                             color = ext.diffDeletedText,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -270,7 +270,7 @@ fun ReviewChangesScreen(
                                 noGit -> "Git is not initialized"
                                 else -> "Working tree clean"
                             },
-                            style = AirTypography.titleLarge,
+                            style = ReviewTypography.titleLarge,
                             color = ext.textPrimary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -280,7 +280,7 @@ fun ReviewChangesScreen(
                                 noGit -> "Initialize Git in this project to inspect its changes."
                                 else -> "No uncommitted edits in ${project?.name ?: "this workspace"}."
                             },
-                            style = AirTypography.bodyMedium,
+                            style = ReviewTypography.bodyMedium,
                             color = ext.textSecondary
                         )
                     }
@@ -324,7 +324,7 @@ private fun ExpandableFileDiffCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AirText(
                             text = fileName,
-                            style = AirTypography.titleMedium,
+                            style = ReviewTypography.titleMedium,
                             color = ext.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -333,7 +333,7 @@ private fun ExpandableFileDiffCard(
                         DiffSurface(shape = RoundedCornerShape(6.dp), color = ext.subtleSurface) {
                             AirText(
                                 text = diff.changeType,
-                                style = AirTypography.labelSmall,
+                                style = ReviewTypography.labelSmall,
                                 color = ext.textSecondary,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
@@ -342,7 +342,7 @@ private fun ExpandableFileDiffCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     AirText(
                         text = diff.relativePath,
-                        style = AirTypography.bodySmall,
+                        style = ReviewTypography.bodySmall,
                         color = ext.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -352,7 +352,7 @@ private fun ExpandableFileDiffCard(
                 AirText(
                     text = "+${diff.additions}",
                     fontFamily = CodeFontFamily,
-                    style = AirTypography.labelMedium,
+                    style = ReviewTypography.labelMedium,
                     color = ext.diffAddedText,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -360,7 +360,7 @@ private fun ExpandableFileDiffCard(
                 AirText(
                     text = "-${diff.deletions}",
                     fontFamily = CodeFontFamily,
-                    style = AirTypography.labelMedium,
+                    style = ReviewTypography.labelMedium,
                     color = ext.diffDeletedText,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -450,7 +450,7 @@ private fun ExpandableFileDiffCard(
                             Spacer(modifier = Modifier.width(8.dp))
                             AirText(
                                 text = "View File",
-                                style = AirTypography.titleMedium,
+                                style = ReviewTypography.titleMedium,
                                 color = ext.accentBlue,
                                 modifier = Modifier.weight(1f)
                             )
