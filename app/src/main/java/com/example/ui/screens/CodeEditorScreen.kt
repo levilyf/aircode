@@ -72,7 +72,7 @@ import com.example.ui.components.AirIconButton
 import com.example.ui.components.AirDivider
 
 
-private object AirTypography {
+private object CodeEditorTypography {
     val titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
     val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
     val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
@@ -184,7 +184,7 @@ fun CodeEditorScreen(
             Column(modifier = Modifier.weight(1f)) {
                 AirText(
                     text = activeTab?.name ?: "Code Editor",
-                    style = AirTypography.titleMedium,
+                    style = CodeEditorTypography.titleMedium,
                     color = ext.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -192,7 +192,7 @@ fun CodeEditorScreen(
                 if (activeTab != null) {
                     AirText(
                         text = activeTab.path,
-                        style = AirTypography.labelSmall,
+                        style = CodeEditorTypography.labelSmall,
                         color = ext.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -328,7 +328,7 @@ fun CodeEditorScreen(
                 Spacer(modifier = Modifier.width(10.dp))
                 AirText(
                     text = "$matchCount matches",
-                    style = AirTypography.labelMedium,
+                    style = CodeEditorTypography.labelMedium,
                     color = ext.textSecondary
                 )
             }
@@ -353,7 +353,7 @@ fun CodeEditorScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     AirText(
                         text = "No file open",
-                        style = AirTypography.titleMedium,
+                        style = CodeEditorTypography.titleMedium,
                         color = ext.textPrimary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
