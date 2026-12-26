@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -85,6 +86,8 @@ import com.example.data.local.TaskStatus
 import com.example.data.local.TimelineRole
 import com.example.runtime.AgentApprovalRequest
 import com.example.ui.components.AirThinking
+import com.example.ui.components.AirButton
+import com.example.ui.components.AirButtonStyle
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
 import com.example.workspace.WorkspaceDiffReport
@@ -126,12 +129,18 @@ fun AgentWorkspaceScreen(
     onOpenEditor: (String) -> Unit,
     onOpenTerminal: (String) -> Unit,
     onTogglePin: () -> Unit,
+    onRenameTask: (String) -> Unit,
+    onArchiveTask: () -> Unit,
+    onDeleteTask: () -> Unit,
     onOpenSubagents: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
     var composerText by rememberSaveable { mutableStateOf("") }
     var showMenu by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var renameTitle by rememberSaveable(task?.id) { mutableStateOf(task?.title.orEmpty()) }
     var follow by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -247,6 +256,28 @@ fun AgentWorkspaceScreen(
                             onTogglePin()
                         }
                     )
+                    DropdownMenuItem(
+                        text = { Text("Rename conversation") },
+                        onClick = {
+                            showMenu = false
+                            renameTitle = task?.title.orEmpty()
+                            showRenameDialog = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Archive conversation") },
+                        onClick = {
+                            showMenu = false
+                            onArchiveTask()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete conversation", color = ext.statusDanger) },
+                        onClick = {
+                            showMenu = false
+                            showDeleteDialog = true
+                        }
+                    )
                 }
             }
         }
@@ -359,6 +390,72 @@ fun AgentWorkspaceScreen(
                         Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), ext.textPrimary)
                         Spacer(Modifier.width(6.dp))
                         Text("Latest", style = MaterialTheme.typography.labelLarge, color = ext.textPrimary)
+                    }
+                }
+            }
+        }
+
+        if (showRenameDialog) {
+            Dialog(onDismissRequest = { showRenameDialog = false }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ext.raisedSurface, RoundedCornerShape(24.dp))
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Rename conversation", style = MaterialTheme.typography.titleMedium, color = ext.textPrimary)
+                    BasicTextField(
+                        value = renameTitle,
+                        onValueChange = { renameTitle = it },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = ext.textPrimary, fontSize = 16.sp),
+                        cursorBrush = SolidColor(ext.accentBlue),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ext.insetSurface, RoundedCornerShape(12.dp))
+                            .padding(14.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                        AirButton("Cancel", onClick = { showRenameDialog = false }, style = AirButtonStyle.QUIET)
+                        AirButton(
+                            "Save",
+                            onClick = {
+                                onRenameTask(renameTitle.trim())
+                                showRenameDialog = false
+                            },
+                            enabled = renameTitle.isNotBlank()
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showDeleteDialog) {
+            Dialog(onDismissRequest = { showDeleteDialog = false }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ext.raisedSurface, RoundedCornerShape(24.dp))
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Delete conversation?", style = MaterialTheme.typography.titleMedium, color = ext.textPrimary)
+                    Text(
+                        "This permanently deletes the conversation and its history. Project files are not deleted.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ext.textSecondary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                        AirButton("Cancel", onClick = { showDeleteDialog = false }, style = AirButtonStyle.QUIET)
+                        AirButton(
+                            "Delete",
+                            onClick = {
+                                onDeleteTask()
+                                showDeleteDialog = false
+                            },
+                            style = AirButtonStyle.DANGER
+                        )
                     }
                 }
             }
