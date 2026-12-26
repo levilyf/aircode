@@ -313,6 +313,7 @@ fun AirCodeAppRoot(
                         onBack = { navController.popBackStack() },
                         onSendFollowUp = { msg -> vm.sendFollowUp(route.taskId, msg) },
                         onUpdateApprovalPolicy = vm::updateApprovalPolicy,
+                        onAttachmentError = vm::showUiNotice,
                         onStopRun = { vm.stopTask(route.taskId) },
                         onApprove = vm::respondToApproval,
                         onOpenReviewChanges = { pid -> navController.navigate(AirCodeRoute.ReviewChanges(pid, route.taskId)) },
