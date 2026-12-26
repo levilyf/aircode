@@ -155,6 +155,11 @@ fun AirCodeAppRoot(
                             navController.navigate(AirCodeRoute.Profile) {
                                 launchSingleTop = true
                             }
+                        },
+                        onOpenSettings = {
+                            navController.navigate(AirCodeRoute.Settings) {
+                                launchSingleTop = true
+                            }
                         }
                     )
                 }
