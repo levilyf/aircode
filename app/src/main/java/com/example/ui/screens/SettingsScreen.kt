@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -62,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.security.AppSettings
 import com.example.data.security.ApprovalPolicy
@@ -279,7 +282,7 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).padding(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AirIconAirButton(onClick = { if (category != null) category = null else backDispatcher?.onBackPressed() }) {
+            AirIconButton(contentDescription = "Back", onClick = { if (category != null) category = null else backDispatcher?.onBackPressed() }) {
                 AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = ext.textPrimary)
             }
             AirText(
@@ -319,12 +322,14 @@ fun SettingsScreen(
                         )
                     }
                     SettingRow("Editor font size", "${settings.editorFontSizeSp}sp") {
-                        AirIconAirButton(
+                        AirIconButton(
+                            contentDescription = "Decrease editor font size",
                             onClick = { onUpdateFontSize(settings.editorFontSizeSp - 1) },
                             enabled = settings.editorFontSizeSp > 10,
                             modifier = Modifier.testTag("settings_font_decrease")
                         ) { AirText("\u2212", style = AirTypography.titleMedium) }
-                        AirIconAirButton(
+                        AirIconButton(
+                            contentDescription = "Increase editor font size",
                             onClick = { onUpdateFontSize(settings.editorFontSizeSp + 1) },
                             enabled = settings.editorFontSizeSp < 22,
                             modifier = Modifier.testTag("settings_font_increase")
@@ -335,7 +340,7 @@ fun SettingsScreen(
                             AirChoiceChip(
                                 selected = settings.editorTabSize == size,
                                 onClick = { onUpdateTabSize(size) },
-                                label = { AirText("$size") },
+                                label = "$size",
                                 modifier = Modifier.padding(start = 8.dp)
                             )
                         }
@@ -369,13 +374,14 @@ fun SettingsScreen(
                             modifier = Modifier.testTag("provider_row_${provider.id}"),
                             onClick = { editingProviderId = provider.id }
                         ) {
-                            AirAirButton(
+                            AirButton(
+                                label = if (active) "Active" else "Use",
                                 onClick = {
                                     val model = credential?.customModelId?.takeIf { it.isNotBlank() }
                                         ?: provider.defaultModels.first()
                                     onUpdateSelectedModel(provider.id, model)
                                 }
-                            ) { AirText(if (active) "Active" else "Use") }
+                            )
                         }
                     }
 
@@ -401,10 +407,11 @@ fun SettingsScreen(
                     }
 
                     if (credentials.isNotEmpty()) {
-                        AirAirButton(
+                        AirButton(
+                            label = "Clear all stored API keys",
                             onClick = { confirmClear = true },
                             modifier = Modifier.testTag("settings_clear_credentials_button")
-                        ) { AirText("Clear all stored API keys", color = ext.statusDanger) }
+                        )
                     }
                 }
 
@@ -419,21 +426,18 @@ fun SettingsScreen(
                         "Air Code Runtime",
                         runtimeStatusMessage + (runtimeNodeVersion?.let { " \u00b7 $it" } ?: "")
                     ) {
-                        AirAirButton(
+                        AirButton(
+                            label = when (runtimeStatus) {
+                                AgentRuntimeStatus.READY -> "Sync"
+                                AgentRuntimeStatus.ERROR -> "Retry"
+                                else -> "Initialize"
+                            },
                             onClick = onInitializeAgentRuntime,
                             enabled = runtimeStatus != AgentRuntimeStatus.EXTRACTING_ASSETS &&
                                 runtimeStatus != AgentRuntimeStatus.STARTING_NODE &&
                                 runtimeStatus != AgentRuntimeStatus.CONNECTING_IPC,
                             modifier = Modifier.testTag("settings_boot_runtime_button")
-                        ) {
-                            AirText(
-                                when (runtimeStatus) {
-                                    AgentRuntimeStatus.READY -> "Sync"
-                                    AgentRuntimeStatus.ERROR -> "Retry"
-                                    else -> "Initialize"
-                                }
-                            )
-                        }
+                        )
                     }
                     SettingRow(
                         "Open-source licences",
@@ -454,47 +458,43 @@ fun SettingsScreen(
         var baseUrl by remember(providerId) { mutableStateOf(existing?.baseUrl ?: "") }
         var customModel by remember(providerId) { mutableStateOf(existing?.customModelId ?: "") }
 
-        AlertDialog(
-            onDismissRequest = { editingProviderId = null },
-            title = { AirText("${provider.displayName} credentials") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AirText(
-                        "Encrypted with AndroidKeyStore. Never stored in plain text.",
-                        style = AirTypography.bodySmall,
-                        color = ext.textSecondary
-                    )
-                    CredentialField(
-                        value = apiKey,
-                        onValueChange = { apiKey = it },
-                        label = { AirText("API key") },
-                        placeholder = { AirText(provider.keyHint) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("credential_api_key_input")
-                    )
-                    if (provider.supportsCustomBaseUrl) {
-                        CredentialField(
-                            value = baseUrl,
-                            onValueChange = { baseUrl = it },
-                            label = { AirText("Base URL") },
-                            placeholder = { AirText("http://127.0.0.1:11434/v1") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        CredentialField(
-                            value = customModel,
-                            onValueChange = { customModel = it },
-                            label = { AirText("Model ID") },
-                            placeholder = { AirText("qwen2.5-coder:14b") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            },
-            confirmButton = {
+        SettingsDialog(
+            title = "${provider.displayName} credentials",
+            onDismiss = { editingProviderId = null }
+        ) {
+            AirText(
+                "Encrypted with AndroidKeyStore. Never stored in plain text.",
+                style = AirTypography.bodySmall,
+                color = ext.textSecondary
+            )
+            CredentialField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                label = "API key",
+                placeholder = provider.keyHint,
+                secret = true,
+                modifier = Modifier.fillMaxWidth().testTag("credential_api_key_input")
+            )
+            if (provider.supportsCustomBaseUrl) {
+                CredentialField(
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it },
+                    label = "Base URL",
+                    placeholder = "http://127.0.0.1:11434/v1",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                CredentialField(
+                    value = customModel,
+                    onValueChange = { customModel = it },
+                    label = "Model ID",
+                    placeholder = "qwen2.5-coder:14b",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                AirButton("Cancel", onClick = { editingProviderId = null }, style = AirButtonStyle.QUIET)
                 AirButton(
+                    "Save",
                     onClick = {
                         onSaveCredential(
                             ProviderCredential(
@@ -504,63 +504,48 @@ fun SettingsScreen(
                                 customModelId = customModel.trim()
                             )
                         )
-                        onUpdateSelectedModel(
-                            providerId,
-                            customModel.trim().ifBlank { provider.defaultModels.first() }
-                        )
+                        onUpdateSelectedModel(providerId, customModel.trim().ifBlank { provider.defaultModels.first() })
                         editingProviderId = null
                     },
                     modifier = Modifier.testTag("credential_save_button")
-                ) { AirText("Save") }
-            },
-            dismissButton = {
-                AirAirButton(onClick = { editingProviderId = null }) { AirText("Cancel") }
+                )
             }
-        )
+        }
     }
-
     if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { AirText("Clear stored API keys?") },
-            text = { AirText("This removes every saved provider key from this device.") },
-            confirmButton = {
-                AirAirButton(
+        SettingsDialog(title = "Clear stored API keys?", onDismiss = { confirmClear = false }) {
+            AirText("This removes every saved provider key from this device.", color = ext.textSecondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                AirButton("Cancel", onClick = { confirmClear = false }, style = AirButtonStyle.QUIET)
+                AirButton(
+                    "Clear keys",
                     onClick = {
                         onClearCredentials()
                         confirmClear = false
                     },
+                    style = AirButtonStyle.DANGER,
                     modifier = Modifier.testTag("confirm_clear_credentials_button")
-                ) { AirText("Clear keys", color = ext.statusDanger) }
-            },
-            dismissButton = {
-                AirAirButton(onClick = { confirmClear = false }) { AirText("Cancel") }
+                )
             }
-        )
+        }
     }
-
     if (showLicenses) {
         val licenseText = remember {
             runCatching {
                 context.resources.openRawResource(R.raw.third_party_agent_license)
-                    .bufferedReader().use { it.readAirText() }
+                    .bufferedReader().use { it.readText() }
             }.getOrDefault("MIT License \u2014 Copyright (c) 2026 Earendil Inc. (badlogic/pi-mono)")
         }
-        AlertDialog(
-            onDismissRequest = { showLicenses = false },
-            title = { AirText("Open-source licences") },
-            text = {
-                AirText(
-                    licenseText,
-                    fontFamily = CodeFontFamily,
-                    style = AirTypography.labelSmall,
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                )
-            },
-            confirmButton = {
-                AirAirButton(onClick = { showLicenses = false }) { AirText("Close") }
-            }
-        )
+        SettingsDialog(title = "Open-source licences", onDismiss = { showLicenses = false }) {
+            AirText(
+                licenseText,
+                fontFamily = CodeFontFamily,
+                style = AirTypography.labelSmall,
+                modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                color = ext.textSecondary
+            )
+            AirButton("Close", onClick = { showLicenses = false }, modifier = Modifier.align(Alignment.End))
+        }
     }
 }
 
@@ -582,7 +567,7 @@ private fun SettingRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .heightIn(min = 56.dp)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
