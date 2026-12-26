@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +77,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -883,6 +887,19 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
 private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
     val ext = LocalAirCodeColors.current
     val clipboard = LocalClipboardManager.current
+    val platformUriHandler = LocalUriHandler.current
+    val safeUriHandler = remember(platformUriHandler) {
+        UriHandler { uri ->
+            val parsed = Uri.parse(uri)
+            if (
+                (parsed.scheme.equals("https", ignoreCase = true) ||
+                    parsed.scheme.equals("http", ignoreCase = true)) &&
+                !parsed.host.isNullOrBlank()
+            ) {
+                platformUriHandler.openUri(uri)
+            }
+        }
+    }
     val markdownColors = remember(ext) {
         DefaultMarkdownColors(
             text = ext.textPrimary,
@@ -963,8 +980,9 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
             }
         }
 
-        if (entry.content.isNotBlank()) {
-            if (entry.isCompleted || !streamStateValid) {
+        CompositionLocalProvider(LocalUriHandler provides safeUriHandler) {
+            if (entry.content.isNotBlank()) {
+                if (entry.isCompleted || !streamStateValid) {
                 val markdownState = rememberMarkdownState(
                     content = entry.content,
                     retainState = true
@@ -986,12 +1004,13 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
                 )
             }
 
-            if (entry.isCompleted) {
-                AirIconButton(
-                    contentDescription = "Copy response",
-                    onClick = { clipboard.setText(AnnotatedString(entry.content)) }
-                ) {
-                    AirIcon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp), ext.textSecondary)
+                if (entry.isCompleted) {
+                    AirIconButton(
+                        contentDescription = "Copy response",
+                        onClick = { clipboard.setText(AnnotatedString(entry.content)) }
+                    ) {
+                        AirIcon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp), ext.textSecondary)
+                    }
                 }
             }
         }
