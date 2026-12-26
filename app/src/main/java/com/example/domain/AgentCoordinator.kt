@@ -407,10 +407,10 @@ class AgentCoordinator(
         val trimmed = message.trim()
         if (trimmed.isEmpty()) return Result.success(Unit)
 
-        return runtimeLaunchMutex.withLock {
-            eventMutex.withLock {
+        return runtimeLaunchMutex.withLock runtimeLock@ {
+            eventMutex.withLock eventLock@ {
                 val task = taskDao.getById(taskId)
-                    ?: return@withLock Result.failure(IllegalStateException("Conversation no longer exists"))
+                    ?: return@eventLock Result.failure(IllegalStateException("Conversation no longer exists"))
                 val activeOtherTask = taskDao.getActiveTasksOnce().firstOrNull { it.id != taskId }
                 if ((activeRuntimeTaskId != null && activeRuntimeTaskId != taskId) || activeOtherTask != null) {
                     return@withLock Result.failure(
@@ -418,7 +418,7 @@ class AgentCoordinator(
                     )
                 }
                 val project = projectDao.getById(task.projectId)
-                    ?: return@withLock Result.failure(IllegalStateException("Workspace no longer exists"))
+                    ?: return@eventLock Result.failure(IllegalStateException("Workspace no longer exists"))
 
                 appendEntry(taskId, TimelineRole.USER, trimmed)
                 val wasRunning =
