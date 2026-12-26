@@ -46,6 +46,7 @@ class AgentCoordinator(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val eventMutex = Mutex()
     private val runtimeLaunchMutex = Mutex()
+    @Volatile
     private var activeRuntimeTaskId: String? = null
 
     private var activeAssistantEntryId: String? = null
