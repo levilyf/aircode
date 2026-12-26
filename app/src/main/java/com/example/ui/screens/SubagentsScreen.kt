@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -59,7 +58,7 @@ fun SubagentsScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Image(painter = rememberVectorPainter(Icons.Outlined.Groups), contentDescription = null, colorFilter = ColorFilter.tint(colors.textSecondary))
+            Image(painter = rememberVectorPainter(Icons.Outlined.Layers), contentDescription = null, colorFilter = ColorFilter.tint(colors.textSecondary))
             BasicText("Subagent data isn't available", style = TextStyle(color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(top = 14.dp))
             BasicText(
                 "The current agent runtime does not expose subagent lifecycle data or configured-agent definitions. Air Code will show this area when those capabilities are supported instead of inventing activity.",
