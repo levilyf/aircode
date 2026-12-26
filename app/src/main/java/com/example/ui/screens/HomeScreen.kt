@@ -183,8 +183,7 @@ fun HomeScreen(
                             if (query.isBlank()) {
                                 AirText(
                                     "Conversations appear here after you start working.",
-                                    style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
-                                    color = ext.textSecondary
+                                    style = TextStyle(color = ext.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
                                 )
                                 Spacer(Modifier.height(16.dp))
                                 AirButton("Create a conversation", { onOpenNewTask("") })
