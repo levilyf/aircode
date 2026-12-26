@@ -889,14 +889,16 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
     val clipboard = LocalClipboardManager.current
     val platformUriHandler = LocalUriHandler.current
     val safeUriHandler = remember(platformUriHandler) {
-        UriHandler { uri ->
-            val parsed = Uri.parse(uri)
-            if (
-                (parsed.scheme.equals("https", ignoreCase = true) ||
-                    parsed.scheme.equals("http", ignoreCase = true)) &&
-                !parsed.host.isNullOrBlank()
-            ) {
-                platformUriHandler.openUri(uri)
+        object : UriHandler {
+            override fun openUri(uri: String) {
+                val parsed = Uri.parse(uri)
+                if (
+                    (parsed.scheme.equals("https", ignoreCase = true) ||
+                        parsed.scheme.equals("http", ignoreCase = true)) &&
+                    !parsed.host.isNullOrBlank()
+                ) {
+                    platformUriHandler.openUri(uri)
+                }
             }
         }
     }
