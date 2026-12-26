@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.foundation.Image
-import androidx.compose.ui.draw.border
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
