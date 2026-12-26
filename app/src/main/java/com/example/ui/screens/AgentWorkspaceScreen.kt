@@ -126,6 +126,7 @@ fun AgentWorkspaceScreen(
     onOpenEditor: (String) -> Unit,
     onOpenTerminal: (String) -> Unit,
     onTogglePin: () -> Unit,
+    onOpenSubagents: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
@@ -232,6 +233,7 @@ fun AgentWorkspaceScreen(
                             }
                         )
                     }
+                    entry("Subagents", Icons.Outlined.Groups) { onOpenSubagents() }
                     if (project != null) {
                         entry("Files", Icons.Outlined.Folder) { onOpenExplorer(project.id) }
                         entry("Editor", Icons.Outlined.Code) { onOpenEditor(project.id) }
