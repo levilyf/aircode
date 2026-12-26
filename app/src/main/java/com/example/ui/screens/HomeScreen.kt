@@ -460,8 +460,8 @@ private fun ConversationRow(
             if (menu) {
                 Popup(alignment = Alignment.TopEnd, onDismissRequest = { menu = false }, properties = PopupProperties(focusable = true)) {
                     Column(
-                        modifier = Modifier.padding(8.dp).widthIn(min = 176.dp)
-                            .clip(RoundedCornerShape(14.dp)).background(ext.raisedSurface)
+                        modifier = Modifier.padding(4.dp).width(208.dp)
+                            .clip(RoundedCornerShape(16.dp)).background(ext.raisedSurface)
                             .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp))
                             .padding(vertical = 6.dp)
                     ) {
