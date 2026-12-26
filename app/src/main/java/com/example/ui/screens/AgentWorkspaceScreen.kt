@@ -513,16 +513,18 @@ fun AgentWorkspaceScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        OutlinedButton(
+                        AirButton(
+                            label = "Deny",
                             onClick = { onApprove(req.id, false) },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("approval_deny_button")
-                        ) { Text("Deny") }
+                            style = AirButtonStyle.SECONDARY,
+                            modifier = Modifier.testTag("approval_deny_button")
+                        )
                         Spacer(Modifier.width(8.dp))
-                        Button(
+                        AirButton(
+                            label = "Allow once",
                             onClick = { onApprove(req.id, true) },
-                            colors = ButtonDefaults.buttonColors(containerColor = ext.accentBlue),
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("approval_allow_button")
-                        ) { Text("Allow once") }
+                            modifier = Modifier.testTag("approval_allow_button")
+                        )
                     }
                 }
             }
