@@ -37,7 +37,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.AirCodeMark
 import com.example.ui.components.AirIconButton
-import com.example.ui.components.AirSurface
 import com.example.ui.theme.LocalAirCodeColors
 
 // Only shows what exists today: no account or billing backend, so none is invented.
