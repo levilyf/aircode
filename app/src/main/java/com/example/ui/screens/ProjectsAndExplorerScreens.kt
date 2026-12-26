@@ -90,7 +90,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 
-private object AirTypography {
+private object ProjectsTypography {
     val headlineMedium = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
     val titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
     val titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
@@ -174,7 +174,7 @@ private fun ProjectField(
     val ext = LocalAirCodeColors.current
     Column(modifier = modifier) {
         if (label != null) {
-            AirText(label, style = AirTypography.labelSmall, color = ext.textSecondary)
+            AirText(label, style = ProjectsTypography.labelSmall, color = ext.textSecondary)
             Spacer(Modifier.height(6.dp))
         }
         Box(
@@ -213,7 +213,7 @@ private fun ProjectChoiceChip(label: String, selected: Boolean, onClick: () -> U
             .padding(horizontal = 14.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        AirText(label, style = AirTypography.labelMedium, color = if (selected) ext.accentBlue else ext.textPrimary)
+        AirText(label, style = ProjectsTypography.labelMedium, color = if (selected) ext.accentBlue else ext.textPrimary)
     }
 }
 
@@ -235,7 +235,7 @@ private fun ProjectDialog(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            AirText(title, style = AirTypography.titleMedium, color = ext.textPrimary)
+            AirText(title, style = ProjectsTypography.titleMedium, color = ext.textPrimary)
             content()
         }
     }
@@ -277,12 +277,12 @@ fun ProjectsScreen(
             Column(modifier = Modifier.weight(1f)) {
                 AirText(
                     text = "Projects",
-                    style = AirTypography.headlineMedium,
+                    style = ProjectsTypography.headlineMedium,
                     color = ext.textPrimary
                 )
                 AirText(
                     text = "Local workspaces on this device",
-                    style = AirTypography.bodySmall,
+                    style = ProjectsTypography.bodySmall,
                     color = ext.textSecondary
                 )
             }
@@ -320,13 +320,13 @@ fun ProjectsScreen(
                         Spacer(modifier = Modifier.height(14.dp))
                         AirText(
                             text = "No workspaces yet",
-                            style = AirTypography.titleLarge,
+                            style = ProjectsTypography.titleLarge,
                             color = ext.textPrimary
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         AirText(
                             text = "Create a local workspace or clone a Git repository.",
-                            style = AirTypography.bodyMedium,
+                            style = ProjectsTypography.bodyMedium,
                             color = ext.textSecondary
                         )
                     }
@@ -361,7 +361,7 @@ fun ProjectsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 AirText(
                                     text = project.name,
-                                    style = AirTypography.titleMedium,
+                                    style = ProjectsTypography.titleMedium,
                                     color = ext.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -375,7 +375,7 @@ fun ProjectsScreen(
                                             append(" · ${diff.files.size} changed")
                                         }
                                     },
-                                    style = AirTypography.bodySmall,
+                                    style = ProjectsTypography.bodySmall,
                                     color = ext.textSecondary
                                 )
                             }
@@ -440,7 +440,7 @@ fun ProjectsScreen(
                 label = "Project name",
                 placeholder = "my-app"
             )
-            AirText("Template", style = AirTypography.labelMedium, color = ext.textSecondary)
+            AirText("Template", style = ProjectsTypography.labelMedium, color = ext.textSecondary)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -520,7 +520,7 @@ private fun CompactActionPill(
         ) {
             AirIcon(icon, contentDescription = null, tint = ext.textPrimary, modifier = Modifier.size(14.dp))
             Spacer(modifier = Modifier.width(5.dp))
-            AirText(label, style = AirTypography.labelMedium, color = ext.textPrimary)
+            AirText(label, style = ProjectsTypography.labelMedium, color = ext.textPrimary)
         }
     }
 }
@@ -616,14 +616,14 @@ fun ProjectExplorerScreen(
             Column(modifier = Modifier.weight(1f)) {
                 AirText(
                     text = project?.name ?: "Project Explorer",
-                    style = AirTypography.titleLarge,
+                    style = ProjectsTypography.titleLarge,
                     color = ext.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 AirText(
                     text = "${diffReport?.branch ?: project?.defaultBranch ?: "local"} · ${diffReport?.files?.size ?: 0} modified",
-                    style = AirTypography.bodySmall,
+                    style = ProjectsTypography.bodySmall,
                     color = ext.textSecondary
                 )
             }
@@ -672,7 +672,7 @@ fun ProjectExplorerScreen(
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    AirText(label, style = AirTypography.labelMedium, color = if (selectedTab == index) ext.textPrimary else ext.textSecondary)
+                    AirText(label, style = ProjectsTypography.labelMedium, color = if (selectedTab == index) ext.textPrimary else ext.textSecondary)
                 }
             }
         }
@@ -686,7 +686,7 @@ fun ProjectExplorerScreen(
                     item(key = "explorer_empty_tree") {
                         AirText(
                             text = "No files to show in this workspace.",
-                            style = AirTypography.bodyMedium,
+                            style = ProjectsTypography.bodyMedium,
                             color = ext.textSecondary,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp)
                         )
@@ -747,7 +747,7 @@ fun ProjectExplorerScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         AirText(
                             text = node.name,
-                            style = AirTypography.bodyMedium,
+                            style = ProjectsTypography.bodyMedium,
                             color = ext.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -757,7 +757,7 @@ fun ProjectExplorerScreen(
                             AirText(
                                 text = node.gitBadge,
                                 fontFamily = CodeFontFamily,
-                                style = AirTypography.labelSmall,
+                                style = ProjectsTypography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = when (node.gitBadge) {
                                     "A", "U" -> ext.diffAddedText
@@ -803,7 +803,7 @@ fun ProjectExplorerScreen(
                         item(key = "searching") {
                             AirText(
                                 text = "Searching workspace...",
-                                style = AirTypography.bodySmall,
+                                style = ProjectsTypography.bodySmall,
                                 color = ext.textSecondary,
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
                             )
@@ -812,7 +812,7 @@ fun ProjectExplorerScreen(
                         item(key = "search_empty") {
                             AirText(
                                 text = "No matching files or code found.",
-                                style = AirTypography.bodyMedium,
+                                style = ProjectsTypography.bodyMedium,
                                 color = ext.textSecondary,
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
                             )
@@ -821,7 +821,7 @@ fun ProjectExplorerScreen(
                         item(key = "search_hint") {
                             AirText(
                                 text = "Search filenames and file contents in this workspace.",
-                                style = AirTypography.bodySmall,
+                                style = ProjectsTypography.bodySmall,
                                 color = ext.textSecondary,
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
                             )
@@ -836,13 +836,13 @@ fun ProjectExplorerScreen(
                         ) {
                             AirText(
                                 text = "${match.relativePath}:${match.lineNumber}",
-                                style = AirTypography.labelMedium,
+                                style = ProjectsTypography.labelMedium,
                                 color = ext.accentBlue
                             )
                             AirText(
                                 text = match.previewLine,
                                 fontFamily = CodeFontFamily,
-                                style = AirTypography.bodySmall,
+                                style = ProjectsTypography.bodySmall,
                                 color = ext.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
