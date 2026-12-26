@@ -2,7 +2,9 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,14 +36,10 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,7 +53,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +66,76 @@ import com.example.data.security.AppSettings
 import com.example.ui.EditorTab
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
+import com.example.ui.components.AirButton
+import com.example.ui.components.AirButtonStyle
+import com.example.ui.components.AirIconButton
+import com.example.ui.components.AirDivider
+
+
+private object AirTypography {
+    val titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+    val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+    val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+}
+
+@Composable
+private fun AirText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    color: Color = Color.Unspecified,
+    fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
+    fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip
+) {
+    BasicText(
+        text = text,
+        modifier = modifier,
+        style = style.copy(
+            color = if (color == Color.Unspecified) style.color else color,
+            fontFamily = fontFamily ?: style.fontFamily,
+            fontSize = if (fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) style.fontSize else fontSize
+        ),
+        maxLines = maxLines,
+        overflow = overflow
+    )
+}
+
+@Composable
+private fun AirIcon(
+    imageVector: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.Unspecified
+) {
+    Image(
+        painter = rememberVectorPainter(imageVector),
+        contentDescription = contentDescription,
+        modifier = modifier,
+        colorFilter = if (tint == Color.Unspecified) null else ColorFilter.tint(tint)
+    )
+}
+
+@Composable
+private fun EditorSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp),
+    color: Color = Color.Transparent,
+    border: BorderStroke? = null,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(color)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+    ) {
+        content()
+    }
+}
 
 @Composable
 fun CodeEditorScreen(
@@ -106,57 +174,59 @@ fun CodeEditorScreen(
                 .fillMaxWidth()
                 .widthIn(max = 1440.dp)
                 .align(Alignment.CenterHorizontally)
-                .background(MaterialTheme.colorScheme.surface)
+                .background(ext.raisedSurface)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("editor_back_button")) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = ext.textPrimary)
+            AirIconButton(contentDescription = "Back", onClick = onBack, modifier = Modifier.testTag("editor_back_button")) {
+                AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = ext.textPrimary)
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                AirText(
                     text = activeTab?.name ?: "Code Editor",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = AirTypography.titleMedium,
                     color = ext.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (activeTab != null) {
-                    Text(
+                    AirText(
                         text = activeTab.path,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = AirTypography.labelSmall,
                         color = ext.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            IconButton(
+            AirIconButton(
+                contentDescription = "Search in file",
                 onClick = { showSearch = !showSearch },
                 modifier = Modifier.testTag("editor_search_button")
             ) {
-                Icon(
+                AirIcon(
                     Icons.Outlined.Search,
                     contentDescription = "Search in file",
                     tint = if (showSearch) ext.accentBlue else ext.textPrimary
                 )
             }
-            IconButton(
+            AirIconButton(
+                contentDescription = "Save file",
                 onClick = onSaveActiveTab,
                 enabled = activeTab?.isDirty == true,
                 modifier = Modifier.testTag("editor_save_button")
             ) {
-                Icon(
+                AirIcon(
                     Icons.Outlined.Save,
                     contentDescription = "Save file",
                     tint = if (activeTab?.isDirty == true) ext.accentBlue else ext.textSecondary
                 )
             }
-            IconButton(onClick = onOpenTerminal, modifier = Modifier.testTag("editor_terminal_button")) {
-                Icon(Icons.Outlined.Terminal, contentDescription = "Open Terminal", tint = ext.textPrimary)
+            AirIconButton(contentDescription = "Open Terminal", onClick = onOpenTerminal, modifier = Modifier.testTag("editor_terminal_button")) {
+                AirIcon(Icons.Outlined.Terminal, contentDescription = "Open Terminal", tint = ext.textPrimary)
             }
-            IconButton(onClick = onOpenAgent, modifier = Modifier.testTag("editor_agent_button")) {
-                Icon(Icons.Outlined.AutoAwesome, contentDescription = "Open Agent Workspace", tint = ext.accentBlue)
+            AirIconButton(contentDescription = "Open Agent Workspace", onClick = onOpenAgent, modifier = Modifier.testTag("editor_agent_button")) {
+                AirIcon(Icons.Outlined.AutoAwesome, contentDescription = "Open Agent Workspace", tint = ext.accentBlue)
             }
         }
 
@@ -174,7 +244,7 @@ fun CodeEditorScreen(
         ) {
             tabs.forEachIndexed { idx, tab ->
                 val selected = idx == activeTabIndex
-                Surface(
+                EditorSurface(
                     onClick = { onSelectTab(idx) },
                     shape = RoundedCornerShape(8.dp),
                     color = if (selected) ext.accentBlueTint else MaterialTheme.colorScheme.surface
@@ -192,18 +262,19 @@ fun CodeEditorScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                         }
-                        Text(
+                        AirText(
                             text = tab.name,
                             fontFamily = CodeFontFamily,
                             fontSize = 12.sp,
                             color = if (selected) ext.accentBlue else ext.textPrimary
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        IconButton(
+                        AirIconButton(
+                            contentDescription = "Close ${tab.name}",
                             onClick = { onCloseTab(idx) },
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(
+                            AirIcon(
                                 Icons.Rounded.Close,
                                 contentDescription = "Close ${tab.name}",
                                 tint = ext.textSecondary,
@@ -213,8 +284,8 @@ fun CodeEditorScreen(
                     }
                 }
             }
-            IconButton(onClick = onOpenExplorer, modifier = Modifier.testTag("editor_add_tab_button")) {
-                Icon(Icons.Rounded.Add, contentDescription = "Open another file", tint = ext.textPrimary)
+            AirIconButton(contentDescription = "Open another file", onClick = onOpenExplorer, modifier = Modifier.testTag("editor_add_tab_button")) {
+                AirIcon(Icons.Rounded.Add, contentDescription = "Open another file", tint = ext.textPrimary)
             }
         }
 
@@ -232,23 +303,38 @@ fun CodeEditorScreen(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Find in file...") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ext.insetSurface)
+                        .border(1.dp, ext.hairlineBorder, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (searchQuery.isEmpty()) {
+                        AirText("Find in file...", color = ext.textSecondary)
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        textStyle = TextStyle(fontSize = 14.sp, color = ext.textPrimary),
+                        cursorBrush = SolidColor(ext.accentBlue),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Spacer(modifier = Modifier.width(10.dp))
-                Text(
+                AirText(
                     text = "$matchCount matches",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = AirTypography.labelMedium,
                     color = ext.textSecondary
                 )
             }
         }
 
-        HorizontalDivider(thickness = 0.75.dp, color = ext.hairlineBorder)
+        AirDivider()
 
         if (activeTab == null) {
             Box(
@@ -258,22 +344,20 @@ fun CodeEditorScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
+                    AirIcon(
                         imageVector = Icons.Outlined.Folder,
                         contentDescription = null,
                         tint = ext.textSecondary,
                         modifier = Modifier.size(36.dp)
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text(
+                    AirText(
                         text = "No file open",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = AirTypography.titleMedium,
                         color = ext.textPrimary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    TextButton(onClick = onOpenExplorer) {
-                        Text("Browse Project Explorer")
-                    }
+                    AirButton("Browse Project Explorer", onClick = onOpenExplorer, style = AirButtonStyle.QUIET)
                 }
             }
         } else {
@@ -307,7 +391,7 @@ fun CodeEditorScreen(
                             }
                         }
                     }
-                    Text(
+                    BasicText(
                         text = lineNumberText,
                         fontFamily = CodeFontFamily,
                         fontSize = fontSize,
@@ -405,6 +489,6 @@ private class CodeSyntaxTransformation(
                 }
             }
         }
-        return TransformedText(highlighted, OffsetMapping.Identity)
+        return TransformedAirText(highlighted, OffsetMapping.Identity)
     }
 }
