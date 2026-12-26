@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -393,10 +395,12 @@ fun CodeEditorScreen(
                     }
                     BasicText(
                         text = lineNumberText,
-                        fontFamily = CodeFontFamily,
-                        fontSize = fontSize,
-                        lineHeight = lineHeight,
-                        color = ext.textSecondary.copy(alpha = 0.65f),
+                        style = TextStyle(
+                            fontFamily = CodeFontFamily,
+                            fontSize = fontSize,
+                            lineHeight = lineHeight,
+                            color = ext.textSecondary.copy(alpha = 0.65f)
+                        ),
                         modifier = Modifier
                             .background(gutterBg)
                             .padding(horizontal = 10.dp, vertical = 12.dp)
