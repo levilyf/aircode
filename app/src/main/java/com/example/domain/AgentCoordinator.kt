@@ -107,7 +107,13 @@ class AgentCoordinator(
             is AgentStreamEvent.RuntimeError -> event.taskId
             is AgentStreamEvent.ExtensionNotify -> null
         }
-        if (!eventTaskId.isNullOrBlank() && eventTaskId != activeRuntimeTaskId) return
+        if (eventTaskId != null) {
+            if (eventTaskId.isBlank()) {
+                if (event !is AgentStreamEvent.RuntimeError) return
+            } else if (eventTaskId != activeRuntimeTaskId) {
+                return
+            }
+        }
 
         when (event) {
             is AgentStreamEvent.SessionOpened -> {
