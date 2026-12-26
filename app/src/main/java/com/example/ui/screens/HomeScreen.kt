@@ -42,7 +42,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -142,14 +143,14 @@ fun HomeScreen(
                         label = workspaceName,
                         onClick = { workspaceSheet = true },
                         modifier = Modifier.testTag("home_workspace_selector"),
-                        trailing = { Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), ext.textSecondary) }
+                        trailing = { Image(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(ext.textSecondary)) }
                     )
                 }
                 AirIconButton("Sort and search", { sortSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
-                    Icon(Icons.Outlined.FilterList, "Sort and search", tint = ext.textPrimary)
+                    Image(Icons.Outlined.FilterList, "Sort and search", colorFilter = ColorFilter.tint(ext.textPrimary))
                 }
                 AirIconButton("Profile", onOpenSettings) {
-                    Icon(Icons.Outlined.Person, "Profile", tint = ext.textPrimary)
+                    Image(Icons.Outlined.Person, "Profile", colorFilter = ColorFilter.tint(ext.textPrimary))
                 }
             }
 
@@ -169,7 +170,7 @@ fun HomeScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Icon(Icons.Outlined.Folder, null, tint = ext.textSecondary)
+                            Image(Icons.Outlined.Folder, null, colorFilter = ColorFilter.tint(ext.textSecondary))
                             Spacer(Modifier.height(12.dp))
                             AirText(
                                 when {
@@ -212,7 +213,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Add, "New task", tint = ext.textPrimary)
+                        Image(Icons.Rounded.Add, "New task", colorFilter = ColorFilter.tint(ext.textPrimary))
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("Start a new conversation", color = ext.textSecondary)
@@ -383,18 +384,17 @@ private fun ConversationRow(
                         drawArc(ext.accentBlue, -90f, 260f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
                     }
                 } else {
-                    Icon(
+                    Image(
                         if (task.isPinned) Icons.Rounded.PushPin else Icons.Outlined.Folder,
                         null,
                         Modifier.size(16.dp),
-                        ext.textSecondary
+                        colorFilter = ColorFilter.tint(ext.textSecondary)
                     )
                 }
                 Spacer(Modifier.width(6.dp))
-                Text(
+                AirText(
                     "$projectName, $status",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ext.textSecondary,
+                    style = TextStyle(color = ext.textSecondary, fontSize = 13.sp, lineHeight = 18.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -402,7 +402,7 @@ private fun ConversationRow(
         }
         Box {
             AirIconButton("More options", { menu = true }, modifier = Modifier.testTag("pin_task_${task.id}")) {
-                Icon(Icons.Rounded.MoreVert, "More options", tint = ext.textSecondary)
+                Image(Icons.Rounded.MoreVert, "More options", colorFilter = ColorFilter.tint(ext.textSecondary))
             }
             if (menu) {
                 Popup(alignment = Alignment.TopEnd, onDismissRequest = { menu = false }, properties = PopupProperties(focusable = true)) {
