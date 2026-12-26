@@ -13,7 +13,7 @@ sealed interface AirCodeRoute {
     data object Projects : AirCodeRoute
 
     @Serializable
-    data object Agents : AirCodeRoute
+    data object ArchivedConversations : AirCodeRoute
 
     @Serializable
     data object Settings : AirCodeRoute
