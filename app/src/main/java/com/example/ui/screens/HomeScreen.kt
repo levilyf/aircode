@@ -521,7 +521,7 @@ private fun HomeActionDialog(
                     confirmLabel,
                     onConfirm,
                     enabled = confirmEnabled,
-                    style = if (destructive) AirButtonStyle.SECONDARY else AirButtonStyle.PRIMARY
+                    style = if (destructive) AirButtonStyle.DANGER else AirButtonStyle.PRIMARY
                 )
             }
         }
