@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -143,14 +144,14 @@ fun HomeScreen(
                         label = workspaceName,
                         onClick = { workspaceSheet = true },
                         modifier = Modifier.testTag("home_workspace_selector"),
-                        trailing = { Image(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(ext.textSecondary)) }
+                        trailing = { Image(painter = rememberVectorPainter(Icons.Rounded.KeyboardArrowDown), contentDescription = null, modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(ext.textSecondary)) }
                     )
                 }
                 AirIconButton("Sort and search", { sortSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
-                    Image(Icons.Outlined.FilterList, "Sort and search", colorFilter = ColorFilter.tint(ext.textPrimary))
+                    Image(painter = rememberVectorPainter(Icons.Outlined.FilterList), contentDescription = "Sort and search", colorFilter = ColorFilter.tint(ext.textPrimary))
                 }
                 AirIconButton("Profile", onOpenSettings) {
-                    Image(Icons.Outlined.Person, "Profile", colorFilter = ColorFilter.tint(ext.textPrimary))
+                    Image(painter = rememberVectorPainter(Icons.Outlined.Person), contentDescription = "Profile", colorFilter = ColorFilter.tint(ext.textPrimary))
                 }
             }
 
@@ -170,7 +171,7 @@ fun HomeScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Image(Icons.Outlined.Folder, null, colorFilter = ColorFilter.tint(ext.textSecondary))
+                            Image(painter = rememberVectorPainter(Icons.Outlined.Folder), contentDescription = null, colorFilter = ColorFilter.tint(ext.textSecondary))
                             Spacer(Modifier.height(12.dp))
                             AirText(
                                 when {
@@ -212,7 +213,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Image(Icons.Rounded.Add, "New task", colorFilter = ColorFilter.tint(ext.textPrimary))
+                        Image(painter = rememberVectorPainter(Icons.Rounded.Add), contentDescription = "New task", colorFilter = ColorFilter.tint(ext.textPrimary))
                     }
                     Spacer(Modifier.width(8.dp))
                     AirText("Start a new conversation", color = ext.textSecondary)
@@ -384,9 +385,9 @@ private fun ConversationRow(
                     }
                 } else {
                     Image(
-                        if (task.isPinned) Icons.Rounded.PushPin else Icons.Outlined.Folder,
-                        null,
-                        Modifier.size(16.dp),
+                        painter = rememberVectorPainter(if (task.isPinned) Icons.Rounded.PushPin else Icons.Outlined.Folder),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
                         colorFilter = ColorFilter.tint(ext.textSecondary)
                     )
                 }
@@ -401,7 +402,7 @@ private fun ConversationRow(
         }
         Box {
             AirIconButton("More options", { menu = true }, modifier = Modifier.testTag("pin_task_${task.id}")) {
-                Image(Icons.Rounded.MoreVert, "More options", colorFilter = ColorFilter.tint(ext.textSecondary))
+                Image(painter = rememberVectorPainter(Icons.Rounded.MoreVert), contentDescription = "More options", colorFilter = ColorFilter.tint(ext.textSecondary))
             }
             if (menu) {
                 Popup(alignment = Alignment.TopEnd, onDismissRequest = { menu = false }, properties = PopupProperties(focusable = true)) {
