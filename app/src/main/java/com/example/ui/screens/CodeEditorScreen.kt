@@ -236,7 +236,7 @@ fun CodeEditorScreen(
                 .fillMaxWidth()
                 .widthIn(max = 1440.dp)
                 .align(Alignment.CenterHorizontally)
-                .background(MaterialTheme.colorScheme.surface)
+                .background(ext.raisedSurface)
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -247,7 +247,7 @@ fun CodeEditorScreen(
                 EditorSurface(
                     onClick = { onSelectTab(idx) },
                     shape = RoundedCornerShape(8.dp),
-                    color = if (selected) ext.accentBlueTint else MaterialTheme.colorScheme.surface
+                    color = if (selected) ext.accentBlueTint else ext.raisedSurface
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
@@ -299,7 +299,7 @@ fun CodeEditorScreen(
                     .fillMaxWidth()
                     .widthIn(max = 1440.dp)
                     .align(Alignment.CenterHorizontally)
-                    .background(MaterialTheme.colorScheme.surface)
+                    .background(ext.raisedSurface)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -489,6 +489,6 @@ private class CodeSyntaxTransformation(
                 }
             }
         }
-        return TransformedAirText(highlighted, OffsetMapping.Identity)
+        return TransformedText(highlighted, OffsetMapping.Identity)
     }
 }
