@@ -2195,7 +2195,7 @@ Tapping the Home composer must not create a conversation or start the agent by i
 - [ ] From a selected project, the new conversation starts with that project selected.
 - [ ] Text entered into the Home composer is carried into Agent Entry.
 - [ ] Opening and returning from conversations preserves the selected scope and sort preference.
-- [ ] Home uses the main bottom navigation; focused agent workflows hide it.
+- [ ] Home and focused workflows use contextual navigation without a persistent bottom navigation bar or navigation rail.
 
 ### 26.13 Locked Home decisions
 
@@ -2874,7 +2874,7 @@ Air Code Terminal should behave like a normal, capable developer terminal by def
 
 ### 30.1 Subagents screen content — DECIDED: A
 
-The Subagents screen combines live task delegation visibility with configured-agent management in one destination.
+The Subagents screen is opened from an Agent Workspace and combines live task delegation visibility with configured-agent management in one task-contextual destination. It is not a global task-activity dashboard or a persistent top-level navigation destination.
 
 - Show a **Current task** section containing subagents associated with the originating Agent Workspace task.
 - Show each subagent's name, task/summary, truthful execution status, and relevant capability/permission summary where available.
@@ -2883,7 +2883,7 @@ The Subagents screen combines live task delegation visibility with configured-ag
 - Show a separate **Configured agents** section for available built-in and custom agent definitions.
 - Clearly distinguish configured agent definitions from active subagent runs. A configured agent is not necessarily running, and an active subagent run is not itself an agent definition.
 - Keep both sections within the same Subagents destination; do not split live monitoring and configuration into unrelated top-level screens at this stage.
-- The screen is scoped to the originating task for live runs. Configured agents may be available across tasks according to their configuration and workspace scope.
+- The screen is scoped to the originating task for live runs. Configured agents may be available across tasks according to their configuration and workspace scope. Do not expose unrelated parent conversations as if they were subagents.
 
 
 ### 30.2 Subagent creation and delegation — DECIDED: A
@@ -3197,7 +3197,7 @@ A screen is not complete when only its default state has been drawn. Its importa
 ### 31.7 Responsive and device requirements
 
 - Design mobile-first, then adapt to wider available window sizes using actual window width rather than assumptions based on device labels.
-- Do not introduce a bottom navigation bar or Navigation Rail; the navigation model in Section 26.14 remains locked.
+- Do not introduce a bottom navigation bar or Navigation Rail; the navigation model in Section 26.9 remains locked.
 - On phones, preserve the full-screen contextual workflows defined for Files, Review Changes, and Terminal.
 - On wider windows, use additional space only where it improves the task, such as a split Explorer/Editor layout or docked Terminal where specified.
 - Avoid layouts that require hover to discover essential actions.
