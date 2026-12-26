@@ -118,7 +118,7 @@ import com.mikepenz.markdown.model.rememberStreamingMarkdownState
 import kotlinx.coroutines.launch
 
 
-private object AirTypography {
+private object AgentWorkspaceTypography {
     val titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
     val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
     val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
@@ -295,14 +295,14 @@ fun AgentWorkspaceScreen(
             Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 AirText(
                     text = task?.title ?: "Conversation",
-                    style = AirTypography.titleMedium,
+                    style = AgentWorkspaceTypography.titleMedium,
                     color = ext.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 AirText(
                     text = project?.name ?: "No project",
-                    style = AirTypography.bodySmall,
+                    style = AgentWorkspaceTypography.bodySmall,
                     color = ext.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -319,13 +319,13 @@ fun AgentWorkspaceScreen(
                     Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                         AirText(
                             "+${diffReport.totalAdditions}",
-                            style = AirTypography.labelMedium,
+                            style = AgentWorkspaceTypography.labelMedium,
                             color = ext.diffAddedText
                         )
                         Spacer(Modifier.width(6.dp))
                         AirText(
                             "\u2212${diffReport.totalDeletions}",
-                            style = AirTypography.labelMedium,
+                            style = AgentWorkspaceTypography.labelMedium,
                             color = ext.diffDeletedText
                         )
                     }
@@ -414,7 +414,7 @@ fun AgentWorkspaceScreen(
                             ) {
                                 AirText(
                                     text = item.content,
-                                    style = AirTypography.bodyLarge,
+                                    style = AgentWorkspaceTypography.bodyLarge,
                                     color = ext.textPrimary,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                                 )
@@ -444,7 +444,7 @@ fun AgentWorkspaceScreen(
                                 Spacer(Modifier.width(8.dp))
                                 AirText(
                                     item.content,
-                                    style = AirTypography.bodyMedium,
+                                    style = AgentWorkspaceTypography.bodyMedium,
                                     color = ext.diffDeletedText
                                 )
                             }
@@ -452,7 +452,7 @@ fun AgentWorkspaceScreen(
 
                         TimelineRole.SYSTEM -> AirText(
                             text = item.content,
-                            style = AirTypography.bodySmall,
+                            style = AgentWorkspaceTypography.bodySmall,
                             color = ext.textSecondary,
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
@@ -467,7 +467,7 @@ fun AgentWorkspaceScreen(
                             if (summary.isNotBlank()) {
                                 AirText(
                                     summary,
-                                    style = AirTypography.bodySmall,
+                                    style = AgentWorkspaceTypography.bodySmall,
                                     color = ext.textSecondary,
                                     modifier = Modifier.padding(start = 32.dp)
                                 )
@@ -494,7 +494,7 @@ fun AgentWorkspaceScreen(
                     ) {
                         AirIcon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), ext.textPrimary)
                         Spacer(Modifier.width(6.dp))
-                        AirText("Latest", style = AirTypography.labelLarge, color = ext.textPrimary)
+                        AirText("Latest", style = AgentWorkspaceTypography.labelLarge, color = ext.textPrimary)
                     }
                 }
             }
@@ -509,7 +509,7 @@ fun AgentWorkspaceScreen(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    AirText("Rename conversation", style = AirTypography.titleMedium, color = ext.textPrimary)
+                    AirText("Rename conversation", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
                     BasicTextField(
                         value = renameTitle,
                         onValueChange = { renameTitle = it },
@@ -545,10 +545,10 @@ fun AgentWorkspaceScreen(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    AirText("Delete conversation?", style = AirTypography.titleMedium, color = ext.textPrimary)
+                    AirText("Delete conversation?", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
                     AirText(
                         "This permanently deletes the conversation and its history. Project files are not deleted.",
-                        style = AirTypography.bodyMedium,
+                        style = AgentWorkspaceTypography.bodyMedium,
                         color = ext.textSecondary
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
@@ -584,12 +584,12 @@ fun AgentWorkspaceScreen(
                         Spacer(Modifier.width(8.dp))
                         AirText(
                             "Permission needed",
-                            style = AirTypography.labelMedium,
+                            style = AgentWorkspaceTypography.labelMedium,
                             color = ext.textSecondary
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    AirText(req.title, style = AirTypography.titleMedium, color = ext.textPrimary)
+                    AirText(req.title, style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
                     if (req.message.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
                         AirWorkspaceSurface(
@@ -655,14 +655,14 @@ fun AgentWorkspaceScreen(
                     if (composerText.isEmpty()) {
                         AirText(
                             text = if (isRunning) "Steer or ask" else "Reply",
-                            style = AirTypography.bodyLarge,
+                            style = AgentWorkspaceTypography.bodyLarge,
                             color = ext.textSecondary
                         )
                     }
                     BasicTextField(
                         value = composerText,
                         onValueChange = { composerText = it },
-                        textStyle = AirTypography.bodyLarge.copy(color = ext.textPrimary),
+                        textStyle = AgentWorkspaceTypography.bodyLarge.copy(color = ext.textPrimary),
                         cursorBrush = SolidColor(ext.accentBlue),
                         maxLines = 5,
                         modifier = Modifier.fillMaxWidth().testTag("workspace_composer_input")
@@ -736,7 +736,7 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
                         append("${entries.size} steps")
                         if (failed > 0) append(", $failed failed")
                     },
-                    style = AirTypography.bodySmall,
+                    style = AgentWorkspaceTypography.bodySmall,
                     color = if (failed > 0) ext.statusDanger else ext.textSecondary,
                     modifier = Modifier.weight(1f)
                 )
@@ -807,7 +807,7 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
                     append(toolLabel)
                     if (summary.isNotBlank()) append(" · ${summary}")
                 },
-                style = AirTypography.bodySmall,
+                style = AgentWorkspaceTypography.bodySmall,
                 color = ext.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -816,7 +816,7 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
             Spacer(Modifier.width(8.dp))
             AirText(
                 text = stateLabel,
-                style = AirTypography.labelSmall,
+                style = AgentWorkspaceTypography.labelSmall,
                 color = when {
                     !entry.isCompleted -> ext.accentBlue
                     entry.isError -> ext.statusDanger
@@ -843,7 +843,7 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
                     if (summary.isNotBlank()) {
                         AirText(
                             text = "Input",
-                            style = AirTypography.labelSmall,
+                            style = AgentWorkspaceTypography.labelSmall,
                             color = ext.textSecondary
                         )
                         Spacer(Modifier.height(4.dp))
@@ -873,7 +873,7 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
                         Spacer(Modifier.height(6.dp))
                         AirText(
                             text = "This tool reported an error.",
-                            style = AirTypography.labelSmall,
+                            style = AgentWorkspaceTypography.labelSmall,
                             color = ext.statusDanger
                         )
                     }
@@ -959,7 +959,7 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
         if (entry.thinking.isNotBlank()) {
             AirText(
                 text = if (showThinking) "Hide reasoning" else "View reasoning",
-                style = AirTypography.labelMedium,
+                style = AgentWorkspaceTypography.labelMedium,
                 color = ext.accentBlue,
                 modifier = Modifier
                     .clickable { showThinking = !showThinking }
@@ -974,7 +974,7 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
                 ) {
                     AirText(
                         text = entry.thinking,
-                        style = AirTypography.bodySmall,
+                        style = AgentWorkspaceTypography.bodySmall,
                         color = ext.textSecondary,
                         modifier = Modifier.padding(12.dp)
                     )
