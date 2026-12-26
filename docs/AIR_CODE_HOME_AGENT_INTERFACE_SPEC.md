@@ -3197,7 +3197,7 @@ A screen is not complete when only its default state has been drawn. Its importa
 ### 31.7 Responsive and device requirements
 
 - Design mobile-first, then adapt to wider available window sizes using actual window width rather than assumptions based on device labels.
-- Do not introduce a bottom navigation bar or Navigation Rail; the navigation model in Section 26.9 remains locked.
+- Do not introduce a bottom navigation bar or Navigation Rail; the navigation model in Section 26.14 remains locked.
 - On phones, preserve the full-screen contextual workflows defined for Files, Review Changes, and Terminal.
 - On wider windows, use additional space only where it improves the task, such as a split Explorer/Editor layout or docked Terminal where specified.
 - Avoid layouts that require hover to discover essential actions.
