@@ -510,26 +510,24 @@ class AgentCoordinator(
         val req = agentRuntime.pendingApproval.value
         if (req == null || req.id != requestId || req.taskId != activeRuntimeTaskId) return
         agentRuntime.respondToApproval(requestId, approved)
-        if (req.id == requestId) {
-            appendEntry(
-                taskId = req.taskId,
-                role = TimelineRole.SYSTEM,
-                content = buildString {
-                    append(if (approved) "Permission allowed once: " else "Permission denied: ")
-                    append(req.title)
-                    if (req.message.isNotBlank()) {
-                        append("\n")
-                        append(req.message)
-                    }
+        appendEntry(
+            taskId = req.taskId,
+            role = TimelineRole.SYSTEM,
+            content = buildString {
+                append(if (approved) "Permission allowed once: " else "Permission denied: ")
+                append(req.title)
+                if (req.message.isNotBlank()) {
+                    append("\n")
+                    append(req.message)
                 }
-            )
-            taskDao.updateStatus(
-                req.taskId,
-                TaskStatus.RUNNING,
-                if (approved) "Approved — continuing execution" else "Denied by user",
-                unread = false
-            )
-        }
+            }
+        )
+        taskDao.updateStatus(
+            req.taskId,
+            TaskStatus.RUNNING,
+            if (approved) "Approved — continuing execution" else "Denied by user",
+            unread = false
+        )
     }
 
     suspend fun refreshProjectDiffs(project: ProjectEntity): WorkspaceDiffReport {
