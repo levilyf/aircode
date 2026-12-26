@@ -103,6 +103,7 @@ fun HomeScreen(
     onOpenNewTask: (String) -> Unit,
     onOpenProjects: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
