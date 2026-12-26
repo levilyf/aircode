@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -350,7 +351,7 @@ fun AgentWorkspaceScreen(
                                 .padding(vertical = 8.dp)
                         ) {
                             @Composable
-                            fun entry(label: String, icon: ImageVector, action: () -> Unit, danger: Boolean = false) {
+                            fun entry(label: String, icon: ImageVector, danger: Boolean = false, action: () -> Unit) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
