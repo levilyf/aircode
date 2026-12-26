@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,12 +36,15 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,8 +61,93 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.ProjectEntity
+import com.example.ui.components.AirIconButton
 import com.example.ui.theme.CodeFontFamily
 import com.example.workspace.TerminalState
+
+
+private object TerminalTypography {
+    val titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+}
+
+@Composable
+private fun AirText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    color: Color = Color.Unspecified,
+    fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
+    fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    maxLines: Int = Int.MAX_VALUE
+) {
+    BasicText(
+        text = text,
+        modifier = modifier,
+        style = style.copy(
+            color = if (color == Color.Unspecified) style.color else color,
+            fontFamily = fontFamily ?: style.fontFamily,
+            fontSize = if (fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) style.fontSize else fontSize,
+            lineHeight = if (lineHeight == androidx.compose.ui.unit.TextUnit.Unspecified) style.lineHeight else lineHeight
+        ),
+        maxLines = maxLines
+    )
+}
+
+@Composable
+private fun AirIcon(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.Unspecified
+) {
+    Image(
+        painter = rememberVectorPainter(imageVector),
+        contentDescription = contentDescription,
+        modifier = modifier,
+        colorFilter = if (tint == Color.Unspecified) null else ColorFilter.tint(tint)
+    )
+}
+
+@Composable
+private fun TerminalSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp),
+    color: Color = Color.Transparent,
+    border: BorderStroke? = null,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(color)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun TerminalSpinner(modifier: Modifier = Modifier, color: Color) {
+    val transition = rememberInfiniteTransition(label = "terminal-progress")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        label = "terminal-progress-rotation"
+    )
+    androidx.compose.foundation.Canvas(modifier.semantics { contentDescription = "Executing command" }) {
+        drawArc(
+            color = color,
+            startAngle = rotation + 35f,
+            sweepAngle = 285f,
+            useCenter = false,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+        )
+    }
+}
 
 @Composable
 fun TerminalScreen(
@@ -103,16 +193,16 @@ fun TerminalScreen(
                 .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("terminal_back_button")) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = termText)
+            AirIconButton(contentDescription = "Back", onClick = onBack, modifier = Modifier.testTag("terminal_back_button")) {
+                AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = termText)
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                AirText(
                     text = "Terminal · ${project?.name ?: "Workspace"}",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = TerminalTypography.titleMedium,
                     color = termText
                 )
-                Text(
+                AirText(
                     text = when {
                         terminalState.isRunning -> "Running /system/bin/sh..."
                         terminalState.lastExitCode != null -> "Exited with code ${terminalState.lastExitCode}"
@@ -125,12 +215,12 @@ fun TerminalScreen(
                 )
             }
             if (terminalState.isRunning) {
-                IconButton(onClick = onStopProcess, modifier = Modifier.testTag("terminal_stop_button")) {
-                    Icon(Icons.Rounded.Stop, contentDescription = "Stop process", tint = termRed)
+                AirIconButton(contentDescription = "Stop process", onClick = onStopProcess, modifier = Modifier.testTag("terminal_stop_button")) {
+                    AirIcon(Icons.Rounded.Stop, contentDescription = "Stop process", tint = termRed)
                 }
             }
-            IconButton(onClick = onClear, modifier = Modifier.testTag("terminal_clear_button")) {
-                Icon(Icons.Outlined.DeleteSweep, contentDescription = "Clear terminal", tint = termMuted)
+            AirIconButton(contentDescription = "Clear terminal", onClick = onClear, modifier = Modifier.testTag("terminal_clear_button")) {
+                AirIcon(Icons.Outlined.DeleteSweep, contentDescription = "Clear terminal", tint = termMuted)
             }
         }
 
@@ -145,13 +235,13 @@ fun TerminalScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf("ls -la", "pwd", "find . -maxdepth 2", "uname -a").forEach { preset ->
-                Surface(
+                TerminalSurface(
                     onClick = { onExecuteCommand(preset) },
                     shape = RoundedCornerShape(12.dp),
                     color = termSurface,
                     border = BorderStroke(0.75.dp, termBorder)
                 ) {
-                    Text(
+                    AirText(
                         text = preset,
                         fontFamily = CodeFontFamily,
                         fontSize = 11.sp,
@@ -175,7 +265,7 @@ fun TerminalScreen(
         ) {
             if (terminalState.lines.isEmpty()) {
                 item(key = "term_welcome") {
-                    Text(
+                    AirText(
                         text = "Android /system/bin/sh ready in ${project?.name ?: "workspace"}.\nRun commands below.",
                         fontFamily = CodeFontFamily,
                         fontSize = 12.sp,
@@ -185,7 +275,7 @@ fun TerminalScreen(
                 }
             }
             items(terminalState.lines, key = { it.id }) { line ->
-                Text(
+                AirText(
                     text = line.text,
                     fontFamily = CodeFontFamily,
                     fontSize = 12.sp,
@@ -203,16 +293,16 @@ fun TerminalScreen(
                         modifier = Modifier.padding(top = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp, color = termGreen)
+                        TerminalSpinner(Modifier.size(12.dp), termGreen)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Executing...", fontFamily = CodeFontFamily, fontSize = 11.sp, color = termMuted)
+                        AirText("Executing...", fontFamily = CodeFontFamily, fontSize = 11.sp, color = termMuted)
                     }
                 }
             }
         }
 
         // Command input bar
-        Surface(
+        TerminalSurface(
             shape = RoundedCornerShape(12.dp),
             color = termSurface,
             border = BorderStroke(0.75.dp, termBorder),
@@ -228,14 +318,14 @@ fun TerminalScreen(
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("$", fontFamily = CodeFontFamily, fontSize = 14.sp, color = termGreen)
+                AirText("$", fontFamily = CodeFontFamily, fontSize = 14.sp, color = termGreen)
                 Spacer(modifier = Modifier.width(10.dp))
                 Box(
                     modifier = Modifier.weight(1f),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (commandInput.isEmpty()) {
-                        Text(
+                        AirText(
                             text = "Type a command...",
                             fontFamily = CodeFontFamily,
                             fontSize = 13.sp,
@@ -265,7 +355,7 @@ fun TerminalScreen(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Surface(
+                TerminalSurface(
                     onClick = {
                         if (commandInput.isNotBlank()) {
                             onExecuteCommand(commandInput)
@@ -279,7 +369,7 @@ fun TerminalScreen(
                         .testTag("terminal_run_button")
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
+                        AirIcon(
                             imageVector = Icons.Rounded.ArrowUpward,
                             contentDescription = "Run command",
                             tint = Color.White,
