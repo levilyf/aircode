@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,6 +76,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -166,7 +174,7 @@ private fun AirWorkspaceSurface(
             .clip(shape)
             .background(color)
             .then(if (border != null) Modifier.border(border, shape) else Modifier)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
     ) {
         content()
     }
@@ -174,10 +182,17 @@ private fun AirWorkspaceSurface(
 
 @Composable
 private fun AirSpinner(modifier: Modifier = Modifier, color: Color) {
-    androidx.compose.foundation.Canvas(modifier) {
+    val transition = rememberInfiniteTransition(label = "tool-progress")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        label = "tool-progress-rotation"
+    )
+    androidx.compose.foundation.Canvas(modifier.semantics { contentDescription = "Loading" }) {
         drawArc(
             color = color,
-            startAngle = 35f,
+            startAngle = rotation + 35f,
             sweepAngle = 285f,
             useCenter = false,
             style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
