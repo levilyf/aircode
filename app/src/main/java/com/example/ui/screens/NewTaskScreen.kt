@@ -491,11 +491,12 @@ private fun EntrySheet(
 
 @Composable
 private fun EntrySheetItem(label: String, selected: Boolean, onClick: () -> Unit) {
+    val ext = LocalAirCodeColors.current
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AirText(label, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (selected) AirText("✓")
+        AirText(label, modifier = Modifier.weight(1f), color = ext.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (selected) AirText("✓", color = ext.accentBlue)
     }
 }
