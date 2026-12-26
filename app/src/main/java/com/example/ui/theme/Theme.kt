@@ -9,6 +9,7 @@ import com.example.data.security.ThemeMode
 
 data class AirCodeExtendedColors(
     val isDark: Boolean,
+    val canvas: Color,
     val glassSurface: Color,
     val subtleSurface: Color,
     val raisedSurface: Color,
@@ -29,6 +30,7 @@ data class AirCodeExtendedColors(
 
 private val LightExtended = AirCodeExtendedColors(
     isDark = false,
+    canvas = LightBackground,
     glassSurface = LightSurfaceGlass,
     subtleSurface = LightSurfaceSubtle,
     raisedSurface = Color(0xFFFFFFFF),
@@ -49,6 +51,7 @@ private val LightExtended = AirCodeExtendedColors(
 
 private val DarkExtended = AirCodeExtendedColors(
     isDark = true,
+    canvas = DarkBackground,
     glassSurface = DarkSurfaceGlass,
     subtleSurface = DarkSurfaceSubtle,
     raisedSurface = Color(0xFF242C37),
