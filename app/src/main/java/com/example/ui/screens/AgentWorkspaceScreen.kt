@@ -233,7 +233,7 @@ fun AgentWorkspaceScreen(
                             }
                         )
                     }
-                    entry("Subagents", Icons.Outlined.Groups) { onOpenSubagents() }
+                    entry("Subagents", Icons.Outlined.Layers) { onOpenSubagents() }
                     if (project != null) {
                         entry("Files", Icons.Outlined.Folder) { onOpenExplorer(project.id) }
                         entry("Editor", Icons.Outlined.Code) { onOpenEditor(project.id) }
