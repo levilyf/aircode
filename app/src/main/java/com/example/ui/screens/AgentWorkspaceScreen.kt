@@ -257,6 +257,7 @@ fun AgentWorkspaceScreen(
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
+    val clipboard = LocalClipboardManager.current
     var composerText by rememberSaveable { mutableStateOf("") }
     var showMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -524,8 +525,16 @@ fun AgentWorkspaceScreen(
                                 AirText(
                                     item.content,
                                     style = AgentWorkspaceTypography.bodyMedium,
-                                    color = ext.diffDeletedText
+                                    color = ext.diffDeletedText,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                AirIconButton(
+                                    contentDescription = "Copy error details",
+                                    onClick = { clipboard.setText(AnnotatedString(item.content)) },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    AirIcon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), ext.diffDeletedText)
+                                }
                             }
                         }
 
@@ -1215,7 +1224,8 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
                 style = AgentWorkspaceTypography.labelMedium,
                 color = ext.accentBlue,
                 modifier = Modifier
-                    .clickable { showThinking = !showThinking }
+                    .clickable(role = Role.Button) { showThinking = !showThinking }
+                    .semantics { contentDescription = if (showThinking) "Hide reasoning" else "View reasoning" }
                     .padding(vertical = 8.dp)
             )
             AnimatedVisibility(visible = showThinking) {
