@@ -901,9 +901,17 @@ fun AgentWorkspaceScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth().testTag("permission_option_${policy.name.lowercase()}")
                                 ) {
-                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        AirText(title, style = AgentWorkspaceTypography.labelLarge, color = ext.textPrimary)
-                                        AirText(detail, style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            AirText(title, style = AgentWorkspaceTypography.labelLarge, color = ext.textPrimary)
+                                            AirText(detail, style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary)
+                                        }
+                                        if (approvalPolicy == policy) {
+                                            AirText("✓", style = AgentWorkspaceTypography.labelLarge, color = ext.accentBlue)
+                                        }
                                     }
                                 }
                             }
