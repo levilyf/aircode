@@ -44,6 +44,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -98,6 +100,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.security.ApprovalPolicy
@@ -305,6 +308,28 @@ fun AgentWorkspaceScreen(
     val listState = rememberLazyListState()
 
     val isRunning = task?.status == TaskStatus.RUNNING || task?.status == TaskStatus.WAITING_APPROVAL
+
+    fun submitComposer() {
+        if (composerText.isBlank() && attachedContext == null) return
+        val message = buildString {
+            append(composerText.trim())
+            val name = attachedContextName
+            val content = attachedContext
+            if (name != null && content != null) {
+                append("\n\n[Attached text context: ")
+                append(name)
+                append("]\n```text\n")
+                append(content)
+                append("\n```")
+            }
+        }
+        onSendFollowUp(message)
+        composerText = ""
+        attachedContext = null
+        attachedContextName = null
+        follow = true
+    }
+
     val taskApproval = pendingApproval?.takeIf { it.taskId == task?.id }
     val blocks = remember(timeline) { groupTimeline(timeline) }
 
@@ -464,7 +489,7 @@ fun AgentWorkspaceScreen(
                             AirWorkspaceSurface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = ext.accentBlueTint,
-                                modifier = Modifier.widthIn(max = 310.dp)
+                                modifier = Modifier.fillMaxWidth(0.88f).widthIn(max = 520.dp)
                             ) {
                                 AirText(
                                     text = item.content,
@@ -725,6 +750,8 @@ fun AgentWorkspaceScreen(
                             lineHeight = 24.sp
                         ),
                         cursorBrush = SolidColor(ext.accentBlue),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submitComposer() }),
                         maxLines = 5,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -770,9 +797,9 @@ fun AgentWorkspaceScreen(
                         }
                     }
                     val permissionLabel = when (approvalPolicy) {
-                        ApprovalPolicy.ASK_BASH -> "Ask before risky commands"
-                        ApprovalPolicy.ASK_ALL -> "Ask before every change"
-                        ApprovalPolicy.AUTO_ALL -> "Allow agent tools"
+                        ApprovalPolicy.ASK_BASH -> "Risky commands"
+                        ApprovalPolicy.ASK_ALL -> "Every change"
+                        ApprovalPolicy.AUTO_ALL -> "Auto-run tools"
                     }
                     AirWorkspaceSurface(
                         shape = CircleShape,
@@ -781,6 +808,7 @@ fun AgentWorkspaceScreen(
                         onClick = { showPermissionMenu = true },
                         modifier = Modifier
                             .heightIn(min = 40.dp)
+                            .semantics { contentDescription = "Execution permissions: $permissionLabel" }
                             .testTag("workspace_permission_selector")
                     ) {
                         Row(
@@ -789,7 +817,7 @@ fun AgentWorkspaceScreen(
                         ) {
                             AirIcon(Icons.Outlined.Shield, null, tint = ext.textSecondary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            AirText(permissionLabel, style = AgentWorkspaceTypography.labelSmall, color = ext.textPrimary, maxLines = 1)
+                            AirText(permissionLabel, style = AgentWorkspaceTypography.labelSmall, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.width(4.dp))
                             AirIcon(Icons.Rounded.KeyboardArrowDown, null, tint = ext.textSecondary, modifier = Modifier.size(16.dp))
                         }
@@ -801,27 +829,7 @@ fun AgentWorkspaceScreen(
                             .clip(CircleShape)
                             .background(if (enabled) ext.accentBlue else ext.subtleSurface)
                             .clickable(enabled = enabled) {
-                                if (showStop) {
-                                    onStopRun()
-                                } else {
-                                    val message = buildString {
-                                        append(composerText.trim())
-                                        val name = attachedContextName
-                                        val content = attachedContext
-                                        if (name != null && content != null) {
-                                            append("\n\n[Attached text context: ")
-                                            append(name)
-                                            append("]\n```text\n")
-                                            append(content)
-                                            append("\n```")
-                                        }
-                                    }
-                                    onSendFollowUp(message)
-                                    composerText = ""
-                                    attachedContext = null
-                                    attachedContextName = null
-                                    follow = true
-                                }
+                                if (showStop) onStopRun() else submitComposer()
                             }
                             .testTag(if (showStop) "workspace_stop_button" else "workspace_send_button"),
                         contentAlignment = Alignment.Center
