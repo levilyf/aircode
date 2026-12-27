@@ -37,7 +37,7 @@ jobs:
           host="$runtime_dir/aircode-host.mjs"
           test -f "$host"
           grep -Fq 'settingsManager.set("shellPath", "/system/bin/sh")' "$host"
-          sed -i 's/settingsManager\\.set("shellPath", "\\/system\\/bin\\/sh")/settingsManager.setShellPath("\\/system\\/bin\\/sh")/' "$host"
+          sed -i 's/settingsManager\.set("shellPath", "\/system\/bin\/sh")/settingsManager.setShellPath("\/system\/bin\/sh")/' "$host"
           if grep -Fq 'settingsManager.set("shellPath"' "$host"; then
             echo "Unsupported settings API remains in embedded runtime host" >&2
             exit 1
