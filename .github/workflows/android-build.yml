@@ -5,7 +5,6 @@ on:
     branches:
       - main
       - master
-      - design/air-hig-primitives
   pull_request:
     branches:
       - main
