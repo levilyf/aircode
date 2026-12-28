@@ -114,7 +114,7 @@ fun HomeScreen(
     var taskToRename by remember { mutableStateOf<AgentTaskEntity?>(null) }
     var taskToDelete by remember { mutableStateOf<AgentTaskEntity?>(null) }
     var renameTitle by remember { mutableStateOf("") }
-    var query by remember { mutableStateOf("") }
+    val query = searchQuery
     var sort by rememberSaveable { mutableStateOf(HomeSort.UPDATED) }
     val workspaceName = selectedWorkspaceId?.let { projectMap[it]?.name } ?: "All workspaces"
 
@@ -287,13 +287,13 @@ fun HomeScreen(
 
     if (sortSheet) {
         // Search text is cleared when the sheet closes; the list keeps the sort.
-        HomeSheet("Sort and search", onDismiss = { sortSheet = false; query = "" }) {
-            AirSearchField(query, { query = it }, "Search titles")
+        HomeSheet("Sort and search", onDismiss = { sortSheet = false; onSearchQueryChange("") }) {
+            AirSearchField(query, onSearchQueryChange, "Search titles")
             if (query.isNotBlank()) {
                 shown.forEach { task ->
                     SheetItem(task.title, false) {
                         sortSheet = false
-                        query = ""
+                        onSearchQueryChange("")
                         onOpenTask(task.id)
                     }
                 }
