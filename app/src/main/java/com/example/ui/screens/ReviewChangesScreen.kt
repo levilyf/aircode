@@ -153,7 +153,7 @@ fun ReviewChangesScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(if (ext.isDark) Color(0xFF111419) else Color(0xFFF8FAFC))
+            .background(ext.canvas)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
