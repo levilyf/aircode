@@ -765,6 +765,7 @@ fun AgentWorkspaceScreen(
                             .fillMaxWidth()
                             .heightIn(min = 52.dp, max = 144.dp)
                             .verticalScroll(rememberScrollState())
+                            .semantics { contentDescription = "Message to the agent" }
                             .testTag("workspace_composer_input")
                     )
                 }
@@ -798,7 +799,7 @@ fun AgentWorkspaceScreen(
                                     AirIconButton(
                                         contentDescription = "Remove attachment",
                                         onClick = { attachedContext = null; attachedContextName = null },
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(40.dp)
                                     ) { AirText("×", color = ext.textSecondary) }
                                 }
                             }
