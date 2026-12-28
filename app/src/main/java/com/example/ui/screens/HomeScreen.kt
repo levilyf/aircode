@@ -457,7 +457,7 @@ private fun ConversationRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 64.dp)
             .padding(horizontal = 10.dp)
             .testTag("task_row_${task.id}"),
@@ -520,7 +520,7 @@ private fun ConversationMenuItem(
     val colors = LocalAirCodeColors.current
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .clickable(onClick = onClick).padding(horizontal = 14.dp),
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AirText(label, color = if (destructive) colors.statusDanger else colors.textPrimary)
