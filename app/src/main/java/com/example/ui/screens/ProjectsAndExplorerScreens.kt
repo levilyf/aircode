@@ -263,7 +263,7 @@ fun ProjectsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(if (ext.isDark) Color(0xFF111419) else Color(0xFFF8FAFC))
+            .background(ext.canvas)
             .statusBarsPadding()
     ) {
         Row(
@@ -597,7 +597,7 @@ fun ProjectExplorerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(if (ext.isDark) Color(0xFF111419) else Color(0xFFF8FAFC))
+            .background(ext.canvas)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
