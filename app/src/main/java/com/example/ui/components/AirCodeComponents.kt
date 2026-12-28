@@ -29,38 +29,51 @@ fun AirCodeMark(
     modifier: Modifier = Modifier,
     size: Dp = 28.dp
 ) {
+    val colors = LocalAirCodeColors.current
+    val markColor = if (colors.isDark) Color.White else Color(0xFF111419)
     Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val blue = Brush.linearGradient(
-            colors = listOf(Color(0xFF59A8FF), Color(0xFF1767D2)),
-            start = Offset(w * 0.5f, 0f),
-            end = Offset(w * 0.5f, h)
-        )
-
-        // A solid, open-arch mark. The inner contour is cut out rather than
-        // drawn as a thin stroke, so the silhouette remains clear at small sizes.
-        val arch = Path().apply {
-            moveTo(w * 0.14f, h * 0.88f)
-            lineTo(w * 0.34f, h * 0.25f)
-            cubicTo(w * 0.39f, h * 0.08f, w * 0.61f, h * 0.08f, w * 0.66f, h * 0.25f)
-            lineTo(w * 0.86f, h * 0.88f)
-            lineTo(w * 0.68f, h * 0.88f)
-            lineTo(w * 0.61f, h * 0.62f)
-            cubicTo(w * 0.59f, h * 0.53f, w * 0.41f, h * 0.53f, w * 0.39f, h * 0.62f)
-            lineTo(w * 0.32f, h * 0.88f)
+        val sx = this.size.width / 1536f
+        val sy = this.size.height / 1536f
+        val first = Path().apply {
+            moveTo(972f * sx, 493f * sy)
+            lineTo(674f * sx, 492f * sy)
+            lineTo(637f * sx, 498f * sy)
+            lineTo(602f * sx, 515f * sy)
+            lineTo(572f * sx, 543f * sy)
+            lineTo(362f * sx, 790f * sy)
+            lineTo(352f * sx, 809f * sy)
+            lineTo(348f * sx, 830f * sy)
+            lineTo(350f * sx, 850f * sy)
+            lineTo(356f * sx, 865f * sy)
+            lineTo(379f * sx, 893f * sy)
+            lineTo(477f * sx, 972f * sy)
+            lineTo(661f * sx, 748f * sy)
+            lineTo(723f * sx, 742f * sy)
+            lineTo(749f * sx, 733f * sy)
+            lineTo(787f * sx, 710f * sy)
+            lineTo(825f * sx, 671f * sy)
             close()
         }
-        drawPath(arch, blue)
-
-        val crossbar = Path().apply {
-            moveTo(w * 0.31f, h * 0.64f)
-            quadraticTo(w * 0.50f, h * 0.55f, w * 0.69f, h * 0.64f)
-            lineTo(w * 0.73f, h * 0.76f)
-            quadraticTo(w * 0.50f, h * 0.67f, w * 0.27f, h * 0.76f)
+        val second = Path().apply {
+            moveTo(1185f * sx, 705f * sy)
+            lineTo(1176f * sx, 694f * sy)
+            lineTo(1156f * sx, 684f * sy)
+            lineTo(1115f * sx, 679f * sy)
+            lineTo(948f * sx, 680f * sy)
+            lineTo(925f * sx, 684f * sy)
+            lineTo(890f * sx, 698f * sy)
+            lineTo(847f * sx, 733f * sy)
+            lineTo(590f * sx, 1039f * sy)
+            lineTo(875f * sx, 1040f * sy)
+            lineTo(909f * sx, 1035f * sy)
+            lineTo(944f * sx, 1020f * sy)
+            lineTo(987f * sx, 981f * sy)
+            lineTo(1171f * sx, 763f * sy)
+            lineTo(1187f * sx, 730f * sy)
             close()
         }
-        drawPath(crossbar, blue)
+        drawPath(first, markColor)
+        drawPath(second, markColor)
     }
 }
 
