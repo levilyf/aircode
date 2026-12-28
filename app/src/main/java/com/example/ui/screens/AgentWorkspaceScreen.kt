@@ -531,7 +531,7 @@ fun AgentWorkspaceScreen(
                                 AirIconButton(
                                     contentDescription = "Copy error details",
                                     onClick = { clipboard.setText(AnnotatedString(item.content)) },
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     AirIcon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), ext.diffDeletedText)
                                 }
@@ -799,7 +799,7 @@ fun AgentWorkspaceScreen(
                                     AirIconButton(
                                         contentDescription = "Remove attachment",
                                         onClick = { attachedContext = null; attachedContextName = null },
-                                        modifier = Modifier.size(40.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) { AirText("×", color = ext.textSecondary) }
                                 }
                             }
@@ -816,7 +816,7 @@ fun AgentWorkspaceScreen(
                         border = BorderStroke(1.dp, ext.hairlineBorder),
                         onClick = { showPermissionMenu = true },
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .semantics { contentDescription = "Execution permissions: $permissionLabel" }
                             .testTag("workspace_permission_selector")
                     ) {
@@ -1117,7 +1117,7 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
                             AirIconButton(
                                 contentDescription = "Copy tool output",
                                 onClick = { clipboard.setText(AnnotatedString(entry.toolOutput)) },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 AirIcon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), ext.textSecondary)
                             }
