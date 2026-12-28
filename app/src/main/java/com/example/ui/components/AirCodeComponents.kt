@@ -32,33 +32,35 @@ fun AirCodeMark(
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-        val strokeWidth = w * 0.16f
-
-        val arch = Path().apply {
-            moveTo(w * 0.20f, h * 0.84f)
-            lineTo(w * 0.36f, h * 0.34f)
-            cubicTo(w * 0.42f, h * 0.16f, w * 0.58f, h * 0.16f, w * 0.64f, h * 0.34f)
-            lineTo(w * 0.80f, h * 0.84f)
-        }
-        val crossbar = Path().apply {
-            moveTo(w * 0.31f, h * 0.62f)
-            quadraticTo(w * 0.50f, h * 0.55f, w * 0.69f, h * 0.62f)
-        }
-        val brush = Brush.linearGradient(
-            colors = listOf(Color(0xFF4FA3FF), Color(0xFF1A73E8)),
+        val blue = Brush.linearGradient(
+            colors = listOf(Color(0xFF59A8FF), Color(0xFF1767D2)),
             start = Offset(w * 0.5f, 0f),
             end = Offset(w * 0.5f, h)
         )
-        drawPath(
-            path = arch,
-            brush = brush,
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-        drawPath(
-            path = crossbar,
-            brush = brush,
-            style = Stroke(width = strokeWidth * 0.82f, cap = StrokeCap.Round)
-        )
+
+        // A solid, open-arch mark. The inner contour is cut out rather than
+        // drawn as a thin stroke, so the silhouette remains clear at small sizes.
+        val arch = Path().apply {
+            moveTo(w * 0.14f, h * 0.88f)
+            lineTo(w * 0.34f, h * 0.25f)
+            cubicTo(w * 0.39f, h * 0.08f, w * 0.61f, h * 0.08f, w * 0.66f, h * 0.25f)
+            lineTo(w * 0.86f, h * 0.88f)
+            lineTo(w * 0.68f, h * 0.88f)
+            lineTo(w * 0.61f, h * 0.62f)
+            cubicTo(w * 0.59f, h * 0.53f, w * 0.41f, h * 0.53f, w * 0.39f, h * 0.62f)
+            lineTo(w * 0.32f, h * 0.88f)
+            close()
+        }
+        drawPath(arch, blue)
+
+        val crossbar = Path().apply {
+            moveTo(w * 0.31f, h * 0.64f)
+            quadraticTo(w * 0.50f, h * 0.55f, w * 0.69f, h * 0.64f)
+            lineTo(w * 0.73f, h * 0.76f)
+            quadraticTo(w * 0.50f, h * 0.67f, w * 0.27f, h * 0.76f)
+            close()
+        }
+        drawPath(crossbar, blue)
     }
 }
 
