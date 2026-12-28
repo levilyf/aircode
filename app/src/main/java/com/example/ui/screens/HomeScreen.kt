@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
@@ -133,7 +134,7 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(if (ext.isDark) Color(0xFF101318) else Color(0xFFF4F6FA))
+            .background(ext.canvas)
             .statusBarsPadding(),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -169,10 +170,11 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 12.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(ext.accentBlueTint)
                         .border(1.dp, ext.accentBlue.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
-                        .clickable(onClick = onOpenSettings)
+                        .clickable(role = Role.Button, onClick = onOpenSettings)
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                         .testTag("setup_api_key_banner"),
                     verticalAlignment = Alignment.CenterVertically
@@ -250,7 +252,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
                     .background(ext.raisedSurface).border(1.dp, ext.hairlineBorder, RoundedCornerShape(24.dp))
-                    .clickable(onClick = { onOpenNewTask("") }).testTag("home_quick_prompt")
+                    .clickable(role = Role.Button, onClick = { onOpenNewTask("") }).testTag("home_quick_prompt")
             ) {
                 Row(
                     modifier = Modifier.padding(4.dp).heightIn(min = 48.dp),
