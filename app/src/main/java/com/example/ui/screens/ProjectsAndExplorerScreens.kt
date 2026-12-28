@@ -665,7 +665,7 @@ fun ProjectExplorerScreen(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .background(if (selectedTab == index) ext.raisedSurface else Color.Transparent)
                         .clickable(role = Role.Tab) { selectedTab = index }
