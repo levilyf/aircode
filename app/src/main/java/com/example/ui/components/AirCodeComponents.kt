@@ -22,7 +22,7 @@ import com.example.data.local.TaskStatus
 import com.example.ui.theme.LocalAirCodeColors
 
 /**
- * Custom Canvas Air Code mark (cobalt-to-sky arch A glyph) matching the adaptive app icon.
+ * Monochrome abstract Air mark shared with the adaptive app icon.
  */
 @Composable
 fun AirCodeMark(
