@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -100,8 +101,10 @@ private fun ProfileRow(label: String, icon: androidx.compose.ui.graphics.vector.
     Row(
         modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)
             .heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
-            .background(colors.subtleSurface).clickable(onClick = onClick)
-            .padding(16.dp),
+            .background(colors.raisedSurface)
+            .border(1.dp, colors.hairlineBorder, RoundedCornerShape(16.dp))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Image(painter = rememberVectorPainter(icon), contentDescription = null, colorFilter = ColorFilter.tint(colors.textSecondary))
