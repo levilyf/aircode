@@ -1,8 +1,16 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,36 +34,40 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.foundation.Image
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,15 +81,29 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.security.ApprovalPolicy
 import com.example.data.local.AgentTaskEntity
 import com.example.data.local.ChatTimelineEntity
 import com.example.data.local.ProjectEntity
@@ -85,16 +111,111 @@ import com.example.data.local.TaskStatus
 import com.example.data.local.TimelineRole
 import com.example.runtime.AgentApprovalRequest
 import com.example.ui.components.AirThinking
+import com.example.ui.components.AirButton
+import com.example.ui.components.AirIconButton
+import com.example.ui.components.AirButtonStyle
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
 import com.example.workspace.WorkspaceDiffReport
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.highlightedCodeBlock
 import com.mikepenz.markdown.compose.elements.highlightedCodeFence
-import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.compose.Markdown
+import com.mikepenz.markdown.model.DefaultMarkdownColors
+import com.mikepenz.markdown.model.DefaultMarkdownTypography
 import com.mikepenz.markdown.model.rememberMarkdownState
 import com.mikepenz.markdown.model.rememberStreamingMarkdownState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.InputStreamReader
+
+
+private object AgentWorkspaceTypography {
+    val titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+    val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
+    val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+    val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+    val bodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 22.sp)
+    val bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
+    val labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+}
+
+@Composable
+private fun AirText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    color: Color = Color.Unspecified,
+    fontFamily: FontFamily? = null,
+    fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip
+) {
+    val resolved = style.copy(
+        color = if (color == Color.Unspecified) style.color else color,
+        fontFamily = fontFamily ?: style.fontFamily,
+        fontSize = if (fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) style.fontSize else fontSize,
+        lineHeight = if (lineHeight == androidx.compose.ui.unit.TextUnit.Unspecified) style.lineHeight else lineHeight
+    )
+    BasicText(text = text, modifier = modifier, style = resolved, maxLines = maxLines, overflow = overflow)
+}
+
+@Composable
+private fun AirIcon(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.Unspecified
+) {
+    Image(
+        painter = rememberVectorPainter(imageVector),
+        contentDescription = contentDescription,
+        modifier = modifier,
+        colorFilter = if (tint == Color.Unspecified) null else ColorFilter.tint(tint)
+    )
+}
+
+@Composable
+private fun AirWorkspaceSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp),
+    color: Color = Color.Transparent,
+    border: BorderStroke? = null,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(color)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun AirSpinner(modifier: Modifier = Modifier, color: Color) {
+    val transition = rememberInfiniteTransition(label = "tool-progress")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        label = "tool-progress-rotation"
+    )
+    androidx.compose.foundation.Canvas(modifier.semantics { contentDescription = "Loading" }) {
+        drawArc(
+            color = color,
+            startAngle = rotation + 35f,
+            sweepAngle = 285f,
+            useCenter = false,
+            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+        )
+    }
+}
 
 /** Consecutive tool calls share one block; everything else is its own block. */
 private fun groupTimeline(timeline: List<ChatTimelineEntity>): List<List<ChatTimelineEntity>> {
@@ -116,9 +237,12 @@ fun AgentWorkspaceScreen(
     project: ProjectEntity?,
     timeline: List<ChatTimelineEntity>,
     pendingApproval: AgentApprovalRequest?,
+    approvalPolicy: ApprovalPolicy,
     diffReport: WorkspaceDiffReport?,
     onBack: () -> Unit,
     onSendFollowUp: (String) -> Unit,
+    onUpdateApprovalPolicy: (ApprovalPolicy) -> Unit,
+    onAttachmentError: (String) -> Unit,
     onStopRun: () -> Unit,
     onApprove: (String, Boolean) -> Unit,
     onOpenReviewChanges: (String) -> Unit,
@@ -126,16 +250,87 @@ fun AgentWorkspaceScreen(
     onOpenEditor: (String) -> Unit,
     onOpenTerminal: (String) -> Unit,
     onTogglePin: () -> Unit,
+    onRenameTask: (String) -> Unit,
+    onArchiveTask: () -> Unit,
+    onDeleteTask: () -> Unit,
+    onOpenSubagents: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
+    val clipboard = LocalClipboardManager.current
     var composerText by rememberSaveable { mutableStateOf("") }
     var showMenu by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showPermissionMenu by remember { mutableStateOf(false) }
+    var showContextMenu by remember { mutableStateOf(false) }
+    var attachedContext by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
+    var attachedContextName by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                            ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Attached file"
+                        val content = context.contentResolver.openInputStream(uri)?.use { stream ->
+                            InputStreamReader(stream).use { reader ->
+                                val output = StringBuilder()
+                                val buffer = CharArray(4096)
+                                var count = reader.read(buffer)
+                                while (count > 0 && output.length <= 64 * 1024) {
+                                    output.append(buffer, 0, minOf(count, 64 * 1024 + 1 - output.length))
+                                    if (output.length > 64 * 1024) error("Text attachments must be 64 KB or smaller")
+                                    count = reader.read(buffer)
+                                }
+                                output.toString()
+                            }
+                        } ?: error("Could not read selected file")
+                        name to content
+                    }
+                }
+                result.onSuccess { (name, content) ->
+                    attachedContextName = name
+                    attachedContext = content
+                }.onFailure { error ->
+                    attachedContext = null
+                    attachedContextName = null
+                    // Surface a clear message through the existing app notice channel.
+                    onAttachmentError(error.message ?: "Could not attach file")
+                }
+            }
+        }
+    }
+    var renameTitle by rememberSaveable(task?.id) { mutableStateOf(task?.title.orEmpty()) }
     var follow by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
 
     val isRunning = task?.status == TaskStatus.RUNNING || task?.status == TaskStatus.WAITING_APPROVAL
+
+    fun submitComposer() {
+        if (composerText.isBlank() && attachedContext == null) return
+        val message = buildString {
+            append(composerText.trim())
+            val name = attachedContextName
+            val content = attachedContext
+            if (name != null && content != null) {
+                append("\n\n[Attached text context: ")
+                append(name)
+                append("]\n```text\n")
+                append(content)
+                append("\n```")
+            }
+        }
+        onSendFollowUp(message)
+        composerText = ""
+        attachedContext = null
+        attachedContextName = null
+        follow = true
+    }
+
     val taskApproval = pendingApproval?.takeIf { it.taskId == task?.id }
     val blocks = remember(timeline) { groupTimeline(timeline) }
 
@@ -157,7 +352,7 @@ fun AgentWorkspaceScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(ext.canvas)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -170,20 +365,24 @@ fun AgentWorkspaceScreen(
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("workspace_back_button")) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = ext.textPrimary)
+            AirIconButton(
+                contentDescription = "Back",
+                onClick = onBack,
+                modifier = Modifier.testTag("workspace_back_button")
+            ) {
+                AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = ext.textPrimary)
             }
             Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                Text(
+                AirText(
                     text = task?.title ?: "Conversation",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = AgentWorkspaceTypography.titleMedium,
                     color = ext.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                AirText(
                     text = project?.name ?: "No project",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = AgentWorkspaceTypography.bodySmall,
                     color = ext.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -191,22 +390,22 @@ fun AgentWorkspaceScreen(
             }
 
             if (project != null && diffReport != null && diffReport.files.isNotEmpty()) {
-                Surface(
+                AirWorkspaceSurface(
                     onClick = { onOpenReviewChanges(project.id) },
                     shape = RoundedCornerShape(12.dp),
                     color = ext.subtleSurface,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("workspace_diff_badge")
                 ) {
                     Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                        Text(
+                        AirText(
                             "+${diffReport.totalAdditions}",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = AgentWorkspaceTypography.labelMedium,
                             color = ext.diffAddedText
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(
+                        AirText(
                             "\u2212${diffReport.totalDeletions}",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = AgentWorkspaceTypography.labelMedium,
                             color = ext.diffDeletedText
                         )
                     }
@@ -214,37 +413,56 @@ fun AgentWorkspaceScreen(
             }
 
             Box {
-                IconButton(
+                AirIconButton(
+                    contentDescription = "More options",
                     onClick = { showMenu = true },
                     modifier = Modifier.testTag("workspace_more_button")
                 ) {
-                    Icon(Icons.Rounded.MoreVert, "More options", tint = ext.textPrimary)
+                    AirIcon(Icons.Rounded.MoreVert, null, tint = ext.textPrimary)
                 }
-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                    @Composable
-                    fun entry(label: String, icon: ImageVector, action: () -> Unit) {
-                        DropdownMenuItem(
-                            text = { Text(label) },
-                            leadingIcon = { Icon(icon, contentDescription = null) },
-                            onClick = {
-                                showMenu = false
-                                action()
+                if (showMenu) {
+                    Dialog(onDismissRequest = { showMenu = false }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(ext.raisedSurface)
+                                .padding(vertical = 8.dp)
+                        ) {
+                            @Composable
+                            fun entry(label: String, icon: ImageVector, danger: Boolean = false, action: () -> Unit) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clickable {
+                                            showMenu = false
+                                            action()
+                                        }
+                                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AirIcon(icon, null, Modifier.size(18.dp), if (danger) ext.statusDanger else ext.textSecondary)
+                                    Spacer(Modifier.width(12.dp))
+                                    AirText(label, color = if (danger) ext.statusDanger else ext.textPrimary)
+                                }
                             }
-                        )
-                    }
-                    if (project != null) {
-                        entry("Files", Icons.Outlined.Folder) { onOpenExplorer(project.id) }
-                        entry("Editor", Icons.Outlined.Code) { onOpenEditor(project.id) }
-                        entry("Review changes", Icons.Outlined.CompareArrows) { onOpenReviewChanges(project.id) }
-                        entry("Open Terminal", Icons.Outlined.Terminal) { onOpenTerminal(project.id) }
-                    }
-                    DropdownMenuItem(
-                        text = { Text(if (task?.isPinned == true) "Unpin" else "Pin") },
-                        onClick = {
-                            showMenu = false
-                            onTogglePin()
+                            entry("Subagents", Icons.Outlined.Layers) { onOpenSubagents() }
+                            if (project != null) {
+                                entry("Files", Icons.Outlined.Folder) { onOpenExplorer(project.id) }
+                                entry("Editor", Icons.Outlined.Code) { onOpenEditor(project.id) }
+                                entry("Review changes", Icons.Outlined.CompareArrows) { onOpenReviewChanges(project.id) }
+                                entry("Open Terminal", Icons.Outlined.Terminal) { onOpenTerminal(project.id) }
+                            }
+                            entry(if (task?.isPinned == true) "Unpin" else "Pin", Icons.Rounded.MoreVert) { onTogglePin() }
+                            entry("Rename conversation", Icons.Outlined.Code) {
+                                renameTitle = task?.title.orEmpty()
+                                showRenameDialog = true
+                            }
+                            entry("Archive conversation", Icons.Outlined.Folder) { onArchiveTask() }
+                            entry("Delete conversation", Icons.Rounded.ErrorOutline, danger = true) { showDeleteDialog = true }
                         }
-                    )
+                    }
                 }
             }
         }
@@ -269,14 +487,14 @@ fun AgentWorkspaceScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
                         ) {
-                            Surface(
+                            AirWorkspaceSurface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = ext.accentBlueTint,
-                                modifier = Modifier.widthIn(max = 310.dp)
+                                modifier = Modifier.fillMaxWidth(0.88f).widthIn(max = 520.dp)
                             ) {
-                                Text(
+                                AirText(
                                     text = item.content,
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = AgentWorkspaceTypography.bodyLarge,
                                     color = ext.textPrimary,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                                 )
@@ -287,7 +505,7 @@ fun AgentWorkspaceScreen(
 
                         TimelineRole.ASSISTANT -> AssistantMessageBlock(item)
 
-                        TimelineRole.ERROR -> Surface(
+                        TimelineRole.ERROR -> AirWorkspaceSurface(
                             shape = RoundedCornerShape(14.dp),
                             color = ext.diffDeletedBg,
                             border = BorderStroke(1.dp, ext.statusDanger.copy(alpha = 0.24f)),
@@ -297,24 +515,32 @@ fun AgentWorkspaceScreen(
                                 modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.Top
                             ) {
-                                Icon(
+                                AirIcon(
                                     Icons.Rounded.ErrorOutline,
                                     "Error",
                                     Modifier.size(18.dp),
                                     ext.diffDeletedText
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Text(
+                                AirText(
                                     item.content,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = ext.diffDeletedText
+                                    style = AgentWorkspaceTypography.bodyMedium,
+                                    color = ext.diffDeletedText,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                AirIconButton(
+                                    contentDescription = "Copy error details",
+                                    onClick = { clipboard.setText(AnnotatedString(item.content)) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    AirIcon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), ext.diffDeletedText)
+                                }
                             }
                         }
 
-                        TimelineRole.SYSTEM -> Text(
+                        TimelineRole.SYSTEM -> AirText(
                             text = item.content,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = AgentWorkspaceTypography.bodySmall,
                             color = ext.textSecondary,
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
@@ -327,9 +553,9 @@ fun AgentWorkspaceScreen(
                             AirThinking()
                             val summary = task?.currentActivitySummary.orEmpty()
                             if (summary.isNotBlank()) {
-                                Text(
+                                AirText(
                                     summary,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = AgentWorkspaceTypography.bodySmall,
                                     color = ext.textSecondary,
                                     modifier = Modifier.padding(start = 32.dp)
                                 )
@@ -340,7 +566,7 @@ fun AgentWorkspaceScreen(
             }
 
             if (!follow && listState.canScrollForward) {
-                Surface(
+                AirWorkspaceSurface(
                     onClick = {
                         follow = true
                         scope.launch { scrollToEnd() }
@@ -354,16 +580,82 @@ fun AgentWorkspaceScreen(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), ext.textPrimary)
+                        AirIcon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), ext.textPrimary)
                         Spacer(Modifier.width(6.dp))
-                        Text("Latest", style = MaterialTheme.typography.labelLarge, color = ext.textPrimary)
+                        AirText("Latest", style = AgentWorkspaceTypography.labelLarge, color = ext.textPrimary)
+                    }
+                }
+            }
+        }
+
+        if (showRenameDialog) {
+            Dialog(onDismissRequest = { showRenameDialog = false }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ext.raisedSurface, RoundedCornerShape(24.dp))
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AirText("Rename conversation", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
+                    BasicTextField(
+                        value = renameTitle,
+                        onValueChange = { renameTitle = it },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = ext.textPrimary, fontSize = 16.sp),
+                        cursorBrush = SolidColor(ext.accentBlue),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ext.insetSurface, RoundedCornerShape(12.dp))
+                            .padding(14.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                        AirButton("Cancel", onClick = { showRenameDialog = false }, style = AirButtonStyle.QUIET)
+                        AirButton(
+                            "Save",
+                            onClick = {
+                                onRenameTask(renameTitle.trim())
+                                showRenameDialog = false
+                            },
+                            enabled = renameTitle.isNotBlank()
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showDeleteDialog) {
+            Dialog(onDismissRequest = { showDeleteDialog = false }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ext.raisedSurface, RoundedCornerShape(24.dp))
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AirText("Delete conversation?", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
+                    AirText(
+                        "This permanently deletes the conversation and its history. Project files are not deleted.",
+                        style = AgentWorkspaceTypography.bodyMedium,
+                        color = ext.textSecondary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                        AirButton("Cancel", onClick = { showDeleteDialog = false }, style = AirButtonStyle.QUIET)
+                        AirButton(
+                            "Delete",
+                            onClick = {
+                                onDeleteTask()
+                                showDeleteDialog = false
+                            },
+                            style = AirButtonStyle.DANGER
+                        )
                     }
                 }
             }
         }
 
         taskApproval?.let { req ->
-            Surface(
+            AirWorkspaceSurface(
                 shape = RoundedCornerShape(20.dp),
                 color = ext.raisedSurface,
                 border = BorderStroke(1.dp, ext.hairlineBorder),
@@ -376,26 +668,26 @@ fun AgentWorkspaceScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Shield, null, Modifier.size(18.dp), ext.accentBlue)
+                        AirIcon(Icons.Outlined.Shield, null, Modifier.size(18.dp), ext.accentBlue)
                         Spacer(Modifier.width(8.dp))
-                        Text(
+                        AirText(
                             "Permission needed",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = AgentWorkspaceTypography.labelMedium,
                             color = ext.textSecondary
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(req.title, style = MaterialTheme.typography.titleMedium, color = ext.textPrimary)
+                    AirText(req.title, style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
                     if (req.message.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
-                        Surface(
+                        AirWorkspaceSurface(
                             shape = RoundedCornerShape(12.dp),
                             color = ext.insetSurface,
                             border = BorderStroke(1.dp, ext.hairlineBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             // Long commands scroll inside the card so the buttons stay visible.
-                            Text(
+                            AirText(
                                 text = req.message,
                                 fontFamily = CodeFontFamily,
                                 fontSize = 12.sp,
@@ -411,24 +703,25 @@ fun AgentWorkspaceScreen(
                     Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
+                        AirButton(
+                            label = "Deny",
                             onClick = { onApprove(req.id, false) },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("approval_deny_button")
-                        ) { Text("Deny") }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
+                            style = AirButtonStyle.SECONDARY,
+                            modifier = Modifier.weight(1f).testTag("approval_deny_button")
+                        )
+                        AirButton(
+                            label = "Allow once",
                             onClick = { onApprove(req.id, true) },
-                            colors = ButtonDefaults.buttonColors(containerColor = ext.accentBlue),
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("approval_allow_button")
-                        ) { Text("Allow once") }
+                            modifier = Modifier.weight(1f).testTag("approval_allow_button")
+                        )
                     }
                 }
             }
         }
 
-        Surface(
+        AirWorkspaceSurface(
             shape = RoundedCornerShape(24.dp),
             color = ext.raisedSurface,
             border = BorderStroke(1.dp, ext.hairlineBorder),
@@ -438,57 +731,215 @@ fun AgentWorkspaceScreen(
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
-                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp, max = 144.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (composerText.isEmpty()) {
-                        Text(
-                            text = if (isRunning) "Steer or ask" else "Reply",
-                            style = MaterialTheme.typography.bodyLarge,
+                        AirText(
+                            text = if (isRunning) "Steer or ask" else "Reply to the agent...",
+                            style = AgentWorkspaceTypography.bodyLarge,
                             color = ext.textSecondary
                         )
                     }
                     BasicTextField(
                         value = composerText,
                         onValueChange = { composerText = it },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = ext.textPrimary),
+                        textStyle = AgentWorkspaceTypography.bodyLarge.copy(
+                            color = ext.textPrimary,
+                            lineHeight = 24.sp
+                        ),
                         cursorBrush = SolidColor(ext.accentBlue),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submitComposer() }),
                         maxLines = 5,
-                        modifier = Modifier.fillMaxWidth().testTag("workspace_composer_input")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp, max = 144.dp)
+                            .verticalScroll(rememberScrollState())
+                            .semantics { contentDescription = "Message to the agent" }
+                            .testTag("workspace_composer_input")
                     )
                 }
 
                 val showStop = isRunning && composerText.isBlank()
-                val enabled = showStop || composerText.isNotBlank()
-                Surface(
-                    onClick = {
-                        if (showStop) {
-                            onStopRun()
-                        } else {
-                            onSendFollowUp(composerText)
-                            composerText = ""
-                            follow = true
-                        }
-                    },
-                    enabled = enabled,
-                    shape = CircleShape,
-                    color = if (enabled) ext.accentBlue else MaterialTheme.colorScheme.surface,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag(if (showStop) "workspace_stop_button" else "workspace_send_button")
+                val enabled = showStop || composerText.isNotBlank() || attachedContext != null
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AirIconButton(
+                            contentDescription = "Add text or code context",
+                            onClick = { showContextMenu = true },
+                            modifier = Modifier.testTag("workspace_add_context_button")
+                        ) {
+                            AirIcon(Icons.Rounded.Add, null, tint = ext.textSecondary)
+                        }
+                        if (attachedContextName != null) {
+                            AirWorkspaceSurface(
+                                color = ext.accentBlueTint,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.widthIn(max = 150.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AirText(attachedContextName!!, style = AgentWorkspaceTypography.labelSmall, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    AirIconButton(
+                                        contentDescription = "Remove attachment",
+                                        onClick = { attachedContext = null; attachedContextName = null },
+                                        modifier = Modifier.size(48.dp)
+                                    ) { AirText("×", color = ext.textSecondary) }
+                                }
+                            }
+                        }
+                    }
+                    val permissionLabel = when (approvalPolicy) {
+                        ApprovalPolicy.ASK_BASH -> "Risky commands"
+                        ApprovalPolicy.ASK_ALL -> "Every change"
+                        ApprovalPolicy.AUTO_ALL -> "Auto-run tools"
+                    }
+                    AirWorkspaceSurface(
+                        shape = CircleShape,
+                        color = ext.subtleSurface,
+                        border = BorderStroke(1.dp, ext.hairlineBorder),
+                        onClick = { showPermissionMenu = true },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .semantics { contentDescription = "Execution permissions: $permissionLabel" }
+                            .testTag("workspace_permission_selector")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AirIcon(Icons.Outlined.Shield, null, tint = ext.textSecondary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            AirText(permissionLabel, style = AgentWorkspaceTypography.labelSmall, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.width(4.dp))
+                            AirIcon(Icons.Rounded.KeyboardArrowDown, null, tint = ext.textSecondary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(if (enabled) ext.accentBlue else ext.subtleSurface)
+                            .clickable(enabled = enabled) {
+                                if (showStop) onStopRun() else submitComposer()
+                            }
+                            .testTag(if (showStop) "workspace_stop_button" else "workspace_send_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AirIcon(
                             imageVector = if (showStop) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
                             contentDescription = if (showStop) "Stop run" else "Send",
                             tint = if (enabled) Color.White else ext.textSecondary,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+                }
+
+                if (showContextMenu) {
+                    Dialog(onDismissRequest = { showContextMenu = false }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(ext.raisedSurface)
+                                .border(1.dp, ext.hairlineBorder, RoundedCornerShape(20.dp))
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AirText("Add context", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
+                            AirText(
+                                "Attach a small text or source-code file. Its contents will be included with your next message.",
+                                style = AgentWorkspaceTypography.bodySmall,
+                                color = ext.textSecondary
+                            )
+                            AirButton(
+                                label = "Choose text / code file",
+                                onClick = {
+                                    showContextMenu = false
+                                    attachmentPicker.launch(arrayOf("text/*", "application/json", "application/xml", "application/javascript", "application/x-yaml"))
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+
+                if (showPermissionMenu) {
+                    Dialog(onDismissRequest = { showPermissionMenu = false }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(ext.raisedSurface)
+                                .border(1.dp, ext.hairlineBorder, RoundedCornerShape(20.dp))
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AirText("Execution permissions", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
+                            AirText(
+                                "This changes which agent tools require approval. Android sandbox and granted workspace access still apply.",
+                                style = AgentWorkspaceTypography.bodySmall,
+                                color = ext.textSecondary
+                            )
+                            @Composable
+                            fun policyOption(policy: ApprovalPolicy, title: String, detail: String) {
+                                AirWorkspaceSurface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (approvalPolicy == policy) ext.accentBlueTint else ext.subtleSurface,
+                                    border = BorderStroke(1.dp, if (approvalPolicy == policy) ext.accentBlue.copy(alpha = 0.35f) else ext.hairlineBorder),
+                                    onClick = {
+                                        showPermissionMenu = false
+                                        onUpdateApprovalPolicy(policy)
+                                    },
+                                    modifier = Modifier.fillMaxWidth().testTag("permission_option_${policy.name.lowercase()}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            AirText(title, style = AgentWorkspaceTypography.labelLarge, color = ext.textPrimary)
+                                            AirText(detail, style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary)
+                                        }
+                                        if (approvalPolicy == policy) {
+                                            AirText("✓", style = AgentWorkspaceTypography.labelLarge, color = ext.accentBlue)
+                                        }
+                                    }
+                                }
+                            }
+                            policyOption(
+                                ApprovalPolicy.ASK_BASH,
+                                "Ask before risky commands",
+                                "File reads and edits are allowed; shell commands need approval."
+                            )
+                            policyOption(
+                                ApprovalPolicy.ASK_ALL,
+                                "Ask before every change",
+                                "Request approval for shell commands and file writes or edits."
+                            )
+                            policyOption(
+                                ApprovalPolicy.AUTO_ALL,
+                                "Allow agent tools",
+                                "Run supported tools without approval prompts. Platform limits still apply."
+                            )
+                        }
                     }
                 }
             }
@@ -513,7 +964,7 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
     val expanded = choice ?: running
 
     Column(Modifier.fillMaxWidth()) {
-        Surface(
+        AirWorkspaceSurface(
             onClick = { choice = !expanded },
             shape = RoundedCornerShape(10.dp),
             color = Color.Transparent,
@@ -523,19 +974,19 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
                 modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Outlined.Layers, null, Modifier.size(16.dp), ext.textSecondary)
+                AirIcon(Icons.Outlined.Layers, null, Modifier.size(16.dp), ext.textSecondary)
                 Spacer(Modifier.width(8.dp))
-                Text(
+                AirText(
                     text = buildString {
                         append(if (running) "Working through " else "Ran ")
                         append("${entries.size} steps")
                         if (failed > 0) append(", $failed failed")
                     },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = AgentWorkspaceTypography.bodySmall,
                     color = if (failed > 0) ext.statusDanger else ext.textSecondary,
                     modifier = Modifier.weight(1f)
                 )
-                Icon(
+                AirIcon(
                     if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     null,
                     Modifier.size(16.dp),
@@ -554,15 +1005,16 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
 @Composable
 private fun ToolExecutionRow(entry: ChatTimelineEntity) {
     val ext = LocalAirCodeColors.current
+    val clipboard = LocalClipboardManager.current
     var expanded by remember { mutableStateOf(false) }
     val rawToolName = entry.toolName.orEmpty()
     val toolLabel = when (rawToolName.lowercase()) {
         "read" -> "Read file"
-        "write" -> "Create or write file"
+        "write" -> "Write file"
         "edit" -> "Edit file"
         "bash" -> "Run command"
         "find" -> "Find files"
-        "grep" -> "Search in files"
+        "grep" -> "Search files"
         "ls" -> "List directory"
         else -> rawToolName.ifBlank { "Tool" }
             .replace('_', ' ')
@@ -574,6 +1026,13 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
         else -> "Completed"
     }
     val summary = entry.toolArgsJson.orEmpty().trim()
+    val toolIcon = when (rawToolName.lowercase()) {
+        "read" -> Icons.Outlined.Code
+        "write", "edit" -> Icons.Outlined.Edit
+        "bash" -> Icons.Outlined.Terminal
+        "find", "grep", "ls" -> Icons.Outlined.Folder
+        else -> Icons.Outlined.Layers
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -587,31 +1046,28 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (!entry.isCompleted) {
-                CircularProgressIndicator(Modifier.size(14.dp), color = ext.accentBlue, strokeWidth = 2.dp)
+                AirSpinner(Modifier.size(14.dp), ext.accentBlue)
             } else {
-                Icon(
-                    imageVector = if (entry.isError) Icons.Rounded.ErrorOutline else Icons.Outlined.Layers,
+                AirIcon(
+                    imageVector = if (entry.isError) Icons.Rounded.ErrorOutline else toolIcon,
                     contentDescription = null,
                     tint = if (entry.isError) ext.statusDanger else ext.textSecondary,
                     modifier = Modifier.size(16.dp)
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Text(
-                text = buildString {
-                    append(toolLabel)
-                    if (summary.isNotBlank()) append(" · ${summary}")
-                },
-                style = MaterialTheme.typography.bodySmall,
+            AirText(
+                text = toolLabel,
+                style = AgentWorkspaceTypography.bodySmall,
                 color = ext.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(8.dp))
-            Text(
+            AirText(
                 text = stateLabel,
-                style = MaterialTheme.typography.labelSmall,
+                style = AgentWorkspaceTypography.labelSmall,
                 color = when {
                     !entry.isCompleted -> ext.accentBlue
                     entry.isError -> ext.statusDanger
@@ -619,7 +1075,7 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
                 }
             )
             Spacer(Modifier.width(4.dp))
-            Icon(
+            AirIcon(
                 imageVector = if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = if (expanded) "Collapse tool details" else "Expand tool details",
                 tint = ext.textSecondary,
@@ -628,7 +1084,7 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
         }
 
         AnimatedVisibility(visible = expanded) {
-            Surface(
+            AirWorkspaceSurface(
                 shape = RoundedCornerShape(12.dp),
                 color = ext.insetSurface,
                 border = BorderStroke(1.dp, ext.hairlineBorder),
@@ -636,13 +1092,13 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     if (summary.isNotBlank()) {
-                        Text(
+                        AirText(
                             text = "Input",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = AgentWorkspaceTypography.labelSmall,
                             color = ext.textSecondary
                         )
                         Spacer(Modifier.height(4.dp))
-                        Text(
+                        AirText(
                             text = summary,
                             fontFamily = CodeFontFamily,
                             fontSize = 11.sp,
@@ -652,23 +1108,34 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
                     }
                     if (!entry.toolOutput.isNullOrBlank()) {
                         Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = if (entry.toolOutput.length > 1600) {
-                                entry.toolOutput.take(1600) + "\n… output truncated"
-                            } else {
-                                entry.toolOutput
-                            },
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            AirText("Output", style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary)
+                            AirIconButton(
+                                contentDescription = "Copy tool output",
+                                onClick = { clipboard.setText(AnnotatedString(entry.toolOutput)) },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                AirIcon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), ext.textSecondary)
+                            }
+                        }
+                        AirText(
+                            text = entry.toolOutput,
                             fontFamily = CodeFontFamily,
                             fontSize = 11.sp,
                             lineHeight = 16.sp,
-                            color = if (entry.isError) ext.diffDeletedText else ext.textSecondary
+                            color = if (entry.isError) ext.diffDeletedText else ext.textSecondary,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())
                         )
                     }
                     if (entry.isError) {
                         Spacer(Modifier.height(6.dp))
-                        Text(
+                        AirText(
                             text = "This tool reported an error.",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = AgentWorkspaceTypography.labelSmall,
                             color = ext.statusDanger
                         )
                     }
@@ -682,6 +1149,51 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
 private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
     val ext = LocalAirCodeColors.current
     val clipboard = LocalClipboardManager.current
+    val platformUriHandler = LocalUriHandler.current
+    val safeUriHandler = remember(platformUriHandler) {
+        object : UriHandler {
+            override fun openUri(uri: String) {
+                val parsed = Uri.parse(uri)
+                if (
+                    (parsed.scheme.equals("https", ignoreCase = true) ||
+                        parsed.scheme.equals("http", ignoreCase = true)) &&
+                    !parsed.host.isNullOrBlank()
+                ) {
+                    platformUriHandler.openUri(uri)
+                }
+            }
+        }
+    }
+    val markdownColors = remember(ext) {
+        DefaultMarkdownColors(
+            text = ext.textPrimary,
+            codeBackground = ext.insetSurface,
+            inlineCodeBackground = ext.subtleSurface,
+            dividerColor = ext.hairlineBorder,
+            tableBackground = ext.subtleSurface
+        )
+    }
+    val bodyStyle = TextStyle(color = ext.textPrimary, fontSize = 14.sp, lineHeight = 22.sp)
+    val markdownTypography = remember(ext) {
+        DefaultMarkdownTypography(
+            h1 = bodyStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
+            h2 = bodyStyle.copy(fontSize = 21.sp, fontWeight = FontWeight.SemiBold),
+            h3 = bodyStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+            h4 = bodyStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+            h5 = bodyStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+            h6 = bodyStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+            text = bodyStyle,
+            code = bodyStyle.copy(fontFamily = CodeFontFamily, fontSize = 12.sp, lineHeight = 18.sp),
+            inlineCode = bodyStyle.copy(fontFamily = CodeFontFamily, fontSize = 13.sp),
+            quote = bodyStyle.copy(color = ext.textSecondary),
+            paragraph = bodyStyle,
+            ordered = bodyStyle,
+            bullet = bodyStyle,
+            list = bodyStyle,
+            textLink = TextLinkStyles(style = SpanStyle(color = ext.accentBlue, textDecoration = TextDecoration.Underline)),
+            table = bodyStyle
+        )
+    }
     val codeComponents = remember {
         markdownComponents(
             codeBlock = highlightedCodeBlock,
@@ -707,24 +1219,25 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
 
     Column(modifier = Modifier.fillMaxWidth()) {
         if (entry.thinking.isNotBlank()) {
-            Text(
+            AirText(
                 text = if (showThinking) "Hide reasoning" else "View reasoning",
-                style = MaterialTheme.typography.labelMedium,
+                style = AgentWorkspaceTypography.labelMedium,
                 color = ext.accentBlue,
                 modifier = Modifier
-                    .clickable { showThinking = !showThinking }
+                    .clickable(role = Role.Button) { showThinking = !showThinking }
+                    .semantics { contentDescription = if (showThinking) "Hide reasoning" else "View reasoning" }
                     .padding(vertical = 8.dp)
             )
             AnimatedVisibility(visible = showThinking) {
-                Surface(
+                AirWorkspaceSurface(
                     shape = RoundedCornerShape(12.dp),
                     color = ext.insetSurface,
                     border = BorderStroke(1.dp, ext.hairlineBorder),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                 ) {
-                    Text(
+                    AirText(
                         text = entry.thinking,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = AgentWorkspaceTypography.bodySmall,
                         color = ext.textSecondary,
                         modifier = Modifier.padding(12.dp)
                     )
@@ -732,28 +1245,37 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
             }
         }
 
-        if (entry.content.isNotBlank()) {
-            if (entry.isCompleted || !streamStateValid) {
-                val markdownState = rememberMarkdownState(
-                    content = entry.content,
-                    retainState = true
-                )
-                Markdown(
-                    markdownState = markdownState,
-                    components = codeComponents,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                Markdown(
-                    streamingMarkdownState = streamingMarkdownState,
-                    components = codeComponents,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+        CompositionLocalProvider(LocalUriHandler provides safeUriHandler) {
+            if (entry.content.isNotBlank()) {
+                if (entry.isCompleted || !streamStateValid) {
+                    val markdownState = rememberMarkdownState(
+                        content = entry.content,
+                        retainState = true
+                    )
+                    Markdown(
+                        markdownState = markdownState,
+                        colors = markdownColors,
+                        typography = markdownTypography,
+                        components = codeComponents,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Markdown(
+                        streamingMarkdownState = streamingMarkdownState,
+                        colors = markdownColors,
+                        typography = markdownTypography,
+                        components = codeComponents,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
-            if (entry.isCompleted) {
-                IconButton(onClick = { clipboard.setText(AnnotatedString(entry.content)) }) {
-                    Icon(Icons.Outlined.ContentCopy, "Copy response", Modifier.size(18.dp), ext.textSecondary)
+                if (entry.isCompleted) {
+                    AirIconButton(
+                        contentDescription = "Copy response",
+                        onClick = { clipboard.setText(AnnotatedString(entry.content)) }
+                    ) {
+                        AirIcon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp), ext.textSecondary)
+                    }
                 }
             }
         }

@@ -5,19 +5,29 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -27,17 +37,22 @@ import androidx.navigation.toRoute
 import com.example.ui.AirCodeViewModel
 import com.example.ui.navigation.AirCodeRoute
 import com.example.ui.screens.AgentWorkspaceScreen
-import com.example.ui.screens.AgentsScreen
 import com.example.ui.screens.CodeEditorScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.NewTaskScreen
 import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.ArchivedConversationsScreen
 import com.example.ui.screens.ProjectExplorerScreen
 import com.example.ui.screens.ProjectsScreen
 import com.example.ui.screens.ReviewChangesScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SubagentsScreen
 import com.example.ui.screens.TerminalScreen
 import com.example.ui.theme.AirCodeTheme
+import com.example.ui.theme.DarkBackground
+import com.example.ui.theme.LightBackground
+import com.example.ui.theme.LocalAirCodeColors
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,12 +83,14 @@ fun AirCodeAppRoot(
     val uiNotice by vm.uiNotice.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
-    val snackbarHostState = remember { SnackbarHostState() }
+    var snackbarMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(uiNotice) {
         val msg = uiNotice
         if (!msg.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(msg)
+            snackbarMessage = msg
+            delay(3_000)
+            snackbarMessage = null
             vm.clearUiNotice()
         }
     }
@@ -85,17 +102,12 @@ fun AirCodeAppRoot(
     }
 
     AirCodeTheme(themeMode = settings.themeMode) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = {
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(bottom = 12.dp)
-                )
-            }
-        ) { _ ->
+        val colors = LocalAirCodeColors.current
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (colors.isDark) DarkBackground else LightBackground)
+        ) {
             NavHost(
                 navController = navController,
                 startDestination = AirCodeRoute.Home,
@@ -123,11 +135,14 @@ fun AirCodeAppRoot(
                             navController.navigate(AirCodeRoute.AgentWorkspace(taskId))
                         },
                         onTogglePin = { task -> vm.toggleTaskPinned(task.id, task.isPinned) },
+                        onArchiveTask = { task -> vm.archiveTask(task.id) },
+                        onDeleteTask = { task -> vm.deleteTask(task.id) },
+                        onRenameTask = { task, title -> vm.renameTask(task.id, title) },
                         onOpenNewTask = { prompt ->
                             navController.navigate(
                                 AirCodeRoute.NewTask(
                                     initialPrompt = prompt,
-                                    projectId = workspaceFilterId ?: settings.activeProjectId
+                                    projectId = workspaceFilterId
                                 )
                             )
                         },
@@ -136,8 +151,13 @@ fun AirCodeAppRoot(
                                 launchSingleTop = true
                             }
                         },
-                        onOpenSettings = {
+                        onOpenProfile = {
                             navController.navigate(AirCodeRoute.Profile) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenSettings = {
+                            navController.navigate(AirCodeRoute.Settings) {
                                 launchSingleTop = true
                             }
                         }
@@ -151,7 +171,36 @@ fun AirCodeAppRoot(
                             navController.navigate(AirCodeRoute.Settings) {
                                 launchSingleTop = true
                             }
+                        },
+                        onOpenArchived = {
+                            navController.navigate(AirCodeRoute.ArchivedConversations) {
+                                launchSingleTop = true
+                            }
                         }
+                    )
+                }
+
+                composable<AirCodeRoute.ArchivedConversations> {
+                    val archivedTasks by vm.archivedTasks.collectAsStateWithLifecycle()
+                    val projects by vm.projects.collectAsStateWithLifecycle()
+                    ArchivedConversationsScreen(
+                        tasks = archivedTasks,
+                        projects = projects,
+                        onBack = { navController.popBackStack() },
+                        onUnarchive = { task -> vm.unarchiveTask(task.id) },
+                        onOpenTask = { task ->
+                            vm.unarchiveTask(task.id)
+                            navController.navigate(AirCodeRoute.AgentWorkspace(task.id))
+                        }
+                    )
+                }
+
+                composable<AirCodeRoute.Subagents> { entry ->
+                    val route = entry.toRoute<AirCodeRoute.Subagents>()
+                    val task by vm.observeTask(route.taskId).collectAsStateWithLifecycle(initialValue = null)
+                    SubagentsScreen(
+                        taskTitle = task?.title ?: "Conversation",
+                        onBack = { navController.popBackStack() }
                     )
                 }
 
@@ -179,23 +228,6 @@ fun AirCodeAppRoot(
                         onStartTaskInProject = { id ->
                             navController.navigate(AirCodeRoute.NewTask(projectId = id))
                         }
-                    )
-                }
-
-                composable<AirCodeRoute.Agents> {
-                    val allTasks by vm.allTasks.collectAsStateWithLifecycle()
-                    val projects by vm.projects.collectAsStateWithLifecycle()
-                    val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
-                    AgentsScreen(
-                        tasks = allTasks,
-                        projects = projects,
-                        pendingApproval = pendingApproval,
-                        onOpenTask = { id ->
-                            vm.markTaskRead(id)
-                            navController.navigate(AirCodeRoute.AgentWorkspace(id))
-                        },
-                        onStopTask = vm::stopTask,
-                        onApprove = vm::respondToApproval
                     )
                 }
 
@@ -275,17 +307,30 @@ fun AirCodeAppRoot(
                         task = task,
                         project = project,
                         timeline = timeline,
-                        pendingApproval = pendingApproval,
+                        pendingApproval = pendingApproval?.takeIf { it.taskId == route.taskId },
+                        approvalPolicy = settings.approvalPolicy,
                         diffReport = project?.let { workspaceDiffs[it.id] },
                         onBack = { navController.popBackStack() },
                         onSendFollowUp = { msg -> vm.sendFollowUp(route.taskId, msg) },
+                        onUpdateApprovalPolicy = vm::updateApprovalPolicy,
+                        onAttachmentError = vm::showUiNotice,
                         onStopRun = { vm.stopTask(route.taskId) },
                         onApprove = vm::respondToApproval,
                         onOpenReviewChanges = { pid -> navController.navigate(AirCodeRoute.ReviewChanges(pid, route.taskId)) },
                         onOpenExplorer = { pid -> navController.navigate(AirCodeRoute.ProjectExplorer(pid)) },
                         onOpenEditor = { pid -> navController.navigate(AirCodeRoute.CodeEditor(pid)) },
                         onOpenTerminal = { pid -> navController.navigate(AirCodeRoute.Terminal(pid)) },
-                        onTogglePin = { task?.let { vm.toggleTaskPinned(it.id, it.isPinned) } }
+                        onTogglePin = { task?.let { vm.toggleTaskPinned(it.id, it.isPinned) } },
+                        onRenameTask = { title -> vm.renameTask(route.taskId, title) },
+                        onArchiveTask = {
+                            vm.archiveTask(route.taskId)
+                            navController.popBackStack()
+                        },
+                        onDeleteTask = {
+                            vm.deleteTask(route.taskId)
+                            navController.popBackStack()
+                        },
+                        onOpenSubagents = { navController.navigate(AirCodeRoute.Subagents(route.taskId)) }
                     )
                 }
 
@@ -382,6 +427,30 @@ fun AirCodeAppRoot(
                             navController.navigate(AirCodeRoute.CodeEditor(route.projectId, filePath))
                         },
                         onBack = { navController.popBackStack() }
+                    )
+                }
+            }
+            snackbarMessage?.let { message ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.raisedSurface)
+                        .border(1.dp, colors.hairlineBorder, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    BasicText(
+                        text = message,
+                        style = TextStyle(
+                            color = colors.textPrimary,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Medium
+                        )
                     )
                 }
             }

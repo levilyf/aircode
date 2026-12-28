@@ -45,6 +45,9 @@ class AgentCoordinator(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val eventMutex = Mutex()
+    private val runtimeLaunchMutex = Mutex()
+    @Volatile
+    private var activeRuntimeTaskId: String? = null
 
     private var activeAssistantEntryId: String? = null
     private val activeAssistantText = StringBuilder()
@@ -88,6 +91,30 @@ class AgentCoordinator(
     }
 
     private suspend fun handleEventLocked(event: AgentStreamEvent) {
+        val eventTaskId = when (event) {
+            is AgentStreamEvent.SessionOpened -> event.taskId
+            is AgentStreamEvent.AgentStart -> event.taskId
+            is AgentStreamEvent.AgentEnd -> event.taskId
+            is AgentStreamEvent.TurnStart -> event.taskId
+            is AgentStreamEvent.TurnEnd -> event.taskId
+            is AgentStreamEvent.TextDelta -> event.taskId
+            is AgentStreamEvent.ThinkingDelta -> event.taskId
+            is AgentStreamEvent.MessageEnd -> event.taskId
+            is AgentStreamEvent.ToolExecutionStart -> event.taskId
+            is AgentStreamEvent.ToolExecutionUpdate -> event.taskId
+            is AgentStreamEvent.ToolExecutionEnd -> event.taskId
+            is AgentStreamEvent.ApprovalNeeded -> event.request.taskId
+            is AgentStreamEvent.RuntimeError -> event.taskId
+            is AgentStreamEvent.ExtensionNotify -> null
+        }
+        if (eventTaskId != null) {
+            if (eventTaskId.isBlank()) {
+                if (event !is AgentStreamEvent.RuntimeError) return
+            } else if (eventTaskId != activeRuntimeTaskId) {
+                return
+            }
+        }
+
         when (event) {
             is AgentStreamEvent.SessionOpened -> {
                 if (event.taskId.isNotBlank()) {
@@ -244,14 +271,16 @@ class AgentCoordinator(
                     projectDao.getById(task.projectId)?.let { refreshProjectDiffs(it) }
                 }
                 AgentForegroundService.stop(context)
+                if (activeRuntimeTaskId == event.taskId) activeRuntimeTaskId = null
             }
             is AgentStreamEvent.RuntimeError -> {
-                val tid = event.taskId
+                val tid = event.taskId?.takeIf { it.isNotBlank() } ?: activeRuntimeTaskId
                 if (!tid.isNullOrBlank()) {
                     appendEntry(tid, TimelineRole.ERROR, event.error, isError = true)
                     taskDao.updateStatus(tid, TaskStatus.FAILED, event.error.take(80), unread = true)
                 }
                 AgentForegroundService.stop(context)
+                if (activeRuntimeTaskId == tid) activeRuntimeTaskId = null
             }
             is AgentStreamEvent.TurnStart,
             is AgentStreamEvent.TurnEnd,
@@ -330,105 +359,175 @@ class AgentCoordinator(
         val trimmed = promptText.trim()
         require(trimmed.isNotEmpty()) { "Prompt cannot be empty" }
 
-        val taskId = UUID.randomUUID().toString()
-        val title = trimmed.lineSequence().firstOrNull()?.take(56) ?: "Agent task"
-        val task = AgentTaskEntity(
-            id = taskId,
-            projectId = project.id,
-            title = title,
-            status = TaskStatus.RUNNING,
-            hasUnreadUpdates = false,
-            providerId = providerId,
-            modelId = modelId,
-            currentActivitySummary = "Starting Air Code runtime..."
-        )
-        taskDao.upsert(task)
-        projectDao.updateLastOpened(project.id)
-        appendEntry(taskId, TimelineRole.USER, trimmed)
-
-        scope.launch {
-            val bootResult = prepareRuntimeAndSession(task, project, newSession = true)
-            if (bootResult.isFailure) {
-                val msg = bootResult.exceptionOrNull()?.message ?: "Failed to start Air Code runtime"
-                appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
-                taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
-                return@launch
+        return runtimeLaunchMutex.withLock {
+            if (activeRuntimeTaskId != null || taskDao.getActiveTasksOnce().isNotEmpty()) {
+                return@withLock Result.failure(
+                    IllegalStateException("Another agent task is already active. Stop it before starting a new one.")
+                )
             }
-            val sendResult = agentRuntime.sendPrompt(taskId, trimmed)
-            if (sendResult.isFailure) {
-                val msg = sendResult.exceptionOrNull()?.message ?: "Failed to send prompt"
-                appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
-                taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
-            }
-        }
 
-        return Result.success(taskId)
-    }
+            val taskId = UUID.randomUUID().toString()
+            val title = trimmed.lineSequence().firstOrNull()?.take(56) ?: "Agent task"
+            val task = AgentTaskEntity(
+                id = taskId,
+                projectId = project.id,
+                title = title,
+                status = TaskStatus.RUNNING,
+                hasUnreadUpdates = false,
+                providerId = providerId,
+                modelId = modelId,
+                currentActivitySummary = "Starting Air Code runtime..."
+            )
+            taskDao.upsert(task)
+            activeRuntimeTaskId = taskId
+            projectDao.updateLastOpened(project.id)
+            appendEntry(taskId, TimelineRole.USER, trimmed)
 
-    suspend fun sendMessageInTask(taskId: String, message: String) {
-        val trimmed = message.trim()
-        if (trimmed.isEmpty()) return
-        val task = taskDao.getById(taskId) ?: return
-        val project = projectDao.getById(task.projectId) ?: return
-
-        appendEntry(taskId, TimelineRole.USER, trimmed)
-        val wasRunning = task.status == TaskStatus.RUNNING || task.status == TaskStatus.WAITING_APPROVAL
-        if (!wasRunning) {
-            taskDao.updateStatus(taskId, TaskStatus.RUNNING, "Resuming agent session...", unread = false)
-        }
-
-        scope.launch {
-            if (!wasRunning) {
-                val boot = prepareRuntimeAndSession(task, project, newSession = task.agentSessionFilePath == null)
-                if (boot.isFailure) {
-                    val msg = boot.exceptionOrNull()?.message ?: "Failed to resume agent session"
+            scope.launch {
+                val bootResult = prepareRuntimeAndSession(task, project, newSession = true)
+                if (bootResult.isFailure) {
+                    val msg = bootResult.exceptionOrNull()?.message ?: "Failed to start Air Code runtime"
                     appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
                     taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
+                    eventMutex.withLock {
+                        if (activeRuntimeTaskId == taskId) activeRuntimeTaskId = null
+                    }
                     return@launch
                 }
+                val sendResult = agentRuntime.sendPrompt(taskId, trimmed)
+                if (sendResult.isFailure) {
+                    val msg = sendResult.exceptionOrNull()?.message ?: "Failed to send prompt"
+                    appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
+                    taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
+                    eventMutex.withLock {
+                        if (activeRuntimeTaskId == taskId) activeRuntimeTaskId = null
+                    }
+                }
             }
-            val result = agentRuntime.sendPrompt(
-                taskId = taskId,
-                message = trimmed,
-                streamingBehavior = if (wasRunning) "steer" else null
-            )
-            if (result.isFailure) {
-                val msg = result.exceptionOrNull()?.message ?: "Failed to send message"
-                appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
-                taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
+
+            Result.success(taskId)
+        }
+    }
+
+    suspend fun sendMessageInTask(taskId: String, message: String): Result<Unit> {
+        val trimmed = message.trim()
+        if (trimmed.isEmpty()) return Result.success(Unit)
+
+        return runtimeLaunchMutex.withLock {
+            eventMutex.withLock eventLock@ {
+                val task = taskDao.getById(taskId)
+                    ?: return@eventLock Result.failure(IllegalStateException("Conversation no longer exists"))
+                val activeOtherTask = taskDao.getActiveTasksOnce().firstOrNull { it.id != taskId }
+                if ((activeRuntimeTaskId != null && activeRuntimeTaskId != taskId) || activeOtherTask != null) {
+                    return@eventLock Result.failure(
+                        IllegalStateException("Another agent task is already active. Stop it before resuming this conversation.")
+                    )
+                }
+                val project = projectDao.getById(task.projectId)
+                    ?: return@eventLock Result.failure(IllegalStateException("Workspace no longer exists"))
+
+                appendEntry(taskId, TimelineRole.USER, trimmed)
+                val wasRunning =
+                    (task.status == TaskStatus.RUNNING || task.status == TaskStatus.WAITING_APPROVAL) &&
+                        activeRuntimeTaskId == taskId
+                activeRuntimeTaskId = taskId
+                if (!wasRunning) {
+                    taskDao.updateStatus(taskId, TaskStatus.RUNNING, "Resuming agent session...", unread = false)
+                }
+
+                scope.launch {
+                    if (!wasRunning) {
+                        val boot = prepareRuntimeAndSession(task, project, newSession = task.agentSessionFilePath == null)
+                        if (boot.isFailure) {
+                            val msg = boot.exceptionOrNull()?.message ?: "Failed to resume agent session"
+                            appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
+                            taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
+                            eventMutex.withLock {
+                                if (activeRuntimeTaskId == taskId) activeRuntimeTaskId = null
+                            }
+                            return@launch
+                        }
+                    }
+                    val result = agentRuntime.sendPrompt(
+                        taskId = taskId,
+                        message = trimmed,
+                        streamingBehavior = if (wasRunning) "steer" else null
+                    )
+                    if (result.isFailure) {
+                        val msg = result.exceptionOrNull()?.message ?: "Failed to send message"
+                        appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
+                        taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
+                        eventMutex.withLock {
+                            if (activeRuntimeTaskId == taskId) activeRuntimeTaskId = null
+                        }
+                    }
+                }
+                Result.success(Unit)
             }
         }
     }
 
-    suspend fun stopTask(taskId: String) {
-        taskDao.updateStatus(taskId, TaskStatus.STOPPED, "Stopped by user", unread = false)
-        agentRuntime.abortRun()
+    suspend fun stopTask(taskId: String): Result<Unit> = runtimeLaunchMutex.withLock {
+        stopTaskLocked(taskId)
+    }
+
+    private suspend fun stopTaskLocked(taskId: String): Result<Unit> {
+        val task = taskDao.getById(taskId) ?: return Result.success(Unit)
+        if (task.status != TaskStatus.RUNNING && task.status != TaskStatus.WAITING_APPROVAL) {
+            return Result.success(Unit)
+        }
+        if (activeRuntimeTaskId != null && activeRuntimeTaskId != taskId) {
+            return Result.failure(IllegalStateException("A different agent task is currently active"))
+        }
+
+        val abortResult = if (activeRuntimeTaskId == taskId) agentRuntime.abortRun() else Result.success(Unit)
+        if (abortResult.isFailure) {
+            val message = abortResult.exceptionOrNull()?.message ?: "Could not confirm that the agent stopped"
+            taskDao.updateStatus(taskId, task.status, "Stop failed: ${message.take(60)}", unread = true)
+            return Result.failure(abortResult.exceptionOrNull() ?: IllegalStateException(message))
+        }
+
+        eventMutex.withLock {
+            if (activeRuntimeTaskId == taskId) activeRuntimeTaskId = null
+            taskDao.updateStatus(taskId, TaskStatus.STOPPED, "Stopped by user", unread = false)
+        }
         AgentForegroundService.stop(context)
+        return Result.success(Unit)
+    }
+
+    suspend fun deleteTask(taskId: String): Result<Unit> = runtimeLaunchMutex.withLock {
+        val stopResult = stopTaskLocked(taskId)
+        if (stopResult.isFailure) return@withLock stopResult
+
+        eventMutex.withLock {
+            if (activeRuntimeTaskId == taskId) activeRuntimeTaskId = null
+            taskDao.deleteById(taskId)
+        }
+        Result.success(Unit)
     }
 
     suspend fun approveRequest(requestId: String, approved: Boolean) {
         val req = agentRuntime.pendingApproval.value
+        if (req == null || req.id != requestId || req.taskId != activeRuntimeTaskId) return
         agentRuntime.respondToApproval(requestId, approved)
-        if (req != null && req.id == requestId) {
-            appendEntry(
-                taskId = req.taskId,
-                role = TimelineRole.SYSTEM,
-                content = buildString {
-                    append(if (approved) "Permission allowed once: " else "Permission denied: ")
-                    append(req.title)
-                    if (req.message.isNotBlank()) {
-                        append("\n")
-                        append(req.message)
-                    }
+        appendEntry(
+            taskId = req.taskId,
+            role = TimelineRole.SYSTEM,
+            content = buildString {
+                append(if (approved) "Permission allowed once: " else "Permission denied: ")
+                append(req.title)
+                if (req.message.isNotBlank()) {
+                    append("\n")
+                    append(req.message)
                 }
-            )
-            taskDao.updateStatus(
-                req.taskId,
-                TaskStatus.RUNNING,
-                if (approved) "Approved — continuing execution" else "Denied by user",
-                unread = false
-            )
-        }
+            }
+        )
+        taskDao.updateStatus(
+            req.taskId,
+            TaskStatus.RUNNING,
+            if (approved) "Approved — continuing execution" else "Denied by user",
+            unread = false
+        )
     }
 
     suspend fun refreshProjectDiffs(project: ProjectEntity): WorkspaceDiffReport {

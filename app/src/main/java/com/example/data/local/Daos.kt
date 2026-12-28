@@ -47,6 +47,12 @@ interface AgentTaskDao {
     @Query("UPDATE agent_tasks SET isPinned = :pinned WHERE id = :taskId")
     suspend fun setPinned(taskId: String, pinned: Boolean)
 
+    @Query("UPDATE agent_tasks SET archivedAt = :archivedAt WHERE id = :taskId")
+    suspend fun setArchived(taskId: String, archivedAt: Long?)
+
+    @Query("UPDATE agent_tasks SET title = :title WHERE id = :taskId")
+    suspend fun renameTask(taskId: String, title: String)
+
     @Query("UPDATE agent_tasks SET hasUnreadUpdates = :unread WHERE id = :taskId")
     suspend fun setUnread(taskId: String, unread: Boolean)
 

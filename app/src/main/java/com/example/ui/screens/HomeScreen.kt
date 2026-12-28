@@ -1,6 +1,15 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,20 +44,9 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,12 +57,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import com.example.data.local.AgentTaskEntity
 import com.example.data.local.ProjectEntity
 import com.example.data.local.TaskStatus
 import com.example.ui.TaskFilter
 import com.example.ui.components.AirCodeMark
+import com.example.ui.components.AirButton
+import com.example.ui.components.AirButtonStyle
+import com.example.ui.components.AirIconButton
+import com.example.ui.components.AirSelectorPill
 import com.example.ui.components.formatRelativeTime
 import com.example.ui.theme.LocalAirCodeColors
 
@@ -90,8 +98,12 @@ fun HomeScreen(
     onSearchQueryChange: (String) -> Unit,
     onOpenTask: (String) -> Unit,
     onTogglePin: (AgentTaskEntity) -> Unit,
+    onArchiveTask: (AgentTaskEntity) -> Unit,
+    onDeleteTask: (AgentTaskEntity) -> Unit,
+    onRenameTask: (AgentTaskEntity, String) -> Unit,
     onOpenNewTask: (String) -> Unit,
     onOpenProjects: () -> Unit,
+    onOpenProfile: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -99,7 +111,10 @@ fun HomeScreen(
     val projectMap = remember(projects) { projects.associateBy { it.id } }
     var workspaceSheet by remember { mutableStateOf(false) }
     var sortSheet by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    var taskToRename by remember { mutableStateOf<AgentTaskEntity?>(null) }
+    var taskToDelete by remember { mutableStateOf<AgentTaskEntity?>(null) }
+    var renameTitle by remember { mutableStateOf("") }
+    val query = searchQuery
     var sort by rememberSaveable { mutableStateOf(HomeSort.UPDATED) }
     val workspaceName = selectedWorkspaceId?.let { projectMap[it]?.name } ?: "All workspaces"
 
@@ -119,7 +134,7 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(ext.canvas)
             .statusBarsPadding(),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -135,39 +150,37 @@ fun HomeScreen(
                 AirCodeMark(size = 36.dp)
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
-                    Surface(
+                    AirSelectorPill(
+                        label = workspaceName,
                         onClick = { workspaceSheet = true },
-                        shape = CircleShape,
-                        color = ext.insetSurface,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("home_workspace_selector")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                workspaceName,
-                                color = ext.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(20.dp), ext.textSecondary)
-                        }
-                    }
+                        modifier = Modifier.testTag("home_workspace_selector"),
+                        trailing = { Image(painter = rememberVectorPainter(Icons.Rounded.KeyboardArrowDown), contentDescription = null, modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(ext.textSecondary)) }
+                    )
                 }
-                IconButton(onClick = { sortSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
-                    Icon(Icons.Outlined.FilterList, "Sort and search", tint = ext.textPrimary)
+                AirIconButton("Sort and search", { sortSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
+                    Image(painter = rememberVectorPainter(Icons.Outlined.FilterList), contentDescription = "Sort and search", colorFilter = ColorFilter.tint(ext.textPrimary))
                 }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Outlined.Person, "Profile", tint = ext.textPrimary)
+                AirIconButton("Profile", onOpenProfile) {
+                    Image(painter = rememberVectorPainter(Icons.Outlined.Person), contentDescription = "Profile", colorFilter = ColorFilter.tint(ext.textPrimary))
                 }
             }
 
             if (!hasAnyCredential) {
-                TextButton(onClick = onOpenSettings, modifier = Modifier.testTag("setup_api_key_banner")) {
-                    Text("Add a model provider key to start")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(ext.accentBlueTint)
+                        .border(1.dp, ext.accentBlue.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                        .clickable(role = Role.Button, onClick = onOpenSettings)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("setup_api_key_banner"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AirText("Connect a model provider", modifier = Modifier.weight(1f), color = ext.textPrimary, fontWeight = FontWeight.Medium)
+                    AirText("Set up", color = ext.accentBlue, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -179,28 +192,45 @@ fun HomeScreen(
                 if (shown.isEmpty()) {
                     item(key = "empty") {
                         Column(
-                            modifier = Modifier.fillParentMaxSize(),
+                            modifier = Modifier.fillParentMaxSize().padding(horizontal = 24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Icon(Icons.Outlined.Folder, null, tint = ext.textSecondary)
-                            Spacer(Modifier.height(12.dp))
-                            Text(
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(ext.subtleSurface)
+                                    .border(1.dp, ext.hairlineBorder, RoundedCornerShape(22.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    painter = rememberVectorPainter(Icons.Outlined.Folder),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(28.dp),
+                                    colorFilter = ColorFilter.tint(ext.textSecondary)
+                                )
+                            }
+                            Spacer(Modifier.height(20.dp))
+                            AirText(
                                 when {
                                     query.isNotBlank() -> "No titles match"
-                                    selectedWorkspaceId != null -> "No conversations in this project yet"
+                                    selectedWorkspaceId != null -> "This workspace is empty"
                                     else -> "No conversations yet"
                                 },
-                                color = ext.textPrimary
+                                color = ext.textPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            AirText(
+                                if (query.isNotBlank()) "Try a different search term." else "Start a conversation to give your workspace some momentum.",
+                                style = TextStyle(color = ext.textSecondary, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
                             )
                             if (query.isBlank()) {
-                                Text(
-                                    "Conversations appear here after you start working.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ext.textSecondary
-                                )
-                                Spacer(Modifier.height(16.dp))
-                                Button(onClick = { onOpenNewTask("") }) { Text("Create a conversation") }
+                                Spacer(Modifier.height(20.dp))
+                                AirButton("New conversation", { onOpenNewTask("") }, modifier = Modifier.testTag("home_empty_create_button"))
                             }
                         }
                     }
@@ -210,28 +240,29 @@ fun HomeScreen(
                         task = task,
                         projectName = projectMap[task.projectId]?.name ?: "No project",
                         onClick = { onOpenTask(task.id) },
-                        onTogglePin = { onTogglePin(task) }
+                        onTogglePin = { onTogglePin(task) },
+                        onRename = { taskToRename = task; renameTitle = task.title },
+                        onArchive = { onArchiveTask(task) },
+                        onDelete = { taskToDelete = task }
                     )
                 }
             }
 
             // Prompt box: opens the new task screen.
-            Surface(
-                onClick = { onOpenNewTask("") },
-                shape = RoundedCornerShape(24.dp),
-                color = ext.raisedSurface,
-                border = BorderStroke(1.dp, ext.hairlineBorder),
-                modifier = Modifier.fillMaxWidth().testTag("home_quick_prompt")
+            Box(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    .background(ext.raisedSurface).border(1.dp, ext.hairlineBorder, RoundedCornerShape(24.dp))
+                    .clickable(role = Role.Button, onClick = { onOpenNewTask("") }).testTag("home_quick_prompt")
             ) {
                 Row(
                     modifier = Modifier.padding(4.dp).heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Add, "New task", tint = ext.textPrimary)
+                        Image(painter = rememberVectorPainter(Icons.Rounded.Add), contentDescription = "New task", colorFilter = ColorFilter.tint(ext.textPrimary))
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text("Start a new conversation", color = ext.textSecondary)
+                    AirText("Start a new conversation", color = ext.textSecondary)
                 }
             }
         }
@@ -256,50 +287,139 @@ fun HomeScreen(
 
     if (sortSheet) {
         // Search text is cleared when the sheet closes; the list keeps the sort.
-        HomeSheet("Sort and search", onDismiss = { sortSheet = false; query = "" }) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Search titles") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+        HomeSheet("Sort and search", onDismiss = { sortSheet = false; onSearchQueryChange("") }) {
+            AirSearchField(query, onSearchQueryChange, "Search titles")
             if (query.isNotBlank()) {
                 shown.forEach { task ->
                     SheetItem(task.title, false) {
                         sortSheet = false
-                        query = ""
+                        onSearchQueryChange("")
                         onOpenTask(task.id)
                     }
                 }
-                if (shown.isEmpty()) Text("No titles match", color = ext.textSecondary)
+                if (shown.isEmpty()) AirText("No titles match", color = ext.textSecondary)
             }
             HomeSort.entries.forEach { option ->
                 SheetItem(option.label, option == sort) { sort = option }
             }
         }
     }
+
+    taskToRename?.let { task ->
+        HomeActionDialog(
+            title = "Rename conversation",
+            onDismiss = { taskToRename = null },
+            content = {
+                BasicTextField(
+                    value = renameTitle,
+                    onValueChange = { renameTitle = it },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    textStyle = TextStyle(color = ext.textPrimary, fontSize = 16.sp),
+                    cursorBrush = SolidColor(ext.accentBlue),
+                    modifier = Modifier.fillMaxWidth().padding(12.dp)
+                )
+            },
+            confirmLabel = "Save",
+            onConfirm = {
+                onRenameTask(task, renameTitle)
+                taskToRename = null
+            },
+            confirmEnabled = renameTitle.trim().isNotEmpty()
+        )
+    }
+
+    taskToDelete?.let { task ->
+        HomeActionDialog(
+            title = "Delete conversation?",
+            message = "This permanently deletes the conversation and its history. Project files are not deleted.",
+            onDismiss = { taskToDelete = null },
+            confirmLabel = "Delete",
+            destructive = true,
+            onConfirm = {
+                onDeleteTask(task)
+                taskToDelete = null
+            }
+        )
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+
+
+@Composable
+private fun AirText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = LocalAirCodeColors.current.textPrimary,
+    fontSize: androidx.compose.ui.unit.TextUnit = 14.sp,
+    fontWeight: FontWeight = FontWeight.Normal,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+    textAlign: TextAlign? = null,
+    style: TextStyle? = null
+) {
+    androidx.compose.foundation.text.BasicText(
+        text = text,
+        modifier = modifier,
+        style = style ?: TextStyle(
+            color = color,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            lineHeight = lineHeight,
+            textAlign = textAlign ?: TextAlign.Start
+        ),
+        maxLines = maxLines,
+        overflow = overflow
+    )
+}
+
+@Composable
+private fun AirSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    val colors = LocalAirCodeColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(colors.insetSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            cursorBrush = SolidColor(colors.accentBlue),
+            textStyle = androidx.compose.ui.text.TextStyle(color = colors.textPrimary, fontSize = 15.sp),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                if (value.isEmpty()) AirText(placeholder, color = colors.textSecondary, fontSize = 15.sp)
+                inner()
+            }
+        )
+    }
+}
+
 @Composable
 private fun HomeSheet(
     title: String,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(12.dp))
-            content()
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)), contentAlignment = Alignment.BottomCenter) {
+            Column(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .background(LocalAirCodeColors.current.raisedSurface).navigationBarsPadding()
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 24.dp)
+            ) {
+                Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(LocalAirCodeColors.current.hairlineBorder))
+                Spacer(Modifier.height(18.dp))
+                AirText(title, color = LocalAirCodeColors.current.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(12.dp))
+                content()
+            }
         }
     }
 }
@@ -307,11 +427,11 @@ private fun HomeSheet(
 @Composable
 private fun SheetItem(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (selected) Text("✓")
+        AirText(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (selected) AirText("✓")
     }
 }
 
@@ -320,7 +440,10 @@ private fun ConversationRow(
     task: AgentTaskEntity,
     projectName: String,
     onClick: () -> Unit,
-    onTogglePin: () -> Unit
+    onTogglePin: () -> Unit,
+    onRename: () -> Unit,
+    onArchive: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val ext = LocalAirCodeColors.current
     var menu by remember { mutableStateOf(false) }
@@ -334,43 +457,106 @@ private fun ConversationRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 64.dp)
             .padding(horizontal = 10.dp)
             .testTag("task_row_${task.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-            Text(task.title, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            AirText(task.title, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (task.status == TaskStatus.RUNNING) {
-                    CircularProgressIndicator(Modifier.size(14.dp), color = ext.accentBlue, strokeWidth = 2.dp)
+                    androidx.compose.foundation.Canvas(Modifier.size(14.dp)) {
+                        drawArc(ext.accentBlue, -90f, 260f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                    }
                 } else {
-                    Icon(
-                        if (task.isPinned) Icons.Rounded.PushPin else Icons.Outlined.Folder,
-                        null,
-                        Modifier.size(16.dp),
-                        ext.textSecondary
+                    Image(
+                        painter = rememberVectorPainter(if (task.isPinned) Icons.Rounded.PushPin else Icons.Outlined.Folder),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        colorFilter = ColorFilter.tint(ext.textSecondary)
                     )
                 }
                 Spacer(Modifier.width(6.dp))
-                Text(
+                AirText(
                     "$projectName, $status",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ext.textSecondary,
+                    style = TextStyle(color = ext.textSecondary, fontSize = 13.sp, lineHeight = 18.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
         Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.testTag("pin_task_${task.id}")) {
-                Icon(Icons.Rounded.MoreVert, "More options", tint = ext.textSecondary)
+            AirIconButton("More options", { menu = true }, modifier = Modifier.testTag("pin_task_${task.id}")) {
+                Image(painter = rememberVectorPainter(Icons.Rounded.MoreVert), contentDescription = "More options", colorFilter = ColorFilter.tint(ext.textSecondary))
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text(if (task.isPinned) "Unpin" else "Pin") },
-                    onClick = { menu = false; onTogglePin() }
+            if (menu) {
+                Popup(alignment = Alignment.TopEnd, onDismissRequest = { menu = false }, properties = PopupProperties(focusable = true)) {
+                    Column(
+                        modifier = Modifier.padding(4.dp).width(208.dp)
+                            .clip(RoundedCornerShape(16.dp)).background(ext.raisedSurface)
+                            .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp))
+                            .padding(vertical = 6.dp)
+                    ) {
+                        ConversationMenuItem("Rename") { menu = false; onRename() }
+                        ConversationMenuItem(if (task.isPinned) "Unpin" else "Pin") { menu = false; onTogglePin() }
+                        ConversationMenuItem("Archive") { menu = false; onArchive() }
+                        ConversationMenuItem("Delete", destructive = true) { menu = false; onDelete() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ConversationMenuItem(
+    label: String,
+    destructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    val colors = LocalAirCodeColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AirText(label, color = if (destructive) colors.statusDanger else colors.textPrimary)
+    }
+}
+
+@Composable
+private fun HomeActionDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    message: String? = null,
+    destructive: Boolean = false,
+    confirmEnabled: Boolean = true,
+    content: (@Composable () -> Unit)? = null
+) {
+    val colors = LocalAirCodeColors.current
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                .background(colors.raisedSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(24.dp))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            AirText(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            message?.let { AirText(it, color = colors.textSecondary) }
+            content?.invoke()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                AirButton("Cancel", onDismiss, style = AirButtonStyle.QUIET)
+                AirButton(
+                    confirmLabel,
+                    onConfirm,
+                    enabled = confirmEnabled,
+                    style = if (destructive) AirButtonStyle.DANGER else AirButtonStyle.PRIMARY
                 )
             }
         }

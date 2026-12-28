@@ -13,7 +13,7 @@ sealed interface AirCodeRoute {
     data object Projects : AirCodeRoute
 
     @Serializable
-    data object Agents : AirCodeRoute
+    data object ArchivedConversations : AirCodeRoute
 
     @Serializable
     data object Settings : AirCodeRoute
@@ -23,6 +23,9 @@ sealed interface AirCodeRoute {
 
     @Serializable
     data class AgentWorkspace(val taskId: String) : AirCodeRoute
+
+    @Serializable
+    data class Subagents(val taskId: String) : AirCodeRoute
 
     @Serializable
     data class ProjectExplorer(val projectId: String) : AirCodeRoute

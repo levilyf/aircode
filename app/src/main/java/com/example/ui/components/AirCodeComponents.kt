@@ -2,37 +2,10 @@ package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,105 +16,64 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.local.TaskStatus
 import com.example.ui.theme.LocalAirCodeColors
 
 /**
- * Custom Canvas Air Code mark (cobalt-to-sky arch A glyph) matching the adaptive app icon.
+ * Monochrome abstract Air mark shared with the adaptive app icon.
  */
 @Composable
 fun AirCodeMark(
     modifier: Modifier = Modifier,
     size: Dp = 28.dp
 ) {
+    val colors = LocalAirCodeColors.current
+    val markColor = if (colors.isDark) Color.White else Color(0xFF111419)
     Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val strokeWidth = w * 0.16f
-
-        val arch = Path().apply {
-            moveTo(w * 0.20f, h * 0.84f)
-            lineTo(w * 0.36f, h * 0.34f)
-            cubicTo(w * 0.42f, h * 0.16f, w * 0.58f, h * 0.16f, w * 0.64f, h * 0.34f)
-            lineTo(w * 0.80f, h * 0.84f)
+        val sx = this.size.width / 1536f
+        val sy = this.size.height / 1536f
+        val first = Path().apply {
+            moveTo(972f * sx, 493f * sy)
+            lineTo(674f * sx, 492f * sy)
+            lineTo(637f * sx, 498f * sy)
+            lineTo(602f * sx, 515f * sy)
+            lineTo(572f * sx, 543f * sy)
+            lineTo(362f * sx, 790f * sy)
+            lineTo(352f * sx, 809f * sy)
+            lineTo(348f * sx, 830f * sy)
+            lineTo(350f * sx, 850f * sy)
+            lineTo(356f * sx, 865f * sy)
+            lineTo(379f * sx, 893f * sy)
+            lineTo(477f * sx, 972f * sy)
+            lineTo(661f * sx, 748f * sy)
+            lineTo(723f * sx, 742f * sy)
+            lineTo(749f * sx, 733f * sy)
+            lineTo(787f * sx, 710f * sy)
+            lineTo(825f * sx, 671f * sy)
+            close()
         }
-        val crossbar = Path().apply {
-            moveTo(w * 0.31f, h * 0.62f)
-            quadraticTo(w * 0.50f, h * 0.55f, w * 0.69f, h * 0.62f)
+        val second = Path().apply {
+            moveTo(1185f * sx, 705f * sy)
+            lineTo(1176f * sx, 694f * sy)
+            lineTo(1156f * sx, 684f * sy)
+            lineTo(1115f * sx, 679f * sy)
+            lineTo(948f * sx, 680f * sy)
+            lineTo(925f * sx, 684f * sy)
+            lineTo(890f * sx, 698f * sy)
+            lineTo(847f * sx, 733f * sy)
+            lineTo(590f * sx, 1039f * sy)
+            lineTo(875f * sx, 1040f * sy)
+            lineTo(909f * sx, 1035f * sy)
+            lineTo(944f * sx, 1020f * sy)
+            lineTo(987f * sx, 981f * sy)
+            lineTo(1171f * sx, 763f * sy)
+            lineTo(1187f * sx, 730f * sy)
+            close()
         }
-        val brush = Brush.linearGradient(
-            colors = listOf(Color(0xFF4FA3FF), Color(0xFF1A73E8)),
-            start = Offset(w * 0.5f, 0f),
-            end = Offset(w * 0.5f, h)
-        )
-        drawPath(
-            path = arch,
-            brush = brush,
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-        drawPath(
-            path = crossbar,
-            brush = brush,
-            style = Stroke(width = strokeWidth * 0.82f, cap = StrokeCap.Round)
-        )
-    }
-}
-
-enum class TopTab(
-    val label: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-    val testTag: String
-) {
-    HOME("Home", Icons.Rounded.Home, Icons.Outlined.Home, "nav_home"),
-    PROJECTS("Projects", Icons.Rounded.Folder, Icons.Outlined.Folder, "nav_projects"),
-    AGENTS("Agents", Icons.Rounded.Terminal, Icons.Outlined.Terminal, "nav_agents"),
-    SETTINGS("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
-}
-
-@Composable
-fun AppBottomNavigation(
-    selectedTab: TopTab,
-    onSelectTab: (TopTab) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val ext = LocalAirCodeColors.current
-    NavigationBar(
-        modifier = modifier.fillMaxWidth(),
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = ext.textPrimary,
-        tonalElevation = 0.dp
-    ) {
-        TopTab.entries.forEach { tab ->
-            val selected = tab == selectedTab
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onSelectTab(tab) },
-                icon = {
-                    Icon(
-                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                        contentDescription = tab.label
-                    )
-                },
-                label = { Text(tab.label) },
-                alwaysShowLabel = true,
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = ext.accentBlue,
-                    selectedTextColor = ext.accentBlue,
-                    indicatorColor = ext.accentBlueTint,
-                    unselectedIconColor = ext.textSecondary,
-                    unselectedTextColor = ext.textSecondary
-                ),
-                modifier = Modifier.testTag(tab.testTag)
-            )
-        }
+        drawPath(first, markColor)
+        drawPath(second, markColor)
     }
 }
 

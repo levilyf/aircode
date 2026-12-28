@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -69,6 +70,10 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allTasks: StateFlow<List<AgentTaskEntity>> = taskDao.observeAllTasks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val archivedTasks: StateFlow<List<AgentTaskEntity>> = allTasks
+        .map { tasks -> tasks.filter { it.archivedAt != null }.sortedByDescending { it.archivedAt } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val runtimeStatus: StateFlow<AgentRuntimeStatus> = agentRuntime.status
@@ -119,7 +124,7 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
             val matchesQuery = q.isEmpty() ||
                 task.title.contains(q, ignoreCase = true) ||
                 task.currentActivitySummary.contains(q, ignoreCase = true)
-            matchesProj && matchesFilter && matchesQuery
+            task.archivedAt == null && matchesProj && matchesFilter && matchesQuery
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -131,6 +136,10 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearUiNotice() {
         _uiNotice.value = null
+    }
+
+    fun showUiNotice(message: String) {
+        _uiNotice.value = message
     }
 
     fun setTaskFilter(filter: TaskFilter) {
@@ -160,8 +169,27 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { taskDao.setPinned(taskId, !currentlyPinned) }
     }
 
+    fun archiveTask(taskId: String) {
+        viewModelScope.launch { taskDao.setArchived(taskId, System.currentTimeMillis()) }
+    }
+
+    fun unarchiveTask(taskId: String) {
+        viewModelScope.launch { taskDao.setArchived(taskId, null) }
+    }
+
+    fun renameTask(taskId: String, title: String) {
+        val cleaned = title.trim()
+        if (cleaned.isNotEmpty()) {
+            viewModelScope.launch { taskDao.renameTask(taskId, cleaned) }
+        }
+    }
+
     fun deleteTask(taskId: String) {
-        viewModelScope.launch { taskDao.deleteById(taskId) }
+        viewModelScope.launch {
+            coordinator.deleteTask(taskId).onFailure {
+                _uiNotice.value = it.message ?: "Could not delete conversation"
+            }
+        }
     }
 
     fun createProject(name: String, template: ProjectTemplate, onCreated: (ProjectEntity) -> Unit = {}) {
@@ -251,13 +279,17 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
 
     fun sendFollowUp(taskId: String, message: String) {
         viewModelScope.launch {
-            coordinator.sendMessageInTask(taskId, message)
+            coordinator.sendMessageInTask(taskId, message).onFailure {
+                _uiNotice.value = it.message ?: "Could not send message"
+            }
         }
     }
 
     fun stopTask(taskId: String) {
         viewModelScope.launch {
-            coordinator.stopTask(taskId)
+            coordinator.stopTask(taskId).onFailure {
+                _uiNotice.value = it.message ?: "Could not stop the agent"
+            }
         }
     }
 

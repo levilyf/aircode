@@ -23,7 +23,7 @@ class AirCodeConverters {
 
 @Database(
     entities = [ProjectEntity::class, AgentTaskEntity::class, ChatTimelineEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(AirCodeConverters::class)
@@ -39,6 +39,12 @@ abstract class AirCodeDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE agent_tasks ADD COLUMN archivedAt INTEGER")
+            }
+        }
+
         @Volatile
         private var instance: AirCodeDatabase? = null
 
@@ -48,7 +54,7 @@ abstract class AirCodeDatabase : RoomDatabase() {
                     context.applicationContext,
                     AirCodeDatabase::class.java,
                     "aircode.db"
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
         }
     }

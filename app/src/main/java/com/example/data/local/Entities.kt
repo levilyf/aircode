@@ -53,7 +53,8 @@ data class AgentTaskEntity(
     val modelId: String,
     val currentActivitySummary: String = "",
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val archivedAt: Long? = null
 )
 
 enum class TimelineRole {
