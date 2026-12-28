@@ -165,7 +165,21 @@ fun HomeScreen(
             }
 
             if (!hasAnyCredential) {
-                AirButton("Add a model provider key to start", onOpenSettings, style = AirButtonStyle.SECONDARY, modifier = Modifier.testTag("setup_api_key_banner"))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(ext.accentBlueTint)
+                        .border(1.dp, ext.accentBlue.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                        .clickable(onClick = onOpenSettings)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("setup_api_key_banner"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AirText("Connect a model provider", modifier = Modifier.weight(1f), color = ext.textPrimary, fontWeight = FontWeight.Medium)
+                    AirText("Set up", color = ext.accentBlue, fontWeight = FontWeight.SemiBold)
+                }
             }
 
             LazyColumn(
@@ -176,27 +190,45 @@ fun HomeScreen(
                 if (shown.isEmpty()) {
                     item(key = "empty") {
                         Column(
-                            modifier = Modifier.fillParentMaxSize(),
+                            modifier = Modifier.fillParentMaxSize().padding(horizontal = 24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Image(painter = rememberVectorPainter(Icons.Outlined.Folder), contentDescription = null, colorFilter = ColorFilter.tint(ext.textSecondary))
-                            Spacer(Modifier.height(12.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(ext.subtleSurface)
+                                    .border(1.dp, ext.hairlineBorder, RoundedCornerShape(22.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    painter = rememberVectorPainter(Icons.Outlined.Folder),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(28.dp),
+                                    colorFilter = ColorFilter.tint(ext.textSecondary)
+                                )
+                            }
+                            Spacer(Modifier.height(20.dp))
                             AirText(
                                 when {
                                     query.isNotBlank() -> "No titles match"
-                                    selectedWorkspaceId != null -> "No conversations in this project yet"
+                                    selectedWorkspaceId != null -> "This workspace is empty"
                                     else -> "No conversations yet"
                                 },
-                                color = ext.textPrimary
+                                color = ext.textPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            AirText(
+                                if (query.isNotBlank()) "Try a different search term." else "Start a conversation to give your workspace some momentum.",
+                                style = TextStyle(color = ext.textSecondary, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
                             )
                             if (query.isBlank()) {
-                                AirText(
-                                    "Conversations appear here after you start working.",
-                                    style = TextStyle(color = ext.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
-                                )
-                                Spacer(Modifier.height(16.dp))
-                                AirButton("Create a conversation", { onOpenNewTask("") })
+                                Spacer(Modifier.height(20.dp))
+                                AirButton("New conversation", { onOpenNewTask("") }, modifier = Modifier.testTag("home_empty_create_button"))
                             }
                         }
                     }
