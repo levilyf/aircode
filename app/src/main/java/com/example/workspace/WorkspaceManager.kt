@@ -227,12 +227,12 @@ class WorkspaceManager(private val context: Context) {
                 directory.name !in ignoredDirectories && isPathWithinDirectory(root, directory)
             }
             .filter { file ->
-                file.isFile && isPathWithinDirectory(root, file) && file.canonicalFile == file.absoluteFile.canonicalFile
+                file.isFile && isPathWithinDirectory(root, file) && file.absoluteFile == file.canonicalFile
             }
-            .take(5000)
             .map { it.relativeTo(root).path.replace(File.separatorChar, '/') }
-            .toList()
             .sorted()
+            .take(5000)
+            .toList()
     }
 
     suspend fun searchWorkspaceFiles(projectRoot: String, query: String): List<SearchMatch> =
