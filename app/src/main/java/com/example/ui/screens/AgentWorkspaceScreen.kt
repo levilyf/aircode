@@ -432,7 +432,17 @@ fun AgentWorkspaceScreen(
                                 }
                             }
                         }
-                        if (matchingProviders.isEmpty()) AirText(if (query.isBlank()) "No providers with saved credentials." else "No matching providers or models.", style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(vertical = 14.dp))
+                        if (matchingProviders.isEmpty()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AirIcon(Icons.Outlined.Code, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(26.dp))
+                                AirText(if (query.isBlank()) "No providers with saved credentials." else "No matching providers or models.", style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary)
+                                AirButton("Configure providers and models", onClick = onOpenModelSettings, style = AirButtonStyle.QUIET)
+                            }
+                        }
                     }
                     AirButton("Close", onClick = { showModelPicker = false }, style = AirButtonStyle.QUIET, modifier = Modifier.align(Alignment.End))
                 }
