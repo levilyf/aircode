@@ -106,6 +106,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.security.ApprovalPolicy
+import com.example.data.security.ProviderCredential
+import com.example.runtime.AgentModelInfo
+import com.example.runtime.ModelProvidersCatalog
 import com.example.data.local.AgentTaskEntity
 import com.example.data.local.ChatTimelineEntity
 import com.example.data.local.ProjectEntity
@@ -257,6 +260,13 @@ fun AgentWorkspaceScreen(
     onDeleteTask: () -> Unit,
     onOpenSubagents: () -> Unit,
     onListProjectFiles: suspend (String) -> List<String>,
+    selectedProviderId: String,
+    selectedModelId: String,
+    availableModels: List<AgentModelInfo>,
+    credentials: Map<String, ProviderCredential>,
+    onSelectModel: (String, String) -> Unit,
+    onOpenModelSettings: () -> Unit,
+    onStartNewConversation: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
@@ -287,6 +297,8 @@ fun AgentWorkspaceScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showPermissionMenu by remember { mutableStateOf(false) }
     var showContextMenu by remember { mutableStateOf(false) }
+    var showModelPicker by remember { mutableStateOf(false) }
+    var modelSearch by rememberSaveable { mutableStateOf("") }
     var attachedContext by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
     var attachedContextName by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -334,6 +346,20 @@ fun AgentWorkspaceScreen(
     val isRunning = task?.status == TaskStatus.RUNNING || task?.status == TaskStatus.WAITING_APPROVAL
 
     fun submitComposer() {
+        val command = composerText.trim()
+        if (command == "/model") {
+            composerText = ""
+            modelSearch = ""
+            showModelPicker = true
+            return
+        }
+        if (command == "/clear") {
+            composerText = ""
+            attachedContext = null
+            attachedContextName = null
+            onStartNewConversation()
+            return
+        }
         if (composerText.isBlank() && attachedContext == null) return
         val message = buildString {
             append(composerText.trim())
@@ -352,6 +378,66 @@ fun AgentWorkspaceScreen(
         attachedContext = null
         attachedContextName = null
         follow = true
+    }
+
+    if (showModelPicker) {
+        Dialog(onDismissRequest = { showModelPicker = false }) {
+            AirWorkspaceSurface(
+                color = ext.raisedSurface,
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, ext.hairlineBorder),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp)
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AirText("Select model", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
+                    AirText("Current provider: ${ModelProvidersCatalog.findProvider(selectedProviderId).displayName}", style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary)
+                    AirWorkspaceSurface(color = ext.subtleSurface, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ext.hairlineBorder)) {
+                        BasicTextField(
+                            value = modelSearch,
+                            onValueChange = { modelSearch = it },
+                            singleLine = true,
+                            textStyle = AgentWorkspaceTypography.bodyLarge.copy(color = ext.textPrimary),
+                            cursorBrush = SolidColor(ext.accentBlue),
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            decorationBox = { inner -> Box { if (modelSearch.isBlank()) AirText("Search providers or models", color = ext.textSecondary); inner() } }
+                        )
+                    }
+                    AirText("Configure providers and models", style = AgentWorkspaceTypography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable { showModelPicker = false; onOpenModelSettings() }.padding(vertical = 6.dp))
+                    val query = modelSearch.trim()
+                    val matchingProviders = ModelProvidersCatalog.providers.filter { provider ->
+                        val saved = credentials[provider.id]
+                        val hasKey = saved != null && (saved.apiKey.isNotBlank() || (provider.id == "openai-compatible" && saved.baseUrl.isNotBlank()))
+                        val options = (availableModels.filter { it.provider == provider.id }.map { it.id } + provider.defaultModels).distinct()
+                        hasKey && (query.isBlank() || provider.displayName.contains(query, true) || options.any { id ->
+                            id.contains(query, true) || (availableModels.firstOrNull { it.provider == provider.id && it.id == id }?.name ?: "").contains(query, true)
+                        })
+                    }
+                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                        matchingProviders.forEach { provider ->
+                            val options = (availableModels.filter { it.provider == provider.id }.map { it.id } + provider.defaultModels).distinct()
+                            options.forEach { id ->
+                                val name = availableModels.firstOrNull { it.provider == provider.id && it.id == id }?.name?.takeIf { it.isNotBlank() } ?: id
+                                if (query.isBlank() || provider.displayName.contains(query, true) || id.contains(query, true) || name.contains(query, true)) {
+                                    AirWorkspaceSurface(
+                                        onClick = { onSelectModel(provider.id, id); showModelPicker = false },
+                                        color = if (provider.id == selectedProviderId && id == selectedModelId) ext.accentBlueTint else Color.Transparent,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            AirText("${provider.displayName} · $name", style = AgentWorkspaceTypography.bodyMedium, color = ext.textPrimary, modifier = Modifier.weight(1f))
+                                            if (provider.id == selectedProviderId && id == selectedModelId) AirText("Selected", style = AgentWorkspaceTypography.labelSmall, color = ext.accentBlue)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (matchingProviders.isEmpty()) AirText(if (query.isBlank()) "No providers with saved credentials." else "No matching providers or models.", style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(vertical = 14.dp))
+                    }
+                    AirButton("Close", onClick = { showModelPicker = false }, style = AirButtonStyle.QUIET, modifier = Modifier.align(Alignment.End))
+                }
+            }
+        }
     }
 
     val taskApproval = pendingApproval?.takeIf { it.taskId == task?.id }
@@ -760,6 +846,34 @@ fun AgentWorkspaceScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val slashSuggestions = if (composerText.startsWith("/") && !composerText.contains(' ')) {
+                    listOf("/model", "/clear").filter { it.startsWith(composerText, ignoreCase = true) }
+                } else emptyList()
+                if (slashSuggestions.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .background(ext.insetSurface, RoundedCornerShape(14.dp))
+                            .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp))
+                            .padding(vertical = 4.dp)
+                    ) {
+                        slashSuggestions.forEach { command ->
+                            AirWorkspaceSurface(
+                                onClick = {
+                                    composerText = command
+                                    if (command == "/model") { modelSearch = ""; showModelPicker = true; composerText = "" }
+                                    else submitComposer()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                                    AirText(command, style = AgentWorkspaceTypography.bodyMedium, color = ext.textPrimary)
+                                    AirText(if (command == "/model") "Choose the model for this chat" else "Start a new conversation and keep this one", style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary)
+                                }
+                            }
+                        }
+                    }
+                }
                 if (fileSuggestions.isNotEmpty()) {
                     Column(
                         modifier = Modifier
