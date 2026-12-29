@@ -438,6 +438,7 @@ fun AirCodeAppRoot(
                             vm.openFileInEditor(filePath)
                             navController.navigate(AirCodeRoute.CodeEditor(route.projectId, filePath))
                         },
+                        onCommit = { message -> project?.let { vm.commitWorkspace(it, message) } },
                         onBack = { navController.popBackStack() }
                     )
                 }
