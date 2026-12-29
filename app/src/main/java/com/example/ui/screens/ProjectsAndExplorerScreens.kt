@@ -64,6 +64,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -551,11 +552,11 @@ fun ProjectExplorerScreen(
 ) {
     val ext = LocalAirCodeColors.current
     val scope = rememberCoroutineScope()
-    var selectedTab by remember { mutableStateOf(0) }
-    var expandedDirs by remember { mutableStateOf(setOf<String>()) }
+    var selectedTab by rememberSaveable { mutableStateOf(0) }
+    var expandedDirPaths by rememberSaveable { mutableStateOf(listOf<String>()) }
     var treeNodes by remember { mutableStateOf<List<FileTreeNode>>(emptyList()) }
     var reloadNonce by remember { mutableStateOf(0) }
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<SearchMatch>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
     var showCreateFileDialog by remember { mutableStateOf<Boolean?>(null) } // true=folder, false=file
@@ -566,14 +567,14 @@ fun ProjectExplorerScreen(
         }
     }
 
-    LaunchedEffect(project?.rootPath, diffReport?.statusMap, expandedDirs, reloadNonce) {
+    LaunchedEffect(project?.rootPath, diffReport?.statusMap, expandedDirPaths, reloadNonce) {
         if (project == null) return@LaunchedEffect
         suspend fun buildVisibleTree(dirPath: String, depth: Int): List<FileTreeNode> {
             val children = onListDirectory(project.rootPath, dirPath, depth, diffReport?.statusMap.orEmpty())
             val acc = mutableListOf<FileTreeNode>()
             for (node in children) {
                 acc.add(node)
-                if (node.isDirectory && expandedDirs.contains(node.absolutePath)) {
+                if (node.isDirectory && expandedDirPaths.contains(node.absolutePath)) {
                     acc.addAll(buildVisibleTree(node.absolutePath, depth + 1))
                 }
             }
@@ -703,16 +704,16 @@ fun ProjectExplorerScreen(
                     }
                 }
                 items(treeNodes, key = { it.absolutePath }) { node ->
-                    val isExpanded = expandedDirs.contains(node.absolutePath)
+                    val isExpanded = expandedDirPaths.contains(node.absolutePath)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
                                 if (node.isDirectory) {
-                                    expandedDirs = if (isExpanded) {
-                                        expandedDirs - node.absolutePath
+                                    expandedDirPaths = if (isExpanded) {
+                                        expandedDirPaths - node.absolutePath
                                     } else {
-                                        expandedDirs + node.absolutePath
+                                        expandedDirPaths + node.absolutePath
                                     }
                                 } else {
                                     onOpenFile(node.absolutePath)
