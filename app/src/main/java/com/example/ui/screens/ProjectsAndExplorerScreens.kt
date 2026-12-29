@@ -305,7 +305,7 @@ fun ProjectsScreen(
                     color = ext.textSecondary
                 )
             }
-            AirButton("Clone", onClick = { showCloneDialog = true }, enabled = !cloneInProgress, style = AirButtonStyle.SECONDARY, modifier = Modifier.testTag("projects_clone_button"))
+            AirButton("Clone", onClick = { showCloneDialog = true }, enabled = !cloneInProgress, style = AirButtonStyle.QUIET, modifier = Modifier.testTag("projects_clone_button"))
             Spacer(modifier = Modifier.width(8.dp))
             AirButton("New", onClick = { showCreateDialog = true }, modifier = Modifier.testTag("projects_new_button"))
         }
@@ -806,7 +806,12 @@ fun ProjectExplorerScreen(
                         )
                         if (node.gitBadge != null) {
                             AirText(
-                                text = node.gitBadge,
+                                text = when (node.gitBadge) {
+                                    "A", "U" -> "Added"
+                                    "M" -> "Edited"
+                                    "D" -> "Deleted"
+                                    else -> node.gitBadge
+                                },
                                 fontFamily = CodeFontFamily,
                                 style = ProjectsTypography.labelSmall,
                                 fontWeight = FontWeight.Bold,
