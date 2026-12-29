@@ -50,11 +50,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.Add
@@ -454,12 +456,12 @@ fun AgentWorkspaceScreen(
                                 entry("Review changes", Icons.Outlined.CompareArrows) { onOpenReviewChanges(project.id) }
                                 entry("Open Terminal", Icons.Outlined.Terminal) { onOpenTerminal(project.id) }
                             }
-                            entry(if (task?.isPinned == true) "Unpin" else "Pin", Icons.Rounded.MoreVert) { onTogglePin() }
-                            entry("Rename conversation", Icons.Outlined.Code) {
+                            entry(if (task?.isPinned == true) "Unpin" else "Pin", Icons.Outlined.PushPin) { onTogglePin() }
+                            entry("Rename conversation", Icons.Outlined.Edit) {
                                 renameTitle = task?.title.orEmpty()
                                 showRenameDialog = true
                             }
-                            entry("Archive conversation", Icons.Outlined.Folder) { onArchiveTask() }
+                            entry("Archive conversation", Icons.Outlined.Archive) { onArchiveTask() }
                             entry("Delete conversation", Icons.Rounded.ErrorOutline, danger = true) { showDeleteDialog = true }
                         }
                     }
