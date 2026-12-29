@@ -270,7 +270,8 @@ fun AgentWorkspaceScreen(
     }
     val mentionStart = composerText.lastIndexOf('@').takeIf { it >= 0 && (it == 0 || composerText[it - 1].isWhitespace()) }
     val mentionQuery = mentionStart?.let { composerText.substring(it + 1).takeWhile { ch -> !ch.isWhitespace() } }
-    val fileSuggestions = if (project != null && mentionStart != null) {
+    val mentionIsActive = mentionStart != null && composerText.substring(mentionStart + 1).none { it.isWhitespace() }
+    val fileSuggestions = if (project != null && mentionIsActive) {
         projectFilePaths.asSequence()
             .filter { it.contains(mentionQuery.orEmpty(), ignoreCase = true) }
             .take(8)
