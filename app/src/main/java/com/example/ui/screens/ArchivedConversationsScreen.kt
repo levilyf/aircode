@@ -88,7 +88,6 @@ fun ArchivedConversationsScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                             .background(colors.raisedSurface)
-                            .border(1.dp, colors.hairlineBorder, RoundedCornerShape(16.dp))
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -105,7 +104,7 @@ fun ArchivedConversationsScreen(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        AirButton("Restore", { onUnarchive(task) }, style = AirButtonStyle.SECONDARY)
+                        AirButton("Restore", { onUnarchive(task) }, style = AirButtonStyle.QUIET)
                     }
                 }
             }
