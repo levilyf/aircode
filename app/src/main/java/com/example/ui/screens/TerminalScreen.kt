@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.ProjectEntity
 import com.example.ui.components.AirIconButton
 import com.example.ui.theme.CodeFontFamily
+import com.example.ui.theme.LocalAirCodeColors
 import com.example.workspace.TerminalState
 
 
