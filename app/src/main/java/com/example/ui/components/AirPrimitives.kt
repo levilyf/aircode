@@ -69,9 +69,6 @@ fun AirButton(
             .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
             .clip(shape)
             .background(background.copy(alpha = background.alpha * if (enabled) 1f else 0.42f))
-            .then(
-                if (style == AirButtonStyle.DANGER) Modifier else Modifier
-            )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
