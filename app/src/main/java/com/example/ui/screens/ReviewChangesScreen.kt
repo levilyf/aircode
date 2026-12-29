@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -144,11 +145,14 @@ fun ReviewChangesScreen(
     diffReport: WorkspaceDiffReport?,
     onRefresh: () -> Unit,
     onViewFile: (String) -> Unit,
+    onCommit: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
     val files = diffReport?.files.orEmpty()
+    var commitMessage by remember(project?.id) { mutableStateOf("") }
+    val canCommit = project != null && files.isNotEmpty() && commitMessage.isNotBlank()
 
     Column(
         modifier = modifier
@@ -291,6 +295,64 @@ fun ReviewChangesScreen(
                         diff = fileDiff,
                         initiallyExpanded = index == 0,
                         onViewFile = { onViewFile(fileDiff.absolutePath) }
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 1200.dp)
+                .align(Alignment.CenterHorizontally)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            DiffSurface(
+                color = ext.raisedSurface,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(0.75.dp, ext.hairlineBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                BasicTextField(
+                    value = commitMessage,
+                    onValueChange = { commitMessage = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                    textStyle = ReviewTypography.bodyMedium.copy(color = ext.textPrimary),
+                    singleLine = true,
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (commitMessage.isEmpty()) {
+                                AirText(
+                                    text = "Commit message",
+                                    style = ReviewTypography.bodyMedium,
+                                    color = ext.textSecondary
+                                )
+                            }
+                            innerTextField()
+                        }
+                    }
+                )
+            }
+            DiffSurface(
+                color = if (canCommit) ext.accentBlue else ext.subtleSurface,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (canCommit) Modifier.clickable(role = Role.Button) {
+                        onCommit(commitMessage.trim())
+                        commitMessage = ""
+                    } else Modifier)
+                    .testTag("review_commit_button")
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AirText(
+                        text = "Commit",
+                        style = ReviewTypography.titleMedium,
+                        color = if (canCommit) Color.White else ext.textSecondary
                     )
                 }
             }
