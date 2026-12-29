@@ -215,6 +215,26 @@ class WorkspaceManager(private val context: Context) {
             }
     }
 
+    suspend fun listWorkspaceFilePaths(projectRoot: String): List<String> = withContext(Dispatchers.IO) {
+        val root = File(projectRoot).canonicalFile
+        if (!root.exists() || !root.isDirectory) return@withContext emptyList()
+        val ignoredDirectories = setOf(
+            ".git", "node_modules", "build", ".gradle", ".idea", ".vscode",
+            "dist", "target", "out", ".next", ".expo", "vendor", "coverage"
+        )
+        root.walkTopDown()
+            .onEnter { directory ->
+                directory.name !in ignoredDirectories && isPathWithinDirectory(root, directory)
+            }
+            .filter { file ->
+                file.isFile && isPathWithinDirectory(root, file) && file.canonicalFile == file.absoluteFile.canonicalFile
+            }
+            .take(5000)
+            .map { it.relativeTo(root).path.replace(File.separatorChar, '/') }
+            .toList()
+            .sorted()
+    }
+
     suspend fun searchWorkspaceFiles(projectRoot: String, query: String): List<SearchMatch> =
         withContext(Dispatchers.IO) {
             val q = query.trim()
