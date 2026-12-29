@@ -350,6 +350,9 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     suspend fun searchFiles(projectRoot: String, query: String): List<SearchMatch> =
         workspaceManager.searchWorkspaceFiles(projectRoot, query)
 
+    suspend fun listProjectFiles(projectRoot: String): List<String> =
+        workspaceManager.listWorkspaceFilePaths(projectRoot)
+
     fun createFileOrFolder(project: ProjectEntity, parentDir: String, name: String, isDir: Boolean, onDone: () -> Unit) {
         viewModelScope.launch {
             workspaceManager.createFileOrFolder(parentDir, name, isDir)
