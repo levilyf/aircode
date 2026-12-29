@@ -39,7 +39,6 @@ import com.example.ui.theme.LocalAirCodeColors
 
 enum class AirButtonStyle {
     PRIMARY,
-    SECONDARY,
     QUIET,
     DANGER
 }
@@ -55,14 +54,12 @@ fun AirButton(
     val colors = LocalAirCodeColors.current
     val background = when (style) {
         AirButtonStyle.PRIMARY -> colors.accentBlue
-        AirButtonStyle.SECONDARY -> colors.subtleSurface
-        AirButtonStyle.QUIET -> Color.Transparent
+        AirButtonStyle.QUIET -> colors.subtleSurface
         AirButtonStyle.DANGER -> colors.statusDanger.copy(alpha = 0.12f)
     }
     val foreground = when (style) {
         AirButtonStyle.PRIMARY -> if (colors.isDark) Color(0xFF08182B) else Color.White
-        AirButtonStyle.SECONDARY -> colors.textPrimary
-        AirButtonStyle.QUIET -> colors.accentBlue
+        AirButtonStyle.QUIET -> colors.textPrimary
         AirButtonStyle.DANGER -> colors.statusDanger
     }
     val shape = RoundedCornerShape(16.dp)
@@ -73,9 +70,7 @@ fun AirButton(
             .clip(shape)
             .background(background.copy(alpha = background.alpha * if (enabled) 1f else 0.42f))
             .then(
-                if (style == AirButtonStyle.SECONDARY || style == AirButtonStyle.DANGER) {
-                    Modifier.border(1.dp, colors.hairlineBorder, shape)
-                } else Modifier
+                if (style == AirButtonStyle.DANGER) Modifier else Modifier
             )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
@@ -143,13 +138,6 @@ fun AirSelectorPill(
             .widthIn(min = 48.dp)
             .clip(shape)
             .background(if (selected) colors.accentBlueTint else colors.subtleSurface)
-            .border(
-                BorderStroke(
-                    1.dp,
-                    if (selected) colors.accentBlue.copy(alpha = 0.22f) else colors.hairlineBorder
-                ),
-                shape
-            )
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -182,7 +170,6 @@ fun AirSurface(
         modifier = modifier
             .clip(shape)
             .background(if (inset) colors.insetSurface else colors.raisedSurface)
-            .border(1.dp, colors.hairlineBorder.copy(alpha = 0.72f), shape)
             .padding(16.dp)
     ) {
         content()
