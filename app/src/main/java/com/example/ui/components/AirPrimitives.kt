@@ -28,6 +28,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AirCodeCorners
+import com.example.ui.theme.AirCodeSpace
+import com.example.ui.theme.AirCodeType
 import com.example.ui.theme.LocalAirCodeColors
 
 /**
@@ -62,7 +65,7 @@ fun AirButton(
         AirButtonStyle.QUIET -> colors.textPrimary
         AirButtonStyle.DANGER -> colors.statusDanger
     }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(AirCodeCorners.card)
 
     Box(
         modifier = modifier
@@ -70,15 +73,15 @@ fun AirButton(
             .clip(shape)
             .background(background.copy(alpha = background.alpha * if (enabled) 1f else 0.42f))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = AirCodeSpace.x4, vertical = AirCodeSpace.x3),
         contentAlignment = Alignment.Center
     ) {
         BasicText(
             text = label,
             style = TextStyle(
                 color = foreground.copy(alpha = if (enabled) 1f else 0.55f),
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
+                fontSize = AirCodeType.body.fontSize,
+                lineHeight = AirCodeType.body.lineHeight,
                 fontWeight = FontWeight.SemiBold
             )
         )
@@ -136,7 +139,7 @@ fun AirSelectorPill(
             .clip(shape)
             .background(if (selected) colors.accentBlueTint else colors.subtleSurface)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = AirCodeSpace.x3, vertical = AirCodeSpace.x2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -162,12 +165,12 @@ fun AirSurface(
     content: @Composable () -> Unit
 ) {
     val colors = LocalAirCodeColors.current
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(AirCodeCorners.sheet)
     Box(
         modifier = modifier
             .clip(shape)
             .background(if (inset) colors.insetSurface else colors.raisedSurface)
-            .padding(16.dp)
+            .padding(AirCodeSpace.x4)
     ) {
         content()
     }
