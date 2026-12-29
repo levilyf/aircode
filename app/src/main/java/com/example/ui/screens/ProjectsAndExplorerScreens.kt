@@ -253,12 +253,22 @@ fun ProjectsScreen(
     onOpenTerminal: (String) -> Unit,
     onOpenReviewChanges: (String) -> Unit,
     onStartTaskInProject: (String) -> Unit,
+    initialAction: String? = null,
+    onInitialActionHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
     var showCreateDialog by remember { mutableStateOf(false) }
     var showCloneDialog by remember { mutableStateOf(false) }
     var projectPendingDeletion by remember { mutableStateOf<ProjectEntity?>(null) }
+
+    LaunchedEffect(initialAction) {
+        when (initialAction) {
+            "create" -> showCreateDialog = true
+            "clone" -> showCloneDialog = true
+        }
+        if (initialAction != null) onInitialActionHandled()
+    }
 
     Column(
         modifier = modifier
