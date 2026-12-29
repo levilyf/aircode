@@ -49,6 +49,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CompareArrows
@@ -817,7 +818,7 @@ fun AgentWorkspaceScreen(
                         AirButton(
                             label = "Deny",
                             onClick = { onApprove(req.id, false) },
-                            style = AirButtonStyle.SECONDARY,
+                            style = AirButtonStyle.DANGER,
                             modifier = Modifier.weight(1f).testTag("approval_deny_button")
                         )
                         AirButton(
@@ -1103,7 +1104,7 @@ fun AgentWorkspaceScreen(
                                             AirText(detail, style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary)
                                         }
                                         if (approvalPolicy == policy) {
-                                            AirText("✓", style = AgentWorkspaceTypography.labelLarge, color = ext.accentBlue)
+                                            AirIcon(Icons.Outlined.Check, contentDescription = "Selected", tint = ext.accentBlue, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
