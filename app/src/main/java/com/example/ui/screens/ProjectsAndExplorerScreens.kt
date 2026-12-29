@@ -348,6 +348,8 @@ fun ProjectsScreen(
                             style = ProjectsTypography.bodyMedium,
                             color = ext.textSecondary
                         )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        AirButton("Create workspace", onClick = { showCreateDialog = true })
                     }
                 }
             } else {
@@ -735,12 +737,16 @@ fun ProjectExplorerScreen(
             ) {
                 if (treeNodes.isEmpty()) {
                     item(key = "explorer_empty_tree") {
-                        AirText(
-                            text = "No files to show in this workspace.",
-                            style = ProjectsTypography.bodyMedium,
-                            color = ext.textSecondary,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp)
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 40.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            AirIcon(Icons.Outlined.FolderOpen, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(32.dp))
+                            AirText("No files yet", style = ProjectsTypography.titleMedium, color = ext.textPrimary)
+                            AirText("Create a file to start working in this workspace.", style = ProjectsTypography.bodyMedium, color = ext.textSecondary)
+                            AirButton("Create file", onClick = { showCreateFileDialog = true }, style = AirButtonStyle.QUIET)
+                        }
                     }
                 }
                 items(treeNodes, key = { it.absolutePath }) { node ->
@@ -880,12 +886,16 @@ fun ProjectExplorerScreen(
                         }
                     } else if (searchQuery.isNotBlank() && searchResults.isEmpty()) {
                         item(key = "search_empty") {
-                            AirText(
-                                text = "No matching files or code found.",
-                                style = ProjectsTypography.bodyMedium,
-                                color = ext.textSecondary,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
-                            )
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AirIcon(Icons.Outlined.SearchOff, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(28.dp))
+                                AirText("No matching files or code", style = ProjectsTypography.titleMedium, color = ext.textPrimary)
+                                AirText("Try another search term or clear the current search.", style = ProjectsTypography.bodySmall, color = ext.textSecondary)
+                                AirButton("Clear search", onClick = { searchQuery = "" }, style = AirButtonStyle.QUIET)
+                            }
                         }
                     } else if (searchQuery.isBlank()) {
                         item(key = "search_hint") {
