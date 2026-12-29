@@ -256,11 +256,31 @@ fun AgentWorkspaceScreen(
     onArchiveTask: () -> Unit,
     onDeleteTask: () -> Unit,
     onOpenSubagents: () -> Unit,
+    onListProjectFiles: suspend (String) -> List<String>,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
     val clipboard = LocalClipboardManager.current
     var composerText by rememberSaveable { mutableStateOf("") }
+    var projectFilePaths by remember(project?.id) { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(project?.rootPath) {
+        projectFilePaths = project?.rootPath?.let { root ->
+            runCatching { onListProjectFiles(root) }.getOrDefault(emptyList())
+        }.orEmpty()
+    }
+    val mentionStart = composerText.lastIndexOf('@').takeIf { it >= 0 && (it == 0 || composerText[it - 1].isWhitespace()) }
+    val mentionQuery = mentionStart?.let { composerText.substring(it + 1).takeWhile { ch -> !ch.isWhitespace() } }
+    val fileSuggestions = if (project != null && mentionStart != null) {
+        projectFilePaths.asSequence()
+            .filter { it.contains(mentionQuery.orEmpty(), ignoreCase = true) }
+            .take(8)
+            .toList()
+    } else emptyList()
+    fun insertProjectFile(path: String) {
+        val start = mentionStart ?: return
+        val end = start + 1 + (mentionQuery?.length ?: 0)
+        composerText = composerText.substring(0, start) + "@$path " + composerText.substring(end)
+    }
     var showMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -739,6 +759,33 @@ fun AgentWorkspaceScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (fileSuggestions.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ext.insetSurface, RoundedCornerShape(14.dp))
+                            .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp))
+                            .padding(vertical = 4.dp)
+                    ) {
+                        fileSuggestions.forEach { path ->
+                            AirWorkspaceSurface(
+                                onClick = { insertProjectFile(path) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AirIcon(Icons.Outlined.Code, null, tint = ext.textSecondary, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    AirText(path, style = AgentWorkspaceTypography.bodyMedium, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
