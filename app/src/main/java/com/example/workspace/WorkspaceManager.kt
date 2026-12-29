@@ -145,7 +145,9 @@ class WorkspaceManager(private val context: Context) {
         withContext(Dispatchers.IO) {
             runCatching {
                 val root = File(projectRoot).canonicalFile
-                val source = File(entryPath).canonicalFile
+                val requestedSource = File(entryPath).absoluteFile
+                val source = requestedSource.canonicalFile
+                require(requestedSource.path == source.path) { "Symbolic links are not supported for workspace changes" }
                 val cleanName = newName.trim()
                 require(cleanName.isNotBlank() && cleanName != "." && cleanName != ".." &&
                     !cleanName.contains('/') && !cleanName.contains('\\')) {
@@ -172,7 +174,9 @@ class WorkspaceManager(private val context: Context) {
         withContext(Dispatchers.IO) {
             runCatching {
                 val root = File(projectRoot).canonicalFile
-                val target = File(entryPath).canonicalFile
+                val requestedTarget = File(entryPath).absoluteFile
+                val target = requestedTarget.canonicalFile
+                require(requestedTarget.path == target.path) { "Symbolic links are not supported for workspace changes" }
                 require(target != root && isPathWithinDirectory(root, target)) {
                     "Entry must be inside the project"
                 }
