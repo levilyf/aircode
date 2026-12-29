@@ -362,6 +362,28 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun renameWorkspaceEntry(project: ProjectEntity, entryPath: String, newName: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            workspaceManager.renameWorkspaceEntry(project.rootPath, entryPath, newName)
+                .onSuccess {
+                    coordinator.refreshProjectDiffs(project)
+                    onDone()
+                }
+                .onFailure { _uiNotice.value = it.message ?: "Could not rename entry" }
+        }
+    }
+
+    fun deleteWorkspaceEntry(project: ProjectEntity, entryPath: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            workspaceManager.deleteWorkspaceEntry(project.rootPath, entryPath)
+                .onSuccess {
+                    coordinator.refreshProjectDiffs(project)
+                    onDone()
+                }
+                .onFailure { _uiNotice.value = it.message ?: "Could not delete entry" }
+        }
+    }
+
     fun openFileInEditor(filePath: String) {
         viewModelScope.launch {
             val existingIdx = _editorTabs.value.indexOfFirst { it.path == filePath }
