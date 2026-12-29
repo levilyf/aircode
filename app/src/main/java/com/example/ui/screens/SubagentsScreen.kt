@@ -28,6 +28,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.AirButton
+import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirIconButton
 import com.example.ui.theme.LocalAirCodeColors
 
@@ -64,7 +66,6 @@ fun SubagentsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, colors.hairlineBorder, RoundedCornerShape(24.dp))
                     .background(colors.raisedSurface, RoundedCornerShape(24.dp))
                     .padding(horizontal = 22.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -92,6 +93,7 @@ fun SubagentsScreen(
                     style = TextStyle(color = colors.textSecondary, fontSize = 13.sp, lineHeight = 19.sp),
                     modifier = Modifier.padding(top = 8.dp)
                 )
+                AirButton("Back to conversation", onClick = onBack, style = AirButtonStyle.QUIET, modifier = Modifier.padding(top = 12.dp))
             }
         }
     }
