@@ -158,6 +158,7 @@ fun CodeEditorScreen(
     val activeTab = tabs.getOrNull(activeTabIndex)
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var closingTab by remember { mutableStateOf<Int?>(null) }
 
     val codeBg = if (ext.isDark) Color(0xFF0A0C10) else Color(0xFFFAFAFC)
     val gutterBg = if (ext.isDark) Color(0xFF101319) else Color(0xFFF2F4F8)
@@ -170,6 +171,19 @@ fun CodeEditorScreen(
             .navigationBarsPadding()
             .imePadding()
     ) {
+        closingTab?.let { index ->
+            androidx.compose.ui.window.Dialog(onDismissRequest = { closingTab = null }) {
+                Column(Modifier.background(ext.raisedSurface, RoundedCornerShape(24.dp)).padding(20.dp)) {
+                    AirText("Discard unsaved changes?", style = CodeEditorTypography.titleMedium, color = ext.textPrimary)
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AirButton("Keep editing", onClick = { closingTab = null }, style = AirButtonStyle.QUIET)
+                        AirButton("Discard", onClick = { onCloseTab(index); closingTab = null }, style = AirButtonStyle.DANGER)
+                    }
+                }
+            }
+        }
+
         // Top toolbar
         Row(
             modifier = Modifier
@@ -273,7 +287,7 @@ fun CodeEditorScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         AirIconButton(
                             contentDescription = "Close ${tab.name}",
-                            onClick = { onCloseTab(idx) },
+                            onClick = { if (tab.isDirty) closingTab = idx else onCloseTab(idx) },
                             modifier = Modifier.size(48.dp)
                         ) {
                             AirIcon(
@@ -384,7 +398,7 @@ fun CodeEditorScreen(
                     .align(Alignment.CenterHorizontally)
                     .verticalScroll(verticalScroll)
             ) {
-                if (settings.editorLineNumbers) {
+                if (settings.editorLineNumbers && !settings.editorWordWrap) {
                     val lineNumberText = remember(lines) {
                         buildAnnotatedString {
                             lines.forEachIndexed { index, _ ->
