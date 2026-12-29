@@ -59,6 +59,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -488,16 +493,21 @@ fun ProjectsScreen(
             if (cloneInProgress) {
                 AirText("Cloning repository…", style = ProjectsTypography.bodyMedium, color = ext.textPrimary)
                 AirText("This may take a while. Keep Air Code open until it finishes.", style = ProjectsTypography.bodySmall, color = ext.textSecondary)
+                val cloneProgress by rememberInfiniteTransition(label = "clone_progress").animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
+                    label = "clone_progress"
+                )
                 androidx.compose.foundation.Canvas(
                     modifier = Modifier.fillMaxWidth().height(4.dp)
                 ) {
                     drawRoundRect(color = ext.hairlineBorder, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
                     val segmentWidth = size.width * 0.35f
                     val travel = (size.width - segmentWidth).coerceAtLeast(0f)
-                    val progress = (System.currentTimeMillis() % 1200L) / 1200f
                     drawRoundRect(
                         color = ext.accentBlue,
-                        topLeft = androidx.compose.ui.geometry.Offset(travel * progress, 0f),
+                        topLeft = androidx.compose.ui.geometry.Offset(travel * cloneProgress, 0f),
                         size = androidx.compose.ui.geometry.Size(segmentWidth, size.height),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
                     )
