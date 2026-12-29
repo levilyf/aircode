@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -56,7 +57,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -167,7 +170,15 @@ fun TerminalScreen(
     modifier: Modifier = Modifier
 ) {
     var commandInput by remember { mutableStateOf("") }
+    var history by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var follow by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
+
+    fun run(command: String) {
+        history = ArrayList((history - command + command).takeLast(20))
+        follow = true
+        onExecuteCommand(command)
+    }
 
     val termBg = Color(0xFF0C0E12)
     val termSurface = Color(0xFF161920)
@@ -177,10 +188,15 @@ fun TerminalScreen(
     val termGreen = Color(0xFF4ADE80)
     val termRed = Color(0xFFF87171)
 
-    LaunchedEffect(terminalState.lines.size) {
-        if (terminalState.lines.isNotEmpty()) {
-            listState.animateScrollToItem(terminalState.lines.lastIndex)
+    // Follow new output only while the reader is at the bottom.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (!scrolling) follow = !listState.canScrollForward
         }
+    }
+    LaunchedEffect(terminalState.lines.size) {
+        val count = listState.layoutInfo.totalItemsCount
+        if (follow && count > 0) listState.scrollToItem(count - 1, 100_000)
     }
 
     Column(
@@ -231,7 +247,7 @@ fun TerminalScreen(
             }
         }
 
-        // Quick command chips
+        // Recent commands fill the input; presets run at once.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -241,9 +257,26 @@ fun TerminalScreen(
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            history.asReversed().forEach { previous ->
+                TerminalSurface(
+                    onClick = { commandInput = previous },
+                    shape = RoundedCornerShape(12.dp),
+                    color = termSurface,
+                    border = BorderStroke(0.75.dp, termGreen)
+                ) {
+                    AirText(
+                        text = previous,
+                        fontFamily = CodeFontFamily,
+                        fontSize = 11.sp,
+                        color = termText,
+                        maxLines = 1,
+                        modifier = Modifier.widthIn(max = 200.dp).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
             listOf("ls -la", "pwd", "find . -maxdepth 2", "uname -a").forEach { preset ->
                 TerminalSurface(
-                    onClick = { onExecuteCommand(preset) },
+                    onClick = { run(preset) },
                     shape = RoundedCornerShape(12.dp),
                     color = termSurface,
                     border = BorderStroke(0.75.dp, termBorder)
@@ -259,50 +292,54 @@ fun TerminalScreen(
             }
         }
 
-        // Output history
-        LazyColumn(
-            state = listState,
+        // Output history, selectable for copying
+        SelectionContainer(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .widthIn(max = 1200.dp)
-                .align(Alignment.CenterHorizontally),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .align(Alignment.CenterHorizontally)
         ) {
-            if (terminalState.lines.isEmpty()) {
-                item(key = "term_welcome") {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (terminalState.lines.isEmpty()) {
+                    item(key = "term_welcome") {
+                        AirText(
+                            text = "Android /system/bin/sh ready in ${project?.name ?: "workspace"}.\nRun commands below.",
+                            fontFamily = CodeFontFamily,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = termMuted
+                        )
+                    }
+                }
+                items(terminalState.lines, key = { it.id }) { line ->
                     AirText(
-                        text = "Android /system/bin/sh ready in ${project?.name ?: "workspace"}.\nRun commands below.",
+                        text = line.text,
                         fontFamily = CodeFontFamily,
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
-                        color = termMuted
+                        color = when {
+                            line.isError -> termRed
+                            line.isCommand -> termGreen
+                            else -> termText
+                        }
                     )
                 }
-            }
-            items(terminalState.lines, key = { it.id }) { line ->
-                AirText(
-                    text = line.text,
-                    fontFamily = CodeFontFamily,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    color = when {
-                        line.isError -> termRed
-                        line.isCommand -> termGreen
-                        else -> termText
-                    }
-                )
-            }
-            if (terminalState.isRunning) {
-                item(key = "term_running_spinner") {
-                    Row(
-                        modifier = Modifier.padding(top = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TerminalSpinner(Modifier.size(12.dp), termGreen)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        AirText("Executing...", fontFamily = CodeFontFamily, fontSize = 11.sp, color = termMuted)
+                if (terminalState.isRunning) {
+                    item(key = "term_running_spinner") {
+                        Row(
+                            modifier = Modifier.padding(top = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TerminalSpinner(Modifier.size(12.dp), termGreen)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            AirText("Executing...", fontFamily = CodeFontFamily, fontSize = 11.sp, color = termMuted)
+                        }
                     }
                 }
             }
@@ -352,7 +389,7 @@ fun TerminalScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = {
                             if (commandInput.isNotBlank()) {
-                                onExecuteCommand(commandInput)
+                                run(commandInput)
                                 commandInput = ""
                             }
                         }),
@@ -365,7 +402,7 @@ fun TerminalScreen(
                 TerminalSurface(
                     onClick = {
                         if (commandInput.isNotBlank()) {
-                            onExecuteCommand(commandInput)
+                            run(commandInput)
                             commandInput = ""
                         }
                     },
