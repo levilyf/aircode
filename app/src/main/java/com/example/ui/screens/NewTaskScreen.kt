@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Memory
@@ -555,6 +556,6 @@ private fun EntrySheetItem(label: String, selected: Boolean, onClick: () -> Unit
         verticalAlignment = Alignment.CenterVertically
     ) {
         AirText(label, modifier = Modifier.weight(1f), color = ext.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (selected) AirText("✓", color = ext.accentBlue)
+        if (selected) AirIcon(Icons.Outlined.Check, contentDescription = "Selected", tint = ext.accentBlue, modifier = Modifier.size(18.dp))
     }
 }
