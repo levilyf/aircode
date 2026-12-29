@@ -343,7 +343,14 @@ fun AirCodeAppRoot(
                             navController.popBackStack()
                         },
                         onOpenSubagents = { navController.navigate(AirCodeRoute.Subagents(route.taskId)) },
-                        onListProjectFiles = vm::listProjectFiles
+                        onListProjectFiles = vm::listProjectFiles,
+                        selectedProviderId = settings.selectedProviderId,
+                        selectedModelId = settings.selectedModelId,
+                        availableModels = availableModels,
+                        credentials = credentials,
+                        onSelectModel = vm::updateSelectedModel,
+                        onOpenModelSettings = { navController.navigate(AirCodeRoute.Settings) { launchSingleTop = true } },
+                        onStartNewConversation = { navController.navigate(AirCodeRoute.NewTask(projectId = project?.id)) }
                     )
                 }
 
