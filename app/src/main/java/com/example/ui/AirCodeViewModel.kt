@@ -219,18 +219,33 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private val _cloneInProgress = MutableStateFlow(false)
+    val cloneInProgress: StateFlow<Boolean> = _cloneInProgress.asStateFlow()
+    private val _cloneError = MutableStateFlow<String?>(null)
+    val cloneError: StateFlow<String?> = _cloneError.asStateFlow()
+
     fun cloneRepository(url: String, customName: String?, onCloned: (ProjectEntity) -> Unit = {}) {
+        if (_cloneInProgress.value) return
+        _cloneInProgress.value = true
+        _cloneError.value = null
         viewModelScope.launch {
-            _uiNotice.value = "Cloning repository..."
-            val result = workspaceManager.cloneGitRepository(url, customName)
-            result.onSuccess { project ->
-                projectDao.upsert(project)
-                settingsRepo.updateActiveProjectId(project.id)
-                coordinator.refreshProjectDiffs(project)
-                _uiNotice.value = "Cloned ${project.name}"
-                onCloned(project)
-            }.onFailure { err ->
-                _uiNotice.value = "Clone failed: ${err.message}"
+            try {
+                val result = workspaceManager.cloneGitRepository(url, customName)
+                result.onSuccess { project ->
+                    projectDao.upsert(project)
+                    settingsRepo.updateActiveProjectId(project.id)
+                    coordinator.refreshProjectDiffs(project)
+                    _uiNotice.value = "Cloned ${project.name}"
+                    onCloned(project)
+                }.onFailure { err ->
+                    _cloneError.value = err.message ?: "Could not clone repository"
+                    _uiNotice.value = "Clone failed: ${_cloneError.value}"
+                }
+            } catch (err: Exception) {
+                _cloneError.value = err.message ?: "Could not clone repository"
+                _uiNotice.value = "Clone failed: ${_cloneError.value}"
+            } finally {
+                _cloneInProgress.value = false
             }
         }
     }
