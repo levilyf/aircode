@@ -325,7 +325,6 @@ fun CodeEditorScreen(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(ext.insetSurface)
-                        .border(1.dp, ext.hairlineBorder, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
@@ -373,6 +372,8 @@ fun CodeEditorScreen(
                         color = ext.textPrimary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
+                    AirText("Choose a project file to view and edit its contents.", color = ext.textSecondary)
+                    Spacer(modifier = Modifier.height(8.dp))
                     AirButton("Browse Project Explorer", onClick = onOpenExplorer, style = AirButtonStyle.QUIET)
                 }
             }
