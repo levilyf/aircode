@@ -307,6 +307,8 @@ fun AirCodeAppRoot(
 
                 composable<AirCodeRoute.AgentWorkspace> { entry ->
                     val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
+                    val availableModels by vm.availableModels.collectAsStateWithLifecycle()
+                    val credentials by vm.credentials.collectAsStateWithLifecycle()
                     val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
                     val route = entry.toRoute<AirCodeRoute.AgentWorkspace>()
                     val task by vm.observeTask(route.taskId).collectAsStateWithLifecycle(initialValue = null)
