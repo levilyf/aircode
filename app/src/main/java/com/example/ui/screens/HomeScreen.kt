@@ -408,10 +408,10 @@ private fun HomeSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).clickable(onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
             Column(
                 modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(LocalAirCodeColors.current.raisedSurface).navigationBarsPadding()
+                    .background(LocalAirCodeColors.current.raisedSurface).clickable(onClick = {}).navigationBarsPadding()
                     .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 24.dp)
             ) {
                 Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(LocalAirCodeColors.current.hairlineBorder))
