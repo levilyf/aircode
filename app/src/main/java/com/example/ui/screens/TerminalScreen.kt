@@ -180,13 +180,13 @@ fun TerminalScreen(
         onExecuteCommand(command)
     }
 
-    val termBg = Color(0xFF0C0E12)
-    val termSurface = Color(0xFF161920)
-    val termBorder = Color(0xFF282D38)
-    val termText = Color(0xFFE5E7EB)
-    val termMuted = Color(0xFF9CA3AF)
-    val termGreen = Color(0xFF4ADE80)
-    val termRed = Color(0xFFF87171)
+    val termBg = LocalAirCodeColors.current.canvas
+    val termSurface = LocalAirCodeColors.current.raisedSurface
+    val termBorder = LocalAirCodeColors.current.hairlineBorder
+    val termText = LocalAirCodeColors.current.textPrimary
+    val termMuted = LocalAirCodeColors.current.textSecondary
+    val termGreen = LocalAirCodeColors.current.statusSuccess
+    val termRed = LocalAirCodeColors.current.statusDanger
 
     // Follow new output only while the reader is at the bottom.
     LaunchedEffect(listState) {
