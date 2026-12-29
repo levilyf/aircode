@@ -266,7 +266,6 @@ fun AirCodeAppRoot(
                         onSaveCredential = vm::saveProviderCredential,
                         onRemoveCredential = vm::removeProviderCredential,
                         onTestConnection = vm::testProviderConnection,
-                        onClearCredentials = vm::clearAllCredentials,
                         onInitializeAgentRuntime = vm::initializeAgentRuntime
                     )
                 }
