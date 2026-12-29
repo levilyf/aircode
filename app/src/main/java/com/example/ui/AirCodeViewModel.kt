@@ -105,6 +105,9 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     private val _uiNotice = MutableStateFlow<String?>(null)
     val uiNotice: StateFlow<String?> = _uiNotice.asStateFlow()
 
+    private val _undoArchiveTaskId = MutableStateFlow<String?>(null)
+    val undoArchiveTaskId: StateFlow<String?> = _undoArchiveTaskId.asStateFlow()
+
     val filteredTasks: StateFlow<List<AgentTaskEntity>> = combine(
         allTasks,
         _taskFilter,
@@ -136,6 +139,7 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearUiNotice() {
         _uiNotice.value = null
+        _undoArchiveTaskId.value = null
     }
 
     fun showUiNotice(message: String) {
@@ -170,7 +174,16 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun archiveTask(taskId: String) {
+        _undoArchiveTaskId.value = taskId
+        _uiNotice.value = "Conversation archived"
         viewModelScope.launch { taskDao.setArchived(taskId, System.currentTimeMillis()) }
+    }
+
+    fun undoArchiveTask() {
+        val taskId = _undoArchiveTaskId.value ?: return
+        _undoArchiveTaskId.value = null
+        _uiNotice.value = null
+        viewModelScope.launch { taskDao.setArchived(taskId, null) }
     }
 
     fun unarchiveTask(taskId: String) {
