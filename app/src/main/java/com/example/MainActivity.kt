@@ -204,13 +204,18 @@ fun AirCodeAppRoot(
                     )
                 }
 
-                composable<AirCodeRoute.Projects> {
+                composable<AirCodeRoute.Projects> { entry ->
                     val projects by vm.projects.collectAsStateWithLifecycle()
                     val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
+                    val initialProjectAction by entry.savedStateHandle
+                        .getStateFlow<String?>("projects_initial_action", null)
+                        .collectAsStateWithLifecycle()
                     ProjectsScreen(
                         projects = projects,
                         activeProjectId = settings.activeProjectId,
                         diffsByProject = workspaceDiffs,
+                        initialAction = initialProjectAction,
+                        onInitialActionHandled = { entry.savedStateHandle["projects_initial_action"] = null },
                         onCreateProject = { name, template ->
                             vm.createProject(name, template) { proj ->
                                 navController.navigate(AirCodeRoute.ProjectExplorer(proj.id))
@@ -276,10 +281,11 @@ fun AirCodeAppRoot(
                         onOpenModelSettings = { navController.navigate(AirCodeRoute.Settings) { launchSingleTop = true } },
                         onSelectModel = vm::updateSelectedModel,
                         onImportAttachment = { proj, uri -> vm.importFileToProject(proj, uri) },
-                        onCreateWorkspaceShortcut = {
+                        onCreateWorkspaceShortcut = { action ->
                             navController.navigate(AirCodeRoute.Projects) {
                                 popUpTo(AirCodeRoute.Home)
                             }
+                            navController.currentBackStackEntry?.savedStateHandle?.set("projects_initial_action", action)
                         },
                         onStartTask = { projectId, prompt, providerId, modelId ->
                             vm.startNewTask(projectId, prompt, providerId, modelId) { taskId ->
