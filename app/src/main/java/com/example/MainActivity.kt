@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -81,6 +82,7 @@ fun AirCodeAppRoot(
     // the entire navigation host.
     val settings by vm.settings.collectAsStateWithLifecycle()
     val uiNotice by vm.uiNotice.collectAsStateWithLifecycle()
+    val undoArchiveTaskId by vm.undoArchiveTaskId.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     var snackbarMessage by remember { mutableStateOf<String?>(null) }
@@ -89,7 +91,7 @@ fun AirCodeAppRoot(
         val msg = uiNotice
         if (!msg.isNullOrBlank()) {
             snackbarMessage = msg
-            delay(3_000)
+            delay(4_500)
             snackbarMessage = null
             vm.clearUiNotice()
         }
@@ -449,15 +451,40 @@ fun AirCodeAppRoot(
                         .border(1.dp, colors.hairlineBorder, RoundedCornerShape(16.dp))
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
-                    BasicText(
-                        text = message,
-                        style = TextStyle(
-                            color = colors.textPrimary,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Medium
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BasicText(
+                            text = message,
+                            modifier = Modifier.weight(1f),
+                            style = TextStyle(
+                                color = colors.textPrimary,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Medium
+                            )
                         )
-                    )
+                        if (undoArchiveTaskId != null) {
+                            BasicText(
+                                text = "Undo",
+                                modifier = Modifier
+                                    .padding(start = 16.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        vm.undoArchiveTask()
+                                        snackbarMessage = null
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                style = TextStyle(
+                                    color = colors.accentBlue,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }
