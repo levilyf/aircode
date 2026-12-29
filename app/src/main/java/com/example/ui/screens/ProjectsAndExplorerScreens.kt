@@ -745,7 +745,7 @@ fun ProjectExplorerScreen(
                             AirIcon(Icons.Outlined.FolderOpen, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(32.dp))
                             AirText("No files yet", style = ProjectsTypography.titleMedium, color = ext.textPrimary)
                             AirText("Create a file to start working in this workspace.", style = ProjectsTypography.bodyMedium, color = ext.textSecondary)
-                            AirButton("Create file", onClick = { showCreateFileDialog = true }, style = AirButtonStyle.QUIET)
+                            AirButton("Create file", onClick = { showCreateFileDialog = false }, style = AirButtonStyle.QUIET)
                         }
                     }
                 }
@@ -1031,7 +1031,7 @@ fun ProjectExplorerScreen(
                         }
                         entryPendingDeletion = null
                     },
-                    style = AirButtonStyle.SECONDARY
+                    style = AirButtonStyle.DANGER
                 )
             }
         }
