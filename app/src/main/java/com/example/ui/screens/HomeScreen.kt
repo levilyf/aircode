@@ -288,10 +288,9 @@ fun HomeScreen(
                     item(key = "section_finished") {
                         AirText(
                             "Finished",
-                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 14.dp, bottom = 4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = AirCodeSpace.x6, bottom = AirCodeSpace.x1),
                             color = ext.textSecondary,
-                            fontSize = AirCodeType.small.fontSize,
-                            fontWeight = FontWeight.SemiBold
+                            style = AirCodeType.small
                         )
                     }
                     items(finished, key = { it.id }) { task ->
@@ -440,7 +439,7 @@ private fun AirSearchField(value: String, onValueChange: (String) -> Unit, place
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(AirCodeCorners.card))
             .background(colors.insetSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(AirCodeCorners.card))
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(horizontal = AirCodeSpace.x3, vertical = AirCodeSpace.x3),
         verticalAlignment = Alignment.CenterVertically
     ) {
         BasicTextField(
