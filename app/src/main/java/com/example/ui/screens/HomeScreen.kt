@@ -40,10 +40,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -74,6 +74,9 @@ import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirIconButton
 import com.example.ui.components.AirSelectorPill
 import com.example.ui.components.formatRelativeTime
+import com.example.ui.theme.AirCodeCorners
+import com.example.ui.theme.AirCodeSpace
+import com.example.ui.theme.AirCodeType
 import com.example.ui.theme.LocalAirCodeColors
 
 // Sort options from the spec, section 26.6.
@@ -153,7 +156,7 @@ fun HomeScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AirCodeMark(size = 36.dp)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(AirCodeSpace.x2))
                 Box(Modifier.weight(1f)) {
                     AirSelectorPill(
                         label = workspaceName,
@@ -174,13 +177,13 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp)
+                        .padding(top = AirCodeSpace.x3)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(ext.accentBlueTint)
-                        .border(1.dp, ext.accentBlue.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(AirCodeCorners.card))
+                        .background(ext.subtleSurface)
+                        .border(1.dp, ext.hairlineBorder, RoundedCornerShape(AirCodeCorners.card))
                         .clickable(role = Role.Button, onClick = onOpenSettings)
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .padding(horizontal = AirCodeSpace.x3, vertical = AirCodeSpace.x3)
                         .testTag("setup_api_key_banner"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -191,8 +194,8 @@ fun HomeScreen(
 
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                contentPadding = PaddingValues(vertical = AirCodeSpace.x4),
+                verticalArrangement = Arrangement.spacedBy(AirCodeSpace.x1)
             ) {
                 if (shown.isEmpty()) {
                     item(key = "empty") {
@@ -204,7 +207,7 @@ fun HomeScreen(
                             Box(
                                 modifier = Modifier
                                     .size(64.dp)
-                                    .clip(RoundedCornerShape(22.dp))
+                                    .clip(RoundedCornerShape(AirCodeCorners.sheet))
                                     .background(ext.subtleSurface)
                                     .border(1.dp, ext.hairlineBorder, RoundedCornerShape(22.dp)),
                                 contentAlignment = Alignment.Center
@@ -216,7 +219,7 @@ fun HomeScreen(
                                     colorFilter = ColorFilter.tint(ext.textSecondary)
                                 )
                             }
-                            Spacer(Modifier.height(20.dp))
+                            Spacer(Modifier.height(AirCodeSpace.x6))
                             AirText(
                                 when {
                                     query.isNotBlank() -> "No titles match"
@@ -224,14 +227,13 @@ fun HomeScreen(
                                     else -> "No conversations yet"
                                 },
                                 color = ext.textPrimary,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                style = AirCodeType.heading,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(Modifier.height(6.dp))
                             AirText(
                                 if (query.isNotBlank()) "Try a different search term." else "Start a conversation to give your workspace some momentum.",
-                                style = TextStyle(color = ext.textSecondary, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+                                style = AirCodeType.body.copy(color = ext.textSecondary, textAlign = TextAlign.Center)
                             )
                             if (query.isBlank()) {
                                 Spacer(Modifier.height(20.dp))
@@ -244,10 +246,9 @@ fun HomeScreen(
                     item(key = "section_needs_approval") {
                         AirText(
                             "Needs approval",
-                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 14.dp, bottom = 4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = AirCodeSpace.x6, bottom = AirCodeSpace.x1),
                             color = ext.textSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = AirCodeType.small
                         )
                     }
                     items(needsApproval, key = { it.id }) { task ->
@@ -268,7 +269,7 @@ fun HomeScreen(
                             "Running",
                             modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 14.dp, bottom = 4.dp),
                             color = ext.textSecondary,
-                            fontSize = 12.sp,
+                            fontSize = AirCodeType.small.fontSize,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -290,7 +291,7 @@ fun HomeScreen(
                             "Finished",
                             modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 14.dp, bottom = 4.dp),
                             color = ext.textSecondary,
-                            fontSize = 12.sp,
+                            fontSize = AirCodeType.small.fontSize,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -310,7 +311,7 @@ fun HomeScreen(
 
             // Prompt box: opens the new task screen.
             Box(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(AirCodeCorners.sheet))
                     .background(ext.raisedSurface).border(1.dp, ext.hairlineBorder, RoundedCornerShape(24.dp))
                     .clickable(role = Role.Button, onClick = { onOpenNewTask("") }).testTag("home_quick_prompt")
             ) {
@@ -375,7 +376,7 @@ fun HomeScreen(
                     onValueChange = { renameTitle = it },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    textStyle = TextStyle(color = ext.textPrimary, fontSize = 16.sp),
+                    textStyle = TextStyle(color = ext.textPrimary, fontSize = AirCodeType.body.fontSize),
                     cursorBrush = SolidColor(ext.accentBlue),
                     modifier = Modifier.fillMaxWidth().padding(12.dp)
                 )
@@ -411,7 +412,7 @@ private fun AirText(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = LocalAirCodeColors.current.textPrimary,
-    fontSize: androidx.compose.ui.unit.TextUnit = 14.sp,
+    fontSize: androidx.compose.ui.unit.TextUnit = AirCodeType.body.fontSize,
     fontWeight: FontWeight = FontWeight.Normal,
     lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
     maxLines: Int = Int.MAX_VALUE,
@@ -438,7 +439,7 @@ private fun AirText(
 private fun AirSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
     val colors = LocalAirCodeColors.current
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(AirCodeCorners.card))
             .background(colors.insetSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -448,10 +449,10 @@ private fun AirSearchField(value: String, onValueChange: (String) -> Unit, place
             onValueChange = onValueChange,
             singleLine = true,
             cursorBrush = SolidColor(colors.accentBlue),
-            textStyle = androidx.compose.ui.text.TextStyle(color = colors.textPrimary, fontSize = 15.sp),
+            textStyle = androidx.compose.ui.text.TextStyle(color = colors.textPrimary, fontSize = AirCodeType.body.fontSize),
             modifier = Modifier.weight(1f),
             decorationBox = { inner ->
-                if (value.isEmpty()) AirText(placeholder, color = colors.textSecondary, fontSize = 15.sp)
+                if (value.isEmpty()) AirText(placeholder, color = colors.textSecondary, fontSize = AirCodeType.body.fontSize)
                 inner()
             }
         )
@@ -470,13 +471,13 @@ private fun HomeSheet(
     ) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).clickable(onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
             Column(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).clip(RoundedCornerShape(topStart = AirCodeCorners.sheet, topEnd = AirCodeCorners.sheet))
                     .background(LocalAirCodeColors.current.raisedSurface).clickable(onClick = {}).navigationBarsPadding()
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 24.dp)
+                    .verticalScroll(rememberScrollState()).padding(horizontal = AirCodeSpace.x4).padding(top = AirCodeSpace.x3, bottom = AirCodeSpace.x6)
             ) {
                 Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(LocalAirCodeColors.current.hairlineBorder))
-                Spacer(Modifier.height(18.dp))
-                AirText(title, color = LocalAirCodeColors.current.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(AirCodeSpace.x4))
+                AirText(title, color = LocalAirCodeColors.current.textPrimary, style = AirCodeType.heading)
                 Spacer(Modifier.height(12.dp))
                 content()
             }
@@ -487,7 +488,7 @@ private fun HomeSheet(
 @Composable
 private fun SheetItem(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 8.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(AirCodeCorners.small)).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AirText(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -541,7 +542,7 @@ private fun ConversationRow(
                 Spacer(Modifier.width(6.dp))
                 AirText(
                     "$projectName, $status",
-                    style = TextStyle(color = ext.textSecondary, fontSize = 13.sp, lineHeight = 18.sp),
+                    style = TextStyle(color = ext.textSecondary, fontSize = AirCodeType.body.fontSize, lineHeight = AirCodeType.body.lineHeight),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -555,7 +556,7 @@ private fun ConversationRow(
                 Popup(alignment = Alignment.TopEnd, onDismissRequest = { menu = false }, properties = PopupProperties(focusable = true)) {
                     Column(
                         modifier = Modifier.padding(4.dp).width(208.dp)
-                            .clip(RoundedCornerShape(16.dp)).background(ext.raisedSurface)
+                            .clip(RoundedCornerShape(AirCodeCorners.card)).background(ext.raisedSurface)
                             .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp))
                             .padding(vertical = 6.dp)
                     ) {
@@ -604,13 +605,13 @@ private fun HomeActionDialog(
         Column(
             modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
                 .background(colors.raisedSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(24.dp))
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(AirCodeSpace.x4),
+            verticalArrangement = Arrangement.spacedBy(AirCodeSpace.x3)
         ) {
-            AirText(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            AirText(title, style = AirCodeType.heading)
             message?.let { AirText(it, color = colors.textSecondary) }
             content?.invoke()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AirCodeSpace.x2), modifier = Modifier.align(Alignment.End)) {
                 AirButton("Cancel", onDismiss, style = AirButtonStyle.QUIET)
                 AirButton(
                     confirmLabel,
