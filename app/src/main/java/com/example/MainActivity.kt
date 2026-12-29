@@ -342,7 +342,8 @@ fun AirCodeAppRoot(
                             vm.deleteTask(route.taskId)
                             navController.popBackStack()
                         },
-                        onOpenSubagents = { navController.navigate(AirCodeRoute.Subagents(route.taskId)) }
+                        onOpenSubagents = { navController.navigate(AirCodeRoute.Subagents(route.taskId)) },
+                        onListProjectFiles = vm::listProjectFiles
                     )
                 }
 
