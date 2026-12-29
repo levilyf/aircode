@@ -130,6 +130,11 @@ fun HomeScreen(
         }
         bySort.sortedByDescending { it.isPinned }
     }
+    val needsApproval = remember(shown) { shown.filter { it.status == TaskStatus.WAITING_APPROVAL } }
+    val running = remember(shown) { shown.filter { it.status == TaskStatus.RUNNING } }
+    val finished = remember(shown) {
+        shown.filter { it.status != TaskStatus.WAITING_APPROVAL && it.status != TaskStatus.RUNNING }
+    }
 
     Box(
         modifier = modifier
@@ -235,7 +240,17 @@ fun HomeScreen(
                         }
                     }
                 }
-                items(shown, key = { it.id }) { task ->
+                if (needsApproval.isNotEmpty()) {
+                    item(key = "section_needs_approval") {
+                        AirText(
+                            "Needs approval",
+                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 14.dp, bottom = 4.dp),
+                            color = ext.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    items(needsApproval, key = { it.id }) { task ->
                     ConversationRow(
                         task = task,
                         projectName = projectMap[task.projectId]?.name ?: "No project",
@@ -245,6 +260,51 @@ fun HomeScreen(
                         onArchive = { onArchiveTask(task) },
                         onDelete = { taskToDelete = task }
                     )
+                    }
+                }
+                if (running.isNotEmpty()) {
+                    item(key = "section_running") {
+                        AirText(
+                            "Running",
+                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 14.dp, bottom = 4.dp),
+                            color = ext.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    items(running, key = { it.id }) { task ->
+                    ConversationRow(
+                        task = task,
+                        projectName = projectMap[task.projectId]?.name ?: "No project",
+                        onClick = { onOpenTask(task.id) },
+                        onTogglePin = { onTogglePin(task) },
+                        onRename = { taskToRename = task; renameTitle = task.title },
+                        onArchive = { onArchiveTask(task) },
+                        onDelete = { taskToDelete = task }
+                    )
+                    }
+                }
+                if (finished.isNotEmpty()) {
+                    item(key = "section_finished") {
+                        AirText(
+                            "Finished",
+                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 14.dp, bottom = 4.dp),
+                            color = ext.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    items(finished, key = { it.id }) { task ->
+                    ConversationRow(
+                        task = task,
+                        projectName = projectMap[task.projectId]?.name ?: "No project",
+                        onClick = { onOpenTask(task.id) },
+                        onTogglePin = { onTogglePin(task) },
+                        onRename = { taskToRename = task; renameTitle = task.title },
+                        onArchive = { onArchiveTask(task) },
+                        onDelete = { taskToDelete = task }
+                    )
+                    }
                 }
             }
 
