@@ -76,6 +76,7 @@ fun ArchivedConversationsScreen(
                     Image(painter = rememberVectorPainter(Icons.Outlined.Archive), contentDescription = null, colorFilter = ColorFilter.tint(colors.textSecondary))
                     BasicText("No archived conversations", style = TextStyle(color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium))
                     BasicText("Conversations you archive from Home will appear here.", style = TextStyle(color = colors.textSecondary, fontSize = 13.sp))
+                    AirButton("Back to conversations", onBack, style = AirButtonStyle.QUIET)
                 }
             }
         } else {
