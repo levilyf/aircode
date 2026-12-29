@@ -209,7 +209,7 @@ fun HomeScreen(
                                     .size(64.dp)
                                     .clip(RoundedCornerShape(AirCodeCorners.sheet))
                                     .background(ext.subtleSurface)
-                                    .border(1.dp, ext.hairlineBorder, RoundedCornerShape(22.dp)),
+                                    .border(1.dp, ext.hairlineBorder, RoundedCornerShape(AirCodeCorners.sheet)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Image(
@@ -230,7 +230,7 @@ fun HomeScreen(
                                 style = AirCodeType.heading,
                                 textAlign = TextAlign.Center
                             )
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(AirCodeSpace.x2))
                             AirText(
                                 if (query.isNotBlank()) "Try a different search term." else "Start a conversation to give your workspace some momentum.",
                                 style = AirCodeType.body.copy(color = ext.textSecondary, textAlign = TextAlign.Center)
@@ -267,10 +267,9 @@ fun HomeScreen(
                     item(key = "section_running") {
                         AirText(
                             "Running",
-                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 14.dp, bottom = 4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = AirCodeSpace.x6, bottom = AirCodeSpace.x1),
                             color = ext.textSecondary,
-                            fontSize = AirCodeType.small.fontSize,
-                            fontWeight = FontWeight.SemiBold
+                            style = AirCodeType.small
                         )
                     }
                     items(running, key = { it.id }) { task ->
@@ -312,11 +311,11 @@ fun HomeScreen(
             // Prompt box: opens the new task screen.
             Box(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(AirCodeCorners.sheet))
-                    .background(ext.raisedSurface).border(1.dp, ext.hairlineBorder, RoundedCornerShape(24.dp))
+                    .background(ext.raisedSurface).border(1.dp, ext.hairlineBorder, RoundedCornerShape(AirCodeCorners.sheet))
                     .clickable(role = Role.Button, onClick = { onOpenNewTask("") }).testTag("home_quick_prompt")
             ) {
                 Row(
-                    modifier = Modifier.padding(4.dp).heightIn(min = 48.dp),
+                    modifier = Modifier.padding(AirCodeSpace.x1).heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -440,7 +439,7 @@ private fun AirSearchField(value: String, onValueChange: (String) -> Unit, place
     val colors = LocalAirCodeColors.current
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(AirCodeCorners.card))
-            .background(colors.insetSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(14.dp))
+            .background(colors.insetSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(AirCodeCorners.card))
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -478,7 +477,7 @@ private fun HomeSheet(
                 Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(LocalAirCodeColors.current.hairlineBorder))
                 Spacer(Modifier.height(AirCodeSpace.x4))
                 AirText(title, color = LocalAirCodeColors.current.textPrimary, style = AirCodeType.heading)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(AirCodeSpace.x3))
                 content()
             }
         }
@@ -603,8 +602,8 @@ private fun HomeActionDialog(
     val colors = LocalAirCodeColors.current
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                .background(colors.raisedSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(24.dp))
+            modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(AirCodeCorners.sheet))
+                .background(colors.raisedSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(AirCodeCorners.sheet))
                 .padding(AirCodeSpace.x4),
             verticalArrangement = Arrangement.spacedBy(AirCodeSpace.x3)
         ) {
