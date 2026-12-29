@@ -259,7 +259,6 @@ fun SettingsScreen(
     onSaveCredential: (ProviderCredential) -> Unit,
     onRemoveCredential: (String) -> Unit,
     onTestConnection: (ProviderCredential, (Result<List<String>>) -> Unit) -> Unit,
-    onClearCredentials: () -> Unit,
     onInitializeAgentRuntime: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -270,7 +269,6 @@ fun SettingsScreen(
     var category by rememberSaveable { mutableStateOf<Category?>(null) }
     var editingProviderId by remember { mutableStateOf<String?>(null) }
     var showLicenses by remember { mutableStateOf(false) }
-    var confirmClear by remember { mutableStateOf(false) }
     var showProviderPicker by remember { mutableStateOf(false) }
     var providerQuery by rememberSaveable { mutableStateOf("") }
 
@@ -593,23 +591,6 @@ fun SettingsScreen(
                     }
                     AirButton("Cancel", onClick = { showProviderPicker = false }, style = AirButtonStyle.QUIET, modifier = Modifier.fillMaxWidth())
                 }
-            }
-        }
-    }
-    if (confirmClear) {
-        SettingsDialog(title = "Clear stored API keys?", onDismiss = { confirmClear = false }) {
-            AirText("This removes every saved provider key from this device.", color = ext.textSecondary)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
-                AirButton("Cancel", onClick = { confirmClear = false }, style = AirButtonStyle.QUIET)
-                AirButton(
-                    "Clear keys",
-                    onClick = {
-                        onClearCredentials()
-                        confirmClear = false
-                    },
-                    style = AirButtonStyle.DANGER,
-                    modifier = Modifier.testTag("confirm_clear_credentials_button")
-                )
             }
         }
     }
