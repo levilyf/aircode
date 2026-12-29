@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.ProjectEntity
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
+import com.example.ui.components.AirButton
+import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirIconButton
 import com.example.ui.components.AirDivider
 import com.example.workspace.DiffLineKind
@@ -287,6 +289,8 @@ fun ReviewChangesScreen(
                             style = ReviewTypography.bodyMedium,
                             color = ext.textSecondary
                         )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        AirButton("Back to workspace", onClick = onBack, style = AirButtonStyle.QUIET)
                     }
                 }
             } else {
@@ -395,7 +399,11 @@ private fun ExpandableFileDiffCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         DiffSurface(shape = RoundedCornerShape(6.dp), color = ext.subtleSurface) {
                             AirText(
-                                text = diff.changeType,
+                                text = when (diff.changeType.uppercase()) {
+                                    "ADDED" -> "Added"
+                                    "MODIFIED" -> "Edited"
+                                    else -> diff.changeType.replaceFirstChar { it.uppercase() }
+                                },
                                 style = ReviewTypography.labelSmall,
                                 color = ext.textSecondary,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
