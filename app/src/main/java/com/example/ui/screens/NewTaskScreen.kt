@@ -173,7 +173,7 @@ fun NewTaskScreen(
     onOpenModelSettings: () -> Unit,
     onSelectModel: (String, String) -> Unit,
     onImportAttachment: (ProjectEntity, Uri) -> Unit,
-    onCreateWorkspaceShortcut: () -> Unit,
+    onCreateWorkspaceShortcut: (String) -> Unit,
     onStartTask: (projectId: String?, prompt: String, providerId: String, modelId: String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -367,11 +367,11 @@ fun NewTaskScreen(
             }
             EntrySheetItem("Create project", false) {
                 showProjects = false
-                onCreateWorkspaceShortcut()
+                onCreateWorkspaceShortcut("create")
             }
             EntrySheetItem("Clone from GitHub", false) {
                 showProjects = false
-                onCreateWorkspaceShortcut()
+                onCreateWorkspaceShortcut("clone")
             }
         }
     }
