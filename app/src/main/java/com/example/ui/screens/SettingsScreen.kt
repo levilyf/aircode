@@ -366,22 +366,25 @@ fun SettingsScreen(
                 Category.MODELS -> {
                     ModelProvidersCatalog.providers.forEach { provider ->
                         val credential = credentials[provider.id]
-                        val configured = credential != null &&
-                            (credential.apiKey.isNotBlank() || credential.baseUrl.isNotBlank())
+                        val hasSavedKey = credential?.apiKey?.isNotBlank() == true
                         val active = settings.selectedProviderId == provider.id
                         SettingRow(
                             provider.displayName,
-                            (if (configured) "Key saved" else "Not configured") + if (active) " \u00b7 Active" else "",
-                            icon = if (configured) Icons.Outlined.CheckCircle else Icons.Outlined.Key,
+                            (if (hasSavedKey) "Key saved" else "Key required") + if (active) " \u00b7 Active" else "",
+                            icon = if (hasSavedKey) Icons.Outlined.CheckCircle else Icons.Outlined.Key,
                             modifier = Modifier.testTag("provider_row_${provider.id}"),
                             onClick = { editingProviderId = provider.id }
                         ) {
                             AirButton(
-                                label = if (active) "Active" else "Use",
+                                label = if (active) "Active" else if (hasSavedKey) "Use" else "Add key",
                                 onClick = {
-                                    val model = credential?.customModelId?.takeIf { it.isNotBlank() }
-                                        ?: provider.defaultModels.first()
-                                    onUpdateSelectedModel(provider.id, model)
+                                    if (!hasSavedKey) {
+                                        editingProviderId = provider.id
+                                    } else {
+                                        val model = credential?.customModelId?.takeIf { it.isNotBlank() }
+                                            ?: provider.defaultModels.first()
+                                        onUpdateSelectedModel(provider.id, model)
+                                    }
                                 }
                             )
                         }
@@ -499,15 +502,18 @@ fun SettingsScreen(
                 AirButton(
                     "Save",
                     onClick = {
+                        val savedKey = apiKey.trim()
                         onSaveCredential(
                             ProviderCredential(
                                 providerId = providerId,
-                                apiKey = apiKey.trim(),
+                                apiKey = savedKey,
                                 baseUrl = baseUrl.trim(),
                                 customModelId = customModel.trim()
                             )
                         )
-                        onUpdateSelectedModel(providerId, customModel.trim().ifBlank { provider.defaultModels.first() })
+                        if (savedKey.isNotBlank()) {
+                            onUpdateSelectedModel(providerId, customModel.trim().ifBlank { provider.defaultModels.first() })
+                        }
                         editingProviderId = null
                     },
                     modifier = Modifier.testTag("credential_save_button")
