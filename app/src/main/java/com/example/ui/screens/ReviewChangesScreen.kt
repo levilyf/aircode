@@ -307,6 +307,7 @@ private fun ExpandableFileDiffCard(
     val ext = LocalAirCodeColors.current
     var expanded by remember(diff.relativePath) { mutableStateOf(initiallyExpanded) }
     val fileName = diff.relativePath.substringAfterLast('/')
+    var limit by remember(diff.relativePath) { mutableStateOf(250) }
 
     DiffSurface(
         shape = RoundedCornerShape(16.dp),
@@ -380,7 +381,7 @@ private fun ExpandableFileDiffCard(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                             .padding(vertical = 6.dp)
                     ) {
-                        diff.lines.take(250).forEach { line ->
+                        diff.lines.take(limit).forEach { line ->
                             val rowBg = when (line.kind) {
                                 DiffLineKind.ADDED -> ext.diffAddedBg
                                 DiffLineKind.DELETED -> ext.diffDeletedBg
@@ -431,6 +432,14 @@ private fun ExpandableFileDiffCard(
                                 )
                             }
                         }
+                    }
+
+                    if (diff.lines.size > limit) {
+                        AirText(
+                            text = "Show more (${diff.lines.size - limit} lines left)",
+                            color = ext.accentBlue,
+                            modifier = Modifier.fillMaxWidth().clickable { limit += 250 }.padding(16.dp)
+                        )
                     }
 
                     if (diff.changeType != "DELETED") {
