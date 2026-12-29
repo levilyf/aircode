@@ -861,7 +861,7 @@ fun AgentWorkspaceScreen(
                                 onClick = {
                                     composerText = command
                                     if (command == "/model") { modelSearch = ""; showModelPicker = true; composerText = "" }
-                                    else submitComposer()
+                                    else { composerText = ""; attachedContext = null; attachedContextName = null; onStartNewConversation() }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(8.dp)
