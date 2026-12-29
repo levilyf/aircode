@@ -209,6 +209,8 @@ fun AirCodeAppRoot(
                 composable<AirCodeRoute.Projects> { entry ->
                     val projects by vm.projects.collectAsStateWithLifecycle()
                     val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
+                    val cloneInProgress by vm.cloneInProgress.collectAsStateWithLifecycle()
+                    val cloneError by vm.cloneError.collectAsStateWithLifecycle()
                     val initialProjectAction by entry.savedStateHandle
                         .getStateFlow<String?>("projects_initial_action", null)
                         .collectAsStateWithLifecycle()
@@ -216,6 +218,8 @@ fun AirCodeAppRoot(
                         projects = projects,
                         activeProjectId = settings.activeProjectId,
                         diffsByProject = workspaceDiffs,
+                        cloneInProgress = cloneInProgress,
+                        cloneError = cloneError,
                         initialAction = initialProjectAction,
                         onInitialActionHandled = { entry.savedStateHandle["projects_initial_action"] = null },
                         onCreateProject = { name, template ->
