@@ -521,11 +521,12 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
 
     fun removeProviderCredential(providerId: String) {
         viewModelScope.launch {
-            val removed = ProviderCredential(providerId = providerId)
+            val existing = _credentials.value[providerId]
+            val removed = existing?.copy(apiKey = "") ?: ProviderCredential(providerId = providerId)
             vault.saveCredential(removed)
             _credentials.value = vault.getAllCredentials()
             agentRuntime.syncSingleCredential(removed)
-            _uiNotice.value = "Removed ${providerId} credentials"
+            _uiNotice.value = "Removed ${providerId} API key"
         }
     }
 
@@ -554,7 +555,7 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                     if (custom && credential.baseUrl.isBlank()) error("Enter a base URL first")
                     if (credential.apiKey.isBlank() && !custom) error("Add an API key before testing this provider")
                     val endpoint = when (providerId) {
-                        "anthropic", "openai", "mistral", "xai", "deepseek" -> "${base}/v1/models".replace("/v1/v1/", "/v1/")
+                        "anthropic", "openai", "groq", "mistral", "xai", "deepseek" -> "${base}/v1/models".replace("/v1/v1/", "/v1/")
                         "google" -> "${base}/v1beta/models"
                         "openrouter" -> "${base}/api/v1/models"
                         "groq" -> "${base}/models"
