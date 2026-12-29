@@ -361,6 +361,8 @@ fun AirCodeAppRoot(
                         },
                         onSearchFiles = vm::searchFiles,
                         onCreateEntry = vm::createFileOrFolder,
+                        onRenameEntry = vm::renameWorkspaceEntry,
+                        onDeleteEntry = vm::deleteWorkspaceEntry,
                         onImportFile = vm::importFileToProject,
                         onOpenFile = { filePath ->
                             vm.openFileInEditor(filePath)
