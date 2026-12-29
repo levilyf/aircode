@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.NoteAdd
@@ -578,6 +579,8 @@ fun ProjectExplorerScreen(
     onListDirectory: suspend (projectRoot: String, dirPath: String, depth: Int, gitStatusMap: Map<String, String>) -> List<FileTreeNode>,
     onSearchFiles: suspend (projectRoot: String, query: String) -> List<SearchMatch>,
     onCreateEntry: (ProjectEntity, String, String, Boolean, () -> Unit) -> Unit,
+    onRenameEntry: (ProjectEntity, String, String, () -> Unit) -> Unit,
+    onDeleteEntry: (ProjectEntity, String, () -> Unit) -> Unit,
     onImportFile: (ProjectEntity, Uri, () -> Unit) -> Unit,
     onOpenFile: (String) -> Unit,
     onOpenTerminal: () -> Unit,
@@ -595,6 +598,8 @@ fun ProjectExplorerScreen(
     var searchResults by remember { mutableStateOf<List<SearchMatch>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
     var showCreateFileDialog by remember { mutableStateOf<Boolean?>(null) } // true=folder, false=file
+    var entryPendingRename by remember { mutableStateOf<FileTreeNode?>(null) }
+    var entryPendingDeletion by remember { mutableStateOf<FileTreeNode?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && project != null) {
@@ -812,6 +817,20 @@ fun ProjectExplorerScreen(
                                 }
                             )
                         }
+                        AirIconButton(
+                            contentDescription = "Rename ${node.name}",
+                            onClick = { entryPendingRename = node },
+                            modifier = Modifier.testTag("explorer_rename_${node.relativePath}")
+                        ) {
+                            AirIcon(Icons.Outlined.Edit, contentDescription = "Rename", tint = ext.textSecondary, modifier = Modifier.size(17.dp))
+                        }
+                        AirIconButton(
+                            contentDescription = "Delete ${node.name}",
+                            onClick = { entryPendingDeletion = node },
+                            modifier = Modifier.testTag("explorer_delete_${node.relativePath}")
+                        ) {
+                            AirIcon(Icons.Outlined.DeleteOutline, contentDescription = "Delete", tint = ext.textSecondary, modifier = Modifier.size(17.dp))
+                        }
                     }
                 }
             }
@@ -940,6 +959,64 @@ fun ProjectExplorerScreen(
                         }
                     },
                     enabled = entryName.isNotBlank()
+                )
+            }
+        }
+    }
+
+    val renameEntry = entryPendingRename
+    if (renameEntry != null && project != null) {
+        var newName by remember(renameEntry.absolutePath) { mutableStateOf(renameEntry.name) }
+        ProjectDialog(
+            title = "Rename ${if (renameEntry.isDirectory) "Folder" else "File"}",
+            onDismiss = { entryPendingRename = null }
+        ) {
+            ProjectField(value = newName, onValueChange = { newName = it }, placeholder = "New name")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                AirButton("Cancel", onClick = { entryPendingRename = null }, style = AirButtonStyle.QUIET)
+                AirButton(
+                    "Rename",
+                    onClick = {
+                        if (newName.isNotBlank() && newName.trim() != renameEntry.name) {
+                            onRenameEntry(project, renameEntry.absolutePath, newName) { reloadNonce++ }
+                            entryPendingRename = null
+                        }
+                    },
+                    enabled = newName.isNotBlank() && newName.trim() != renameEntry.name
+                )
+            }
+        }
+    }
+
+    val deleteEntry = entryPendingDeletion
+    if (deleteEntry != null && project != null) {
+        ProjectDialog(
+            title = "Delete ${if (deleteEntry.isDirectory) "folder" else "file"}?",
+            onDismiss = { entryPendingDeletion = null }
+        ) {
+            AirText(
+                text = if (deleteEntry.isDirectory) {
+                    "Delete “${deleteEntry.name}” and everything inside it? This cannot be undone."
+                } else {
+                    "Delete “${deleteEntry.name}”? This cannot be undone."
+                },
+                style = ProjectsTypography.bodyMedium,
+                color = ext.textSecondary
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                AirButton("Cancel", onClick = { entryPendingDeletion = null }, style = AirButtonStyle.QUIET)
+                AirButton(
+                    "Delete",
+                    onClick = {
+                        onDeleteEntry(project, deleteEntry.absolutePath) {
+                            expandedDirPaths = expandedDirPaths.filterNot {
+                                it == deleteEntry.absolutePath || it.startsWith(deleteEntry.absolutePath + java.io.File.separator)
+                            }
+                            reloadNonce++
+                        }
+                        entryPendingDeletion = null
+                    },
+                    style = AirButtonStyle.SECONDARY
                 )
             }
         }
