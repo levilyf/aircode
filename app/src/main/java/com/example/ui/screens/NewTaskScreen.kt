@@ -377,6 +377,7 @@ fun NewTaskScreen(
     }
 
     if (showModels) {
+        var modelSearch by rememberSaveable { mutableStateOf("") }
         EntrySheet("Select model", onDismiss = { showModels = false }) {
             AirText(
                 "Current provider: $providerName",
@@ -387,7 +388,57 @@ fun NewTaskScreen(
                 showModels = false
                 onOpenModelSettings()
             }
-            ModelProvidersCatalog.providers.forEach { provider ->
+            Spacer(Modifier.height(8.dp))
+            EntrySurface(
+                shape = RoundedCornerShape(14.dp),
+                color = ext.subtleSurface,
+                border = BorderStroke(1.dp, ext.hairlineBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                BasicTextField(
+                    value = modelSearch,
+                    onValueChange = { modelSearch = it },
+                    singleLine = true,
+                    textStyle = NewTaskTypography.bodyLarge.copy(color = ext.textPrimary),
+                    cursorBrush = SolidColor(ext.accentBlue),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (modelSearch.isBlank()) {
+                                AirText("Search providers or models", color = ext.textSecondary)
+                            }
+                            innerTextField()
+                        }
+                    }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            val query = modelSearch.trim()
+            val matchingProviders = ModelProvidersCatalog.providers.filter { provider ->
+                val savedCredential = credentials[provider.id]
+                val hasSavedCredential = savedCredential != null && (
+                    savedCredential.apiKey.isNotBlank() ||
+                        (provider.id == "openai-compatible" && savedCredential.baseUrl.isNotBlank())
+                    )
+                if (!hasSavedCredential) {
+                    false
+                } else {
+                    val options = (
+                        availableModels.filter { it.provider == provider.id }.map { it.id } +
+                            provider.defaultModels
+                        ).distinct()
+                    query.isBlank() ||
+                        provider.displayName.contains(query, ignoreCase = true) ||
+                        options.any { model ->
+                            val name = availableModels
+                                .firstOrNull { it.provider == provider.id && it.id == model }
+                                ?.name?.takeIf { it.isNotBlank() } ?: model
+                            model.contains(query, ignoreCase = true) ||
+                                name.contains(query, ignoreCase = true)
+                        }
+                }
+            }
+            matchingProviders.forEach { provider ->
                 val options = (
                     availableModels.filter { it.provider == provider.id }.map { it.id } +
                         provider.defaultModels
@@ -396,14 +447,28 @@ fun NewTaskScreen(
                     val name = availableModels
                         .firstOrNull { it.provider == provider.id && it.id == model }
                         ?.name?.takeIf { it.isNotBlank() } ?: model
-                    EntrySheetItem(
-                        "${provider.displayName} · $name",
-                        provider.id == selectedProviderId && model == selectedModelId
+                    if (query.isBlank() ||
+                        provider.displayName.contains(query, ignoreCase = true) ||
+                        model.contains(query, ignoreCase = true) ||
+                        name.contains(query, ignoreCase = true)
                     ) {
-                        onSelectModel(provider.id, model)
-                        showModels = false
+                        EntrySheetItem(
+                            "${provider.displayName} · $name",
+                            provider.id == selectedProviderId && model == selectedModelId
+                        ) {
+                            onSelectModel(provider.id, model)
+                            showModels = false
+                        }
                     }
                 }
+            }
+            if (matchingProviders.isEmpty()) {
+                AirText(
+                    if (query.isBlank()) "No providers with saved credentials." else "No matching providers or models.",
+                    style = NewTaskTypography.bodySmall,
+                    color = ext.textSecondary,
+                    modifier = Modifier.padding(vertical = 16.dp)
+                )
             }
         }
     }
