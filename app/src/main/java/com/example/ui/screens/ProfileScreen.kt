@@ -101,8 +101,7 @@ private fun ProfileRow(label: String, icon: androidx.compose.ui.graphics.vector.
     Row(
         modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)
             .heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
-            .background(colors.raisedSurface)
-            .border(1.dp, colors.hairlineBorder, RoundedCornerShape(16.dp))
+.background(colors.raisedSurface)
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
