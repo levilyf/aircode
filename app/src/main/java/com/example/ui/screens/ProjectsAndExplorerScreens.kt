@@ -945,7 +945,7 @@ fun ProjectExplorerScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             AirButton("Terminal", onClick = onOpenTerminal, style = AirButtonStyle.QUIET, modifier = Modifier.weight(1f))
-            AirButton("Changes (${diffReport?.files?.size ?: 0})", onClick = onOpenReviewChanges, style = AirButtonStyle.SECONDARY, modifier = Modifier.weight(1f))
+            AirButton("Changes (${diffReport?.files?.size ?: 0})", onClick = onOpenReviewChanges, style = AirButtonStyle.QUIET, modifier = Modifier.weight(1f))
         }
     }
 
