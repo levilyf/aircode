@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -50,6 +52,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -253,6 +256,8 @@ fun SettingsScreen(
     onUpdateApprovalPolicy: (ApprovalPolicy) -> Unit,
     onUpdateSelectedModel: (String, String) -> Unit,
     onSaveCredential: (ProviderCredential) -> Unit,
+    onRemoveCredential: (String) -> Unit,
+    onTestConnection: (ProviderCredential, (Result<List<String>>) -> Unit) -> Unit,
     onClearCredentials: () -> Unit,
     onInitializeAgentRuntime: () -> Unit,
     modifier: Modifier = Modifier
@@ -265,6 +270,8 @@ fun SettingsScreen(
     var editingProviderId by remember { mutableStateOf<String?>(null) }
     var showLicenses by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var showProviderPicker by remember { mutableStateOf(false) }
+    var providerQuery by rememberSaveable { mutableStateOf("") }
 
     BackHandler(enabled = category != null) { category = null }
 
@@ -364,61 +371,45 @@ fun SettingsScreen(
                 }
 
                 Category.MODELS -> {
-                    ModelProvidersCatalog.providers.forEach { provider ->
-                        val credential = credentials[provider.id]
-                        val hasSavedKey = credential?.apiKey?.isNotBlank() == true
-                        val active = settings.selectedProviderId == provider.id
-                        SettingRow(
-                            provider.displayName,
-                            (if (hasSavedKey) "Key saved" else "Key required") + if (active) " \u00b7 Active" else "",
-                            icon = if (hasSavedKey) Icons.Outlined.CheckCircle else Icons.Outlined.Key,
-                            modifier = Modifier.testTag("provider_row_${provider.id}"),
-                            onClick = { editingProviderId = provider.id }
-                        ) {
-                            AirButton(
-                                label = if (active) "Active" else if (hasSavedKey) "Use" else "Add key",
-                                onClick = {
-                                    if (!hasSavedKey) {
-                                        editingProviderId = provider.id
-                                    } else {
-                                        val model = credential?.customModelId?.takeIf { it.isNotBlank() }
-                                            ?: provider.defaultModels.first()
-                                        onUpdateSelectedModel(provider.id, model)
-                                    }
-                                }
-                            )
+                    val activeProvider = ModelProvidersCatalog.findProvider(settings.selectedProviderId)
+                    val activeModelName = availableModels.firstOrNull {
+                        it.provider == settings.selectedProviderId && it.id == settings.selectedModelId
+                    }?.name?.takeIf { it.isNotBlank() } ?: settings.selectedModelId
+                    AirSurface(modifier = Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AirText("ACTIVE MODEL", style = SettingsTypography.labelSmall, color = ext.textSecondary)
+                            AirText(activeProvider.displayName, style = SettingsTypography.titleMedium, color = ext.textPrimary)
+                            AirText(activeModelName, style = SettingsTypography.bodyLarge, color = ext.textSecondary)
+                            AirButton("Change model", onClick = { editingProviderId = activeProvider.id }, style = AirButtonStyle.QUIET, modifier = Modifier.testTag("settings_change_active_model"))
                         }
                     }
-
-                    AirText(
-                        "Default model",
-                        style = SettingsTypography.titleMedium,
-                        color = ext.textPrimary,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
-                    )
-                    val provider = ModelProvidersCatalog.findProvider(settings.selectedProviderId)
-                    val models = (
-                        listOfNotNull(credentials[settings.selectedProviderId]?.customModelId?.takeIf { it.isNotBlank() }) +
-                            availableModels.filter { it.provider == settings.selectedProviderId }.map { it.id } +
-                            provider.defaultModels
-                        ).distinct()
-                    models.forEach { modelId ->
-                        val name = availableModels
-                            .firstOrNull { it.provider == settings.selectedProviderId && it.id == modelId }
-                            ?.name?.takeIf { it.isNotBlank() } ?: modelId
-                        SettingRow(name, onClick = { onUpdateSelectedModel(settings.selectedProviderId, modelId) }) {
-                            if (settings.selectedModelId == modelId) Selected()
+                    AirText("Connected", style = SettingsTypography.titleMedium, color = ext.textPrimary, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+                    val connectedProviders = ModelProvidersCatalog.providers.filter { provider ->
+                        val saved = credentials[provider.id]
+                        saved != null && (saved.apiKey.isNotBlank() || (provider.supportsCustomBaseUrl && saved.baseUrl.isNotBlank()))
+                    }
+                    if (connectedProviders.isEmpty()) {
+                        AirSurface(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AirIcon(Icons.Outlined.Key, null, tint = ext.textSecondary)
+                                AirText("No providers connected", style = SettingsTypography.bodyLarge, color = ext.textPrimary)
+                                AirText("Add a provider to choose an AI model.", style = SettingsTypography.bodySmall, color = ext.textSecondary)
+                                AirButton("Add provider", onClick = { showProviderPicker = true })
+                            }
+                        }
+                    } else {
+                        connectedProviders.forEach { provider ->
+                            val active = settings.selectedProviderId == provider.id
+                            SettingRow(
+                                provider.displayName,
+                                if (active) "Active · ${settings.selectedModelId}" else "Connected",
+                                icon = Icons.Outlined.CheckCircle,
+                                modifier = Modifier.testTag("provider_row_${provider.id}"),
+                                onClick = { editingProviderId = provider.id }
+                            ) { AirIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ext.textSecondary) }
                         }
                     }
-
-                    if (credentials.isNotEmpty()) {
-                        AirButton(
-                            label = "Clear all stored API keys",
-                            onClick = { confirmClear = true },
-                            style = AirButtonStyle.DANGER,
-                            modifier = Modifier.testTag("settings_clear_credentials_button")
-                        )
-                    }
+                    AirButton("Add provider", onClick = { providerQuery = ""; showProviderPicker = true }, style = AirButtonStyle.QUIET, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("settings_add_provider"))
                 }
 
                 Category.PERMISSIONS -> ApprovalPolicy.entries.forEach { policy ->
@@ -460,64 +451,147 @@ fun SettingsScreen(
     editingProviderId?.let { providerId ->
         val provider = ModelProvidersCatalog.findProvider(providerId)
         val existing = credentials[providerId]
-        var apiKey by remember(providerId) { mutableStateOf(existing?.apiKey ?: "") }
-        var baseUrl by remember(providerId) { mutableStateOf(existing?.baseUrl ?: "") }
-        var customModel by remember(providerId) { mutableStateOf(existing?.customModelId ?: "") }
+        var apiKey by remember(providerId, existing?.apiKey) { mutableStateOf(existing?.apiKey ?: "") }
+        var baseUrl by remember(providerId, existing?.baseUrl) { mutableStateOf(existing?.baseUrl ?: "") }
+        var customModel by remember(providerId, existing?.customModelId) { mutableStateOf(existing?.customModelId ?: "") }
+        var modelQuery by remember(providerId) { mutableStateOf("") }
+        var showKey by remember(providerId) { mutableStateOf(false) }
+        var testing by remember(providerId) { mutableStateOf(false) }
+        var testMessage by remember(providerId) { mutableStateOf<String?>(null) }
+        var discoveredModels by remember(providerId) { mutableStateOf<List<String>>(emptyList()) }
+        val models = (discoveredModels + availableModels.filter { it.provider == providerId }.map { it.id } + provider.defaultModels)
+            .distinct().filter { modelQuery.isBlank() || it.contains(modelQuery, ignoreCase = true) }
 
-        SettingsDialog(
-            title = "${provider.displayName} credentials",
-            onDismiss = { editingProviderId = null }
-        ) {
-            AirText(
-                "Encrypted with AndroidKeyStore. Never stored in plain text.",
-                style = SettingsTypography.bodySmall,
-                color = ext.textSecondary
-            )
-            CredentialField(
-                value = apiKey,
-                onValueChange = { apiKey = it },
-                label = "API key",
-                placeholder = provider.keyHint,
-                secret = true,
-                modifier = Modifier.fillMaxWidth().testTag("credential_api_key_input")
-            )
-            if (provider.supportsCustomBaseUrl) {
-                CredentialField(
-                    value = baseUrl,
-                    onValueChange = { baseUrl = it },
-                    label = "Base URL",
-                    placeholder = "http://127.0.0.1:11434/v1",
-                    modifier = Modifier.fillMaxWidth()
-                )
-                CredentialField(
-                    value = customModel,
-                    onValueChange = { customModel = it },
-                    label = "Model ID",
-                    placeholder = "qwen2.5-coder:14b",
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
-                AirButton("Cancel", onClick = { editingProviderId = null }, style = AirButtonStyle.QUIET)
-                AirButton(
-                    "Save",
-                    onClick = {
-                        val savedKey = apiKey.trim()
-                        onSaveCredential(
-                            ProviderCredential(
-                                providerId = providerId,
-                                apiKey = savedKey,
-                                baseUrl = baseUrl.trim(),
-                                customModelId = customModel.trim()
-                            )
+        Dialog(onDismissRequest = { editingProviderId = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(modifier = Modifier.fillMaxSize().background(ext.canvas).statusBarsPadding().navigationBarsPadding().imePadding()) {
+                Row(modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).align(Alignment.CenterHorizontally).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AirIconButton(contentDescription = "Back to models", onClick = { editingProviderId = null }) {
+                        AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = ext.textPrimary)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        AirText(provider.displayName, style = SettingsTypography.titleMedium, color = ext.textPrimary)
+                        AirText("Provider settings", style = SettingsTypography.bodySmall, color = ext.textSecondary)
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().widthIn(max = 600.dp).align(Alignment.CenterHorizontally)
+                        .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    AirText("API key", style = SettingsTypography.labelMedium, color = ext.textSecondary)
+                    Row(modifier = Modifier.fillMaxWidth().background(ext.insetSurface, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BasicTextField(
+                            value = apiKey,
+                            onValueChange = { apiKey = it; testMessage = null },
+                            singleLine = true,
+                            textStyle = TextStyle(fontSize = 14.sp, color = ext.textPrimary),
+                            cursorBrush = SolidColor(ext.accentBlue),
+                            visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                            modifier = Modifier.weight(1f).padding(vertical = 8.dp).testTag("credential_api_key_input"),
+                            decorationBox = { inner ->
+                                Box {
+                                    if (apiKey.isEmpty()) AirText(provider.keyHint, color = ext.textSecondary)
+                                    inner()
+                                }
+                            }
                         )
-                        if (savedKey.isNotBlank()) {
-                            onUpdateSelectedModel(providerId, customModel.trim().ifBlank { provider.defaultModels.first() })
+                        AirButton("Paste", onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            apiKey = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            testMessage = null
+                        }, style = AirButtonStyle.QUIET)
+                        AirButton(if (showKey) "Hide" else "Show", onClick = { showKey = !showKey }, style = AirButtonStyle.QUIET)
+                    }
+                    if (provider.supportsCustomBaseUrl) {
+                        CredentialField(value = baseUrl, onValueChange = { baseUrl = it; testMessage = null }, label = "Base URL", placeholder = "http://127.0.0.1:11434/v1", modifier = Modifier.fillMaxWidth())
+                        CredentialField(value = customModel, onValueChange = { customModel = it }, label = "Custom model ID", placeholder = "qwen2.5-coder:14b", modifier = Modifier.fillMaxWidth())
+                        AirText("A local or custom server can connect without an API key.", style = SettingsTypography.bodySmall, color = ext.textSecondary)
+                    }
+                    AirButton(
+                        label = if (testing) "Testing connection…" else "Test connection",
+                        onClick = {
+                            testing = true
+                            testMessage = null
+                            onTestConnection(ProviderCredential(providerId, apiKey.trim(), baseUrl.trim(), customModel.trim())) { result ->
+                                testing = false
+                                result.fold(
+                                    onSuccess = { ids ->
+                                        discoveredModels = ids
+                                        testMessage = if (ids.isEmpty()) "Connection successful. No models were returned." else "Connected. ${ids.size} models found."
+                                    },
+                                    onFailure = { error -> testMessage = error.message ?: "Connection failed" }
+                                )
+                            }
+                        },
+                        enabled = !testing && (apiKey.isNotBlank() || (provider.supportsCustomBaseUrl && baseUrl.isNotBlank())),
+                        style = AirButtonStyle.QUIET,
+                        modifier = Modifier.fillMaxWidth().testTag("credential_test_connection")
+                    )
+                    testMessage?.let {
+                        AirText(it, style = SettingsTypography.bodySmall, color = if (it.startsWith("Connected") || it.startsWith("Connection successful")) ext.statusSuccess else ext.statusDanger)
+                    }
+                    AirText("Models", style = SettingsTypography.titleMedium, color = ext.textPrimary)
+                    CredentialField(value = modelQuery, onValueChange = { modelQuery = it }, label = "Search models", placeholder = "Find a model", modifier = Modifier.fillMaxWidth())
+                    if (models.isEmpty()) {
+                        AirText("No matching models. Test the connection or enter a custom model ID.", style = SettingsTypography.bodySmall, color = ext.textSecondary)
+                    } else {
+                        models.forEach { modelId ->
+                            val modelName = availableModels.firstOrNull { it.provider == providerId && it.id == modelId }?.name?.takeIf { it.isNotBlank() } ?: modelId
+                            SettingRow(
+                                modelName,
+                                if (settings.selectedProviderId == providerId && settings.selectedModelId == modelId) "Active model" else null,
+                                onClick = {
+                                    onUpdateSelectedModel(providerId, modelId)
+                                    customModel = modelId
+                                    editingProviderId = null
+                                }
+                            ) { if (settings.selectedProviderId == providerId && settings.selectedModelId == modelId) Selected() }
                         }
-                        editingProviderId = null
-                    },
-                    modifier = Modifier.testTag("credential_save_button")
-                )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        AirButton("Save", onClick = {
+                            onSaveCredential(ProviderCredential(providerId, apiKey.trim(), baseUrl.trim(), customModel.trim()))
+                            editingProviderId = null
+                        }, modifier = Modifier.weight(1f).testTag("credential_save_button"))
+                        AirButton("Remove this key", onClick = {
+                            onRemoveCredential(providerId)
+                            editingProviderId = null
+                        }, style = AirButtonStyle.DANGER, modifier = Modifier.weight(1f).testTag("credential_remove_button"))
+                    }
+                    AirText("Credentials are encrypted with Android Keystore and are never written to logs.", style = SettingsTypography.bodySmall, color = ext.textSecondary)
+                }
+            }
+        }
+    }
+    if (showProviderPicker) {
+        Dialog(onDismissRequest = { showProviderPicker = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)), contentAlignment = Alignment.BottomCenter) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).fillMaxHeight(0.82f)
+                        .background(ext.raisedSurface, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                        .padding(20.dp).imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AirText("Add provider", style = SettingsTypography.titleMedium, color = ext.textPrimary)
+                    CredentialField(value = providerQuery, onValueChange = { providerQuery = it }, label = "Search providers", placeholder = "Search by name", modifier = Modifier.fillMaxWidth())
+                    Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ModelProvidersCatalog.providers
+                            .filter { it.displayName.contains(providerQuery, ignoreCase = true) || it.id.contains(providerQuery, ignoreCase = true) }
+                            .filter { provider ->
+                                val saved = credentials[provider.id]
+                                saved == null || (saved.apiKey.isBlank() && (!provider.supportsCustomBaseUrl || saved.baseUrl.isBlank()))
+                            }
+                            .forEach { provider ->
+                                SettingRow(
+                                    provider.displayName,
+                                    if (provider.supportsCustomBaseUrl) "API key optional · Custom server" else "API key required",
+                                    icon = Icons.Outlined.Key,
+                                    onClick = { showProviderPicker = false; editingProviderId = provider.id }
+                                ) { AirIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ext.textSecondary) }
+                            }
+                    }
+                    AirButton("Cancel", onClick = { showProviderPicker = false }, style = AirButtonStyle.QUIET, modifier = Modifier.fillMaxWidth())
+                }
             }
         }
     }
