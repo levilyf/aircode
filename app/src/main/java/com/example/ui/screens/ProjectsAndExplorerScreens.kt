@@ -163,8 +163,7 @@ private fun ProjectSurface(
         modifier = modifier
             .clip(shape)
             .background(color)
-            .then(if (border != null) Modifier.border(border, shape) else Modifier)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+                        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
     ) {
         content()
     }
