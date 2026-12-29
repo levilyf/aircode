@@ -249,6 +249,8 @@ fun ProjectsScreen(
     diffsByProject: Map<String, WorkspaceDiffReport>,
     onCreateProject: (String, ProjectTemplate) -> Unit,
     onCloneRepository: (String, String?) -> Unit,
+    cloneInProgress: Boolean = false,
+    cloneError: String? = null,
     onDeleteProject: (ProjectEntity) -> Unit,
     onOpenExplorer: (String) -> Unit,
     onOpenTerminal: (String) -> Unit,
@@ -297,7 +299,7 @@ fun ProjectsScreen(
                     color = ext.textSecondary
                 )
             }
-            AirButton("Clone", onClick = { showCloneDialog = true }, style = AirButtonStyle.SECONDARY, modifier = Modifier.testTag("projects_clone_button"))
+            AirButton("Clone", onClick = { showCloneDialog = true }, enabled = !cloneInProgress, style = AirButtonStyle.SECONDARY, modifier = Modifier.testTag("projects_clone_button"))
             Spacer(modifier = Modifier.width(8.dp))
             AirButton("New", onClick = { showCreateDialog = true }, modifier = Modifier.testTag("projects_new_button"))
         }
@@ -482,30 +484,53 @@ fun ProjectsScreen(
     if (showCloneDialog) {
         var url by remember { mutableStateOf("") }
         var name by remember { mutableStateOf("") }
-        ProjectDialog(title = "Clone Git Repository", onDismiss = { showCloneDialog = false }) {
-            ProjectField(
-                value = url,
-                onValueChange = { url = it },
-                label = "HTTPS Git URL",
-                placeholder = "https://github.com/user/repo.git"
-            )
-            ProjectField(
-                value = name,
-                onValueChange = { name = it },
-                label = "Folder name (optional)",
-                placeholder = "my-repository"
-            )
+        ProjectDialog(title = "Clone Git Repository", onDismiss = { if (!cloneInProgress) showCloneDialog = false }) {
+            if (cloneInProgress) {
+                AirText("Cloning repository…", style = ProjectsTypography.bodyMedium, color = ext.textPrimary)
+                AirText("This may take a while. Keep Air Code open until it finishes.", style = ProjectsTypography.bodySmall, color = ext.textSecondary)
+                androidx.compose.foundation.Canvas(
+                    modifier = Modifier.fillMaxWidth().height(4.dp)
+                ) {
+                    drawRoundRect(color = ext.hairlineBorder, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+                    val segmentWidth = size.width * 0.35f
+                    val travel = (size.width - segmentWidth).coerceAtLeast(0f)
+                    val progress = (System.currentTimeMillis() % 1200L) / 1200f
+                    drawRoundRect(
+                        color = ext.accentBlue,
+                        topLeft = androidx.compose.ui.geometry.Offset(travel * progress, 0f),
+                        size = androidx.compose.ui.geometry.Size(segmentWidth, size.height),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+                    )
+                }
+            } else {
+                ProjectField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = "HTTPS Git URL",
+                    placeholder = "https://github.com/user/repo.git"
+                )
+                ProjectField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = "Folder name (optional)",
+                    placeholder = "my-repository"
+                )
+                if (cloneError != null) {
+                    AirText("Clone failed: $cloneError", style = ProjectsTypography.bodySmall, color = ext.diffDeletedText)
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
-                AirButton("Cancel", onClick = { showCloneDialog = false }, style = AirButtonStyle.QUIET)
+                if (!cloneInProgress) {
+                    AirButton("Cancel", onClick = { showCloneDialog = false }, style = AirButtonStyle.QUIET)
+                }
                 AirButton(
-                    "Clone",
+                    if (cloneInProgress) "Cloning…" else "Clone",
                     onClick = {
-                        if (url.isNotBlank()) {
+                        if (!cloneInProgress && url.isNotBlank()) {
                             onCloneRepository(url, name.ifBlank { null })
-                            showCloneDialog = false
                         }
                     },
-                    enabled = url.isNotBlank()
+                    enabled = !cloneInProgress && url.isNotBlank()
                 )
             }
         }
