@@ -464,12 +464,19 @@ fun NewTaskScreen(
                 }
             }
             if (matchingProviders.isEmpty()) {
-                AirText(
-                    if (query.isBlank()) "No providers with saved credentials." else "No matching providers or models.",
-                    style = NewTaskTypography.bodySmall,
-                    color = ext.textSecondary,
-                    modifier = Modifier.padding(vertical = 16.dp)
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AirIcon(Icons.Outlined.Memory, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(28.dp))
+                    AirText(
+                        if (query.isBlank()) "No providers with saved credentials." else "No matching providers or models.",
+                        style = NewTaskTypography.bodySmall,
+                        color = ext.textSecondary
+                    )
+                    AirButton("Configure providers and models", onClick = onOpenModelSettings, style = AirButtonStyle.QUIET)
+                }
             }
         }
     }
