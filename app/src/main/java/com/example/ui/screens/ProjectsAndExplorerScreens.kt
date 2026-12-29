@@ -891,7 +891,7 @@ fun ProjectExplorerScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                AirIcon(Icons.Outlined.SearchOff, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(28.dp))
+                                AirIcon(Icons.Outlined.Search, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(28.dp))
                                 AirText("No matching files or code", style = ProjectsTypography.titleMedium, color = ext.textPrimary)
                                 AirText("Try another search term or clear the current search.", style = ProjectsTypography.bodySmall, color = ext.textSecondary)
                                 AirButton("Clear search", onClick = { searchQuery = "" }, style = AirButtonStyle.QUIET)
@@ -944,7 +944,7 @@ fun ProjectExplorerScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            AirButton("Terminal", onClick = onOpenTerminal, style = AirButtonStyle.SECONDARY, modifier = Modifier.weight(1f))
+            AirButton("Terminal", onClick = onOpenTerminal, style = AirButtonStyle.QUIET, modifier = Modifier.weight(1f))
             AirButton("Changes (${diffReport?.files?.size ?: 0})", onClick = onOpenReviewChanges, style = AirButtonStyle.SECONDARY, modifier = Modifier.weight(1f))
         }
     }
