@@ -770,8 +770,7 @@ fun AgentWorkspaceScreen(
                     )
                 }
 
-                val showStop = isRunning && composerText.isBlank()
-                val enabled = showStop || composerText.isNotBlank() || attachedContext != null
+                val enabled = composerText.isNotBlank() || attachedContext != null
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -832,23 +831,44 @@ fun AgentWorkspaceScreen(
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(if (enabled) ext.accentBlue else ext.subtleSurface)
-                            .clickable(enabled = enabled) {
-                                if (showStop) onStopRun() else submitComposer()
-                            }
-                            .testTag(if (showStop) "workspace_stop_button" else "workspace_send_button"),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        AirIcon(
-                            imageVector = if (showStop) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
-                            contentDescription = if (showStop) "Stop run" else "Send",
-                            tint = if (enabled) Color.White else ext.textSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        if (isRunning) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(ext.statusDanger)
+                                    .clickable(onClick = onStopRun)
+                                    .testTag("workspace_stop_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AirIcon(
+                                    imageVector = Icons.Rounded.Stop,
+                                    contentDescription = "Stop run",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(if (enabled) ext.accentBlue else ext.subtleSurface)
+                                .clickable(enabled = enabled, onClick = { submitComposer() })
+                                .testTag("workspace_send_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AirIcon(
+                                imageVector = Icons.Rounded.ArrowUpward,
+                                contentDescription = "Send",
+                                tint = if (enabled) Color.White else ext.textSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
 
