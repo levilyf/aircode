@@ -163,7 +163,7 @@ fun HomeScreen(
                         label = workspaceName,
                         onClick = { workspaceSheet = true },
                         modifier = Modifier.testTag("home_workspace_selector"),
-                        trailing = { Image(painter = rememberVectorPainter(Icons.Rounded.KeyboardArrowDown), contentDescription = null, modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(ext.textSecondary)) }
+                        trailing = { Image(painter = rememberVectorPainter(Icons.Outlined.KeyboardArrowDown), contentDescription = null, modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(ext.textSecondary)) }
                     )
                 }
                 AirIconButton("Sort and search", { sortSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
@@ -319,7 +319,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Image(painter = rememberVectorPainter(Icons.Rounded.Add), contentDescription = "New task", colorFilter = ColorFilter.tint(ext.textPrimary))
+                        Image(painter = rememberVectorPainter(Icons.Outlined.Add), contentDescription = "New task", colorFilter = ColorFilter.tint(ext.textPrimary))
                     }
                     Spacer(Modifier.width(8.dp))
                     AirText("Start a new conversation", color = ext.textSecondary)
@@ -539,7 +539,7 @@ private fun ConversationRow(
                     }
                 } else {
                     Image(
-                        painter = rememberVectorPainter(if (task.isPinned) Icons.Rounded.PushPin else Icons.Outlined.Folder),
+                        painter = rememberVectorPainter(if (task.isPinned) Icons.Outlined.PushPin else Icons.Outlined.Folder),
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         colorFilter = ColorFilter.tint(ext.textSecondary)
@@ -556,7 +556,7 @@ private fun ConversationRow(
         }
         Box {
             AirIconButton("More options", { menu = true }, modifier = Modifier.testTag("pin_task_${task.id}")) {
-                Image(painter = rememberVectorPainter(Icons.Rounded.MoreVert), contentDescription = "More options", colorFilter = ColorFilter.tint(ext.textSecondary))
+                Image(painter = rememberVectorPainter(Icons.Outlined.MoreVert), contentDescription = "More options", colorFilter = ColorFilter.tint(ext.textSecondary))
             }
             if (menu) {
                 Popup(alignment = Alignment.TopEnd, onDismissRequest = { menu = false }, properties = PopupProperties(focusable = true)) {
