@@ -558,7 +558,6 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                         "anthropic", "openai", "groq", "mistral", "xai", "deepseek" -> "${base}/v1/models".replace("/v1/v1/", "/v1/")
                         "google" -> "${base}/v1beta/models"
                         "openrouter" -> "${base}/api/v1/models"
-                        "groq" -> "${base}/models"
                         "openai-compatible" -> if (base.endsWith("/models")) base else "${base}/models"
                         else -> error("Unsupported provider")
                     }
@@ -589,7 +588,12 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                                     ?.takeIf { it.isNotBlank() }
                                     ?: json.optString("message").takeIf { it.isNotBlank() }
                             }.getOrNull() ?: body.take(500).ifBlank { "HTTP $code" }
-                            error("HTTP $code: $message".replace(credential.apiKey, "[hidden]"))
+                            val safeMessage = if (credential.apiKey.isBlank()) {
+                                message
+                            } else {
+                                message.replace(credential.apiKey, "[hidden]")
+                            }
+                            error("HTTP $code: $safeMessage")
                         }
                         val root = JSONObject(body)
                         val array = root.optJSONArray("data") ?: root.optJSONArray("models")
