@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Person
@@ -490,7 +491,14 @@ private fun SheetItem(label: String, selected: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         AirText(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (selected) AirText("✓")
+        if (selected) {
+            Image(
+                painter = rememberVectorPainter(Icons.Outlined.Check),
+                contentDescription = "Selected",
+                modifier = Modifier.size(18.dp),
+                colorFilter = ColorFilter.tint(LocalAirCodeColors.current.accentBlue)
+            )
+        }
     }
 }
 
