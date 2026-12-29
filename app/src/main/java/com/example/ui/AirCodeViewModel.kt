@@ -31,6 +31,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 enum class TaskFilter(val label: String) {
     ALL("All"),
@@ -511,6 +516,97 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
             vault.clearAll()
             _credentials.value = emptyMap()
             _uiNotice.value = "Cleared saved API keys"
+        }
+    }
+
+    fun removeProviderCredential(providerId: String) {
+        viewModelScope.launch {
+            val removed = ProviderCredential(providerId = providerId)
+            vault.saveCredential(removed)
+            _credentials.value = vault.getAllCredentials()
+            agentRuntime.syncSingleCredential(removed)
+            _uiNotice.value = "Removed ${providerId} credentials"
+        }
+    }
+
+    fun testProviderConnection(
+        credential: ProviderCredential,
+        onResult: (Result<List<String>>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val providerId = credential.providerId
+                    val custom = providerId == "openai-compatible"
+                    val base = credential.baseUrl.trim().trimEnd('/').ifBlank {
+                        when (providerId) {
+                            "anthropic" -> "https://api.anthropic.com"
+                            "openai" -> "https://api.openai.com"
+                            "google" -> "https://generativelanguage.googleapis.com"
+                            "openrouter" -> "https://openrouter.ai"
+                            "groq" -> "https://api.groq.com/openai"
+                            "mistral" -> "https://api.mistral.ai"
+                            "xai" -> "https://api.x.ai"
+                            "deepseek" -> "https://api.deepseek.com"
+                            else -> error("A base URL is required for this provider")
+                        }
+                    }
+                    if (custom && credential.baseUrl.isBlank()) error("Enter a base URL first")
+                    if (credential.apiKey.isBlank() && !custom) error("Add an API key before testing this provider")
+                    val endpoint = when (providerId) {
+                        "anthropic", "openai", "mistral", "xai", "deepseek" -> "${base}/v1/models".replace("/v1/v1/", "/v1/")
+                        "google" -> "${base}/v1beta/models"
+                        "openrouter" -> "${base}/api/v1/models"
+                        "groq" -> "${base}/models"
+                        "openai-compatible" -> if (base.endsWith("/models")) base else "${base}/models"
+                        else -> error("Unsupported provider")
+                    }
+                    val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 12000
+                        readTimeout = 12000
+                        setRequestProperty("Accept", "application/json")
+                        if (credential.apiKey.isNotBlank()) {
+                            if (providerId == "anthropic") {
+                                setRequestProperty("x-api-key", credential.apiKey)
+                                setRequestProperty("anthropic-version", "2023-06-01")
+                            } else {
+                                setRequestProperty("Authorization", "Bearer ${credential.apiKey}")
+                            }
+                        }
+                        if (providerId == "google" && credential.apiKey.isNotBlank()) {
+                            setRequestProperty("x-goog-api-key", credential.apiKey)
+                        }
+                    }
+                    try {
+                        val code = connection.responseCode
+                        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                        val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        if (code !in 200..299) {
+                            val message = runCatching {
+                                val json = JSONObject(body)
+                                json.optJSONObject("error")?.optString("message")
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: json.optString("message").takeIf { it.isNotBlank() }
+                            }.getOrNull() ?: body.take(500).ifBlank { "HTTP $code" }
+                            error("HTTP $code: $message".replace(credential.apiKey, "[hidden]"))
+                        }
+                        val root = JSONObject(body)
+                        val array = root.optJSONArray("data") ?: root.optJSONArray("models")
+                        buildList {
+                            if (array != null) for (index in 0 until array.length()) {
+                                val item = array.optJSONObject(index) ?: continue
+                                val id = item.optString("id").ifBlank { item.optString("name") }
+                                    .removePrefix("models/")
+                                if (id.isNotBlank()) add(id)
+                            }
+                        }.distinct()
+                    } finally {
+                        connection.disconnect()
+                    }
+                }
+            }
+            onResult(result)
         }
     }
 }
