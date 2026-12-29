@@ -374,12 +374,27 @@ fun SettingsScreen(
                     val activeModelName = availableModels.firstOrNull {
                         it.provider == settings.selectedProviderId && it.id == settings.selectedModelId
                     }?.name?.takeIf { it.isNotBlank() } ?: settings.selectedModelId
-                    AirSurface(modifier = Modifier.fillMaxWidth()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AirText("ACTIVE MODEL", style = SettingsTypography.labelSmall, color = ext.textSecondary)
-                            AirText(activeProvider.displayName, style = SettingsTypography.titleMedium, color = ext.textPrimary)
-                            AirText(activeModelName, style = SettingsTypography.bodyLarge, color = ext.textSecondary)
-                            AirButton("Change model", onClick = { editingProviderId = activeProvider.id }, style = AirButtonStyle.QUIET, modifier = Modifier.testTag("settings_change_active_model"))
+                    AirSurface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) { editingProviderId = activeProvider.id }
+                            .testTag("settings_change_active_model")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                AirText("ACTIVE MODEL", style = SettingsTypography.labelSmall, color = ext.textSecondary)
+                                AirText(activeProvider.displayName, style = SettingsTypography.titleMedium, color = ext.textPrimary)
+                                AirText(activeModelName, style = SettingsTypography.bodyLarge, color = ext.textSecondary)
+                                AirText("Tap to change provider or model", style = SettingsTypography.bodySmall, color = ext.textSecondary)
+                            }
+                            AirIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Change model", tint = ext.textSecondary)
                         }
                     }
                     AirText("Connected", style = SettingsTypography.titleMedium, color = ext.textPrimary, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
@@ -459,7 +474,13 @@ fun SettingsScreen(
         var testMessage by remember(providerId) { mutableStateOf<String?>(null) }
         var discoveredModels by remember(providerId) { mutableStateOf<List<String>>(emptyList()) }
         val models = (discoveredModels + availableModels.filter { it.provider == providerId }.map { it.id } + provider.defaultModels)
-            .distinct().filter { modelQuery.isBlank() || it.contains(modelQuery, ignoreCase = true) }
+            .distinct()
+            .filter { modelId ->
+                modelQuery.isBlank() ||
+                    modelId.contains(modelQuery, ignoreCase = true) ||
+                    availableModels.firstOrNull { it.provider == providerId && it.id == modelId }
+                        ?.name?.contains(modelQuery, ignoreCase = true) == true
+            }
 
         Dialog(onDismissRequest = { editingProviderId = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Column(modifier = Modifier.fillMaxSize().background(ext.canvas).statusBarsPadding().navigationBarsPadding().imePadding()) {
@@ -477,7 +498,11 @@ fun SettingsScreen(
                         .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    AirText("API key", style = SettingsTypography.labelMedium, color = ext.textSecondary)
+                    AirText(
+                        if (provider.supportsCustomBaseUrl) "API key (optional)" else "API key",
+                        style = SettingsTypography.labelMedium,
+                        color = ext.textSecondary
+                    )
                     Row(modifier = Modifier.fillMaxWidth().background(ext.insetSurface, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         BasicTextField(
                             value = apiKey,
@@ -548,14 +573,26 @@ fun SettingsScreen(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        AirButton("Save", onClick = {
-                            onSaveCredential(ProviderCredential(providerId, apiKey.trim(), baseUrl.trim(), customModel.trim()))
-                            editingProviderId = null
-                        }, modifier = Modifier.weight(1f).testTag("credential_save_button"))
-                        AirButton("Remove this key", onClick = {
-                            onRemoveCredential(providerId)
-                            editingProviderId = null
-                        }, style = AirButtonStyle.DANGER, modifier = Modifier.weight(1f).testTag("credential_remove_button"))
+                        AirButton(
+                            "Save",
+                            onClick = {
+                                onSaveCredential(ProviderCredential(providerId, apiKey.trim(), baseUrl.trim(), customModel.trim()))
+                                editingProviderId = null
+                            },
+                            enabled = apiKey.isNotBlank() || (provider.supportsCustomBaseUrl && baseUrl.isNotBlank()),
+                            modifier = Modifier.weight(1f).testTag("credential_save_button")
+                        )
+                        if (!existing?.apiKey.isNullOrBlank()) {
+                            AirButton(
+                                "Remove this key",
+                                onClick = {
+                                    onRemoveCredential(providerId)
+                                    editingProviderId = null
+                                },
+                                style = AirButtonStyle.DANGER,
+                                modifier = Modifier.weight(1f).testTag("credential_remove_button")
+                            )
+                        }
                     }
                     AirText("Credentials are encrypted with Android Keystore and are never written to logs.", style = SettingsTypography.bodySmall, color = ext.textSecondary)
                 }
