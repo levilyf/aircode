@@ -568,15 +568,14 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                         readTimeout = 12000
                         setRequestProperty("Accept", "application/json")
                         if (credential.apiKey.isNotBlank()) {
-                            if (providerId == "anthropic") {
-                                setRequestProperty("x-api-key", credential.apiKey)
-                                setRequestProperty("anthropic-version", "2023-06-01")
-                            } else {
-                                setRequestProperty("Authorization", "Bearer ${credential.apiKey}")
+                            when (providerId) {
+                                "anthropic" -> {
+                                    setRequestProperty("x-api-key", credential.apiKey)
+                                    setRequestProperty("anthropic-version", "2023-06-01")
+                                }
+                                "google" -> setRequestProperty("x-goog-api-key", credential.apiKey)
+                                else -> setRequestProperty("Authorization", "Bearer ${credential.apiKey}")
                             }
-                        }
-                        if (providerId == "google" && credential.apiKey.isNotBlank()) {
-                            setRequestProperty("x-goog-api-key", credential.apiKey)
                         }
                     }
                     try {
