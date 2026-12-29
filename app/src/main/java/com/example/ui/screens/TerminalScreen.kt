@@ -263,7 +263,7 @@ fun TerminalScreen(
                     onClick = { commandInput = previous },
                     shape = RoundedCornerShape(12.dp),
                     color = termSurface,
-                    border = BorderStroke(0.75.dp, termGreen)
+                    border = null
                 ) {
                     AirText(
                         text = previous,
@@ -280,7 +280,7 @@ fun TerminalScreen(
                     onClick = { run(preset) },
                     shape = RoundedCornerShape(12.dp),
                     color = termSurface,
-                    border = BorderStroke(0.75.dp, termBorder)
+                    border = null
                 ) {
                     AirText(
                         text = preset,
