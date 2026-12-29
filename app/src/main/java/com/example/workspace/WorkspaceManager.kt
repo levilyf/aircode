@@ -141,6 +141,46 @@ class WorkspaceManager(private val context: Context) {
             }
         }
 
+    suspend fun renameWorkspaceEntry(projectRoot: String, entryPath: String, newName: String): Result<File> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val root = File(projectRoot).canonicalFile
+                val source = File(entryPath).canonicalFile
+                val cleanName = newName.trim()
+                require(cleanName.isNotBlank() && cleanName != "." && cleanName != ".." &&
+                    !cleanName.contains('/') && !cleanName.contains('\\')) {
+                    "Enter a valid file or folder name"
+                }
+                require(source != root && isPathWithinDirectory(root, source) && source.exists()) {
+                    "Entry must be inside the project"
+                }
+                val parent = source.parentFile?.canonicalFile ?: error("Invalid entry location")
+                require(isPathWithinDirectory(root, parent)) { "Entry must be inside the project" }
+                val destination = File(parent, cleanName).canonicalFile
+                require(isPathWithinDirectory(root, destination) && destination.parentFile == parent) {
+                    "Renamed entry must stay inside the project"
+                }
+                require(destination == source || !destination.exists()) { "An entry with that name already exists" }
+                if (destination != source) {
+                    require(source.renameTo(destination)) { "Could not rename entry" }
+                }
+                destination
+            }
+        }
+
+    suspend fun deleteWorkspaceEntry(projectRoot: String, entryPath: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val root = File(projectRoot).canonicalFile
+                val target = File(entryPath).canonicalFile
+                require(target != root && isPathWithinDirectory(root, target)) {
+                    "Entry must be inside the project"
+                }
+                require(target.exists()) { "Entry no longer exists" }
+                require(target.deleteRecursively()) { "Could not delete entry" }
+            }
+        }
+
     suspend fun listChildren(
         projectRoot: String,
         directoryPath: String,
