@@ -625,6 +625,7 @@ fun AgentWorkspaceScreen(
                     }
                 }
             }
+        }
 
         if (showRenameDialog) {
             Dialog(onDismissRequest = { showRenameDialog = false }) {
