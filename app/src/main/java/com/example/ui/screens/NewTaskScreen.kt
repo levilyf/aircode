@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
@@ -200,6 +201,9 @@ fun NewTaskScreen(
     onCreateWorkspaceShortcut: (String) -> Unit,
     onStartTask: (projectId: String?, prompt: String, providerId: String, modelId: String) -> Unit,
     onClose: () -> Unit,
+    dataLoading: Boolean = false,
+    dataError: String? = null,
+    onRetryData: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
@@ -277,70 +281,98 @@ fun NewTaskScreen(
             }
         }
 
-        BoxWithConstraints(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
-            AgentEntryHeader(
-                visible = maxHeight >= 160.dp,
-                subtitle = subtitle,
-                textColor = ext.textPrimary,
-                secondaryColor = ext.textSecondary
-            )
-        }
-
-        AirComposer(
-            value = prompt,
-            onValueChange = { prompt = it },
-            modelLabel = (if (modelName.isBlank()) "No model" else modelName.substringAfterLast("/")).take(28),
-            mode = composerMode,
-            onModeChange = onUpdateComposerMode,
-            onApprovePlan = onApprovePlan,
-            onModelClick = onOpenModelSettings,
-            onAction = { action ->
-                when (action) {
-                    AirComposerAction.ATTACH_FILE -> if (selectedProject != null) documentPicker.launch(arrayOf("*/*"))
-                    AirComposerAction.MENTION_FILE -> prompt += "@"
-                    AirComposerAction.SLASH_COMMAND -> prompt = "/"
-                }
-            },
-            onSend = { if (canSubmit) onStartTask(projectId, prompt, selectedProviderId, selectedModelId) },
-            onStop = {},
-            placeholder = hint,
-            attachmentLabels = listOfNotNull(attachedLabel),
-            onRemoveAttachment = { attachedLabel = null },
-            suggestions = suggestions,
-            onSuggestionClick = { suggestion ->
-                when (suggestion.value) {
-                    "/model" -> { prompt = ""; onOpenModelSettings() }
-                    "/clear" -> prompt = ""
-                    else -> {
-                        val startIndex = mentionStart ?: return@AirComposer
-                        val endIndex = startIndex + 1 + (mentionQuery?.length ?: 0)
-                        prompt = prompt.substring(0, startIndex) + "@${suggestion.value} " + prompt.substring(endIndex)
+        if (dataLoading) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    color = ext.accentBlue,
+                    strokeWidth = 2.dp
+                )
+                Spacer(Modifier.height(16.dp))
+                AirText("Loading workspace and provider settings…", style = NewTaskTypography.bodyLarge, color = ext.textSecondary, textAlign = TextAlign.Center)
+            }
+        } else if (dataError != null) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                AirText("Could not load setup data", style = NewTaskTypography.titleMedium, color = ext.textPrimary, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(8.dp))
+                AirText(dataError, style = NewTaskTypography.bodyLarge, color = ext.textSecondary, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(16.dp))
+                AirButton(label = "Retry", onClick = onRetryData, style = AirButtonStyle.QUIET)
+            }
+        } else {
+            BoxWithConstraints(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                AgentEntryHeader(
+                    visible = maxHeight >= 160.dp,
+                    subtitle = subtitle,
+                    textColor = ext.textPrimary,
+                    secondaryColor = ext.textSecondary
+                )
+            }
+    
+            AirComposer(
+                value = prompt,
+                onValueChange = { prompt = it },
+                modelLabel = (if (modelName.isBlank()) "No model" else modelName.substringAfterLast("/")).take(28),
+                mode = composerMode,
+                onModeChange = onUpdateComposerMode,
+                onApprovePlan = onApprovePlan,
+                onModelClick = onOpenModelSettings,
+                onAction = { action ->
+                    when (action) {
+                        AirComposerAction.ATTACH_FILE -> if (selectedProject != null) documentPicker.launch(arrayOf("*/*"))
+                        AirComposerAction.MENTION_FILE -> prompt += "@"
+                        AirComposerAction.SLASH_COMMAND -> prompt = "/"
                     }
-                }
-            },
-            projectLabel = selectedProject?.name ?: "No project",
-            onProjectClick = {},
-            projectOptions = projectOptions,
-            selectedProjectId = projectId,
-            onSelectProject = { projectId = it; attachedLabel = null },
-            onCreateProject = { onCreateWorkspaceShortcut("create") },
-            onCloneProject = { onCreateWorkspaceShortcut("clone") },
-            modelOptions = modelOptions,
-            selectedProviderId = selectedProviderId,
-            selectedModelId = selectedModelId,
-            onSelectModel = onSelectModel,
-            onOpenModelSettings = onOpenModelSettings,
-            autoFocus = true,
-            modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).testTag("new_task_prompt_input")
-        )
-
-        if (!modelConfigured) {
-            Spacer(Modifier.height(8.dp))
-            AirText("Configure a provider and API key before starting.", style = NewTaskTypography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(horizontal = 8.dp))
-            AirText("Configure model", style = NewTaskTypography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable(onClick = onOpenModelSettings).heightIn(min = 48.dp).padding(horizontal = 8.dp))
+                },
+                onSend = { if (canSubmit) onStartTask(projectId, prompt, selectedProviderId, selectedModelId) },
+                onStop = {},
+                placeholder = hint,
+                attachmentLabels = listOfNotNull(attachedLabel),
+                onRemoveAttachment = { attachedLabel = null },
+                suggestions = suggestions,
+                onSuggestionClick = { suggestion ->
+                    when (suggestion.value) {
+                        "/model" -> { prompt = ""; onOpenModelSettings() }
+                        "/clear" -> prompt = ""
+                        else -> {
+                            val startIndex = mentionStart ?: return@AirComposer
+                            val endIndex = startIndex + 1 + (mentionQuery?.length ?: 0)
+                            prompt = prompt.substring(0, startIndex) + "@${suggestion.value} " + prompt.substring(endIndex)
+                        }
+                    }
+                },
+                projectLabel = selectedProject?.name ?: "No project",
+                onProjectClick = {},
+                projectOptions = projectOptions,
+                selectedProjectId = projectId,
+                onSelectProject = { projectId = it; attachedLabel = null },
+                onCreateProject = { onCreateWorkspaceShortcut("create") },
+                onCloneProject = { onCreateWorkspaceShortcut("clone") },
+                modelOptions = modelOptions,
+                selectedProviderId = selectedProviderId,
+                selectedModelId = selectedModelId,
+                onSelectModel = onSelectModel,
+                onOpenModelSettings = onOpenModelSettings,
+                autoFocus = true,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).testTag("new_task_prompt_input")
+            )
+    
+            if (!modelConfigured) {
+                Spacer(Modifier.height(8.dp))
+                AirText("Configure a provider and API key before starting.", style = NewTaskTypography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(horizontal = 8.dp))
+                AirText("Configure model", style = NewTaskTypography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable(onClick = onOpenModelSettings).heightIn(min = 48.dp).padding(horizontal = 8.dp))
+            }
         }
     }
 
