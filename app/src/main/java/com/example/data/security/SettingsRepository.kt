@@ -54,6 +54,7 @@ class SettingsRepository(private val context: Context) {
         val NOTIFICATIONS = booleanPreferencesKey("notifications_enabled")
         val APPROVAL_POLICY = stringPreferencesKey("approval_policy")
         val COMPOSER_MODE = stringPreferencesKey("composer_mode")
+        val PRE_PLAN_MODE = stringPreferencesKey("pre_plan_mode")
         val PROVIDER_ID = stringPreferencesKey("selected_provider_id")
         val MODEL_ID = stringPreferencesKey("selected_model_id")
         val ACTIVE_PROJECT_ID = stringPreferencesKey("active_project_id")
@@ -100,14 +101,34 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun updateComposerMode(mode: ComposerMode) {
-        context.settingsDataStore.edit {
-            it[Keys.COMPOSER_MODE] = mode.name
-            it[Keys.APPROVAL_POLICY] = when (mode) {
-                ComposerMode.ASK, ComposerMode.PLAN -> ApprovalPolicy.ASK_ALL
-                ComposerMode.AUTO_EDIT -> ApprovalPolicy.ASK_BASH
-                ComposerMode.AUTO -> ApprovalPolicy.AUTO_ALL
-            }.name
+        context.settingsDataStore.edit { prefs ->
+            val current = prefs[Keys.COMPOSER_MODE]?.let { runCatching { ComposerMode.valueOf(it) }.getOrNull() } ?: ComposerMode.AUTO_EDIT
+            if (mode == ComposerMode.PLAN && current != ComposerMode.PLAN) {
+                prefs[Keys.PRE_PLAN_MODE] = current.name
+            } else if (mode != ComposerMode.PLAN) {
+                prefs.remove(Keys.PRE_PLAN_MODE)
+            }
+            prefs[Keys.COMPOSER_MODE] = mode.name
+            prefs[Keys.APPROVAL_POLICY] = approvalPolicyFor(mode).name
         }
+    }
+
+    suspend fun approvePlan(): ComposerMode {
+        var restoredMode = ComposerMode.AUTO_EDIT
+        context.settingsDataStore.edit { prefs ->
+            restoredMode = prefs[Keys.PRE_PLAN_MODE]?.let { runCatching { ComposerMode.valueOf(it) }.getOrNull() }
+                ?.takeIf { it != ComposerMode.PLAN } ?: ComposerMode.AUTO_EDIT
+            prefs[Keys.COMPOSER_MODE] = restoredMode.name
+            prefs[Keys.APPROVAL_POLICY] = approvalPolicyFor(restoredMode).name
+            prefs.remove(Keys.PRE_PLAN_MODE)
+        }
+        return restoredMode
+    }
+
+    private fun approvalPolicyFor(mode: ComposerMode): ApprovalPolicy = when (mode) {
+        ComposerMode.ASK, ComposerMode.PLAN -> ApprovalPolicy.ASK_ALL
+        ComposerMode.AUTO_EDIT -> ApprovalPolicy.ASK_BASH
+        ComposerMode.AUTO -> ApprovalPolicy.AUTO_ALL
     }
 
     suspend fun updateApprovalPolicy(policy: ApprovalPolicy) {
