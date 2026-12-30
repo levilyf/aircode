@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.security.ComposerMode
@@ -263,17 +266,25 @@ private fun ComposerSheet(title: String, onDismiss: () -> Unit, content: @Compos
     val colors = LocalAirCodeColors.current
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).padding(horizontal = 12.dp)
-                .clip(RoundedCornerShape(22.dp)).background(colors.raisedSurface)
-                .border(1.dp, colors.hairlineBorder, RoundedCornerShape(22.dp)).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        Box(
+            modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).clickable(onClick = onDismiss),
+            contentAlignment = Alignment.BottomCenter
         ) {
-            BasicText(title, style = TextStyle(color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold))
-            Spacer(Modifier.size(4.dp))
-            content()
+            Column(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp)
+                    .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                    .background(colors.raisedSurface)
+                    .clickable(onClick = {})
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                BasicText(title, style = TextStyle(color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold))
+                Spacer(Modifier.size(4.dp))
+                content()
+            }
         }
     }
 }
