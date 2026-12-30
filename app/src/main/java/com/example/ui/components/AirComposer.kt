@@ -96,6 +96,7 @@ fun AirComposer(
     projectLabel: String = "No project",
     onProjectClick: (() -> Unit)? = null,
     projectOptions: List<AirComposerProjectOption> = emptyList(),
+    selectedProjectId: String? = null,
     onSelectProject: (String?) -> Unit = {},
     onCreateProject: () -> Unit = {},
     onCloneProject: () -> Unit = {},
@@ -187,7 +188,7 @@ fun AirComposer(
                     SelectorChip(
                         icon = Icons.Outlined.Folder,
                         label = projectLabel,
-                        onClick = onProjectClick,
+                        onClick = if (onProjectClick != null) ({ showProjects = true }) else null,
                         readOnly = onProjectClick == null
                     )
                     AirAnchoredPopup(showProjects, { showProjects = false }, "Select project", maxHeight = 380.dp) {
@@ -195,7 +196,7 @@ fun AirComposer(
                             onSelectProject(null); showProjects = false
                         }
                         projectOptions.filter { it.id != null }.forEach { option ->
-                            AirPopupItem(option.name, selected = option.id == projectOptions.firstOrNull { it.name == projectLabel }?.id) {
+                            AirPopupItem(option.name, selected = option.id == selectedProjectId) {
                                 onSelectProject(option.id); showProjects = false
                             }
                         }
