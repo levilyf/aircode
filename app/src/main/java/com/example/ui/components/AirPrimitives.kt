@@ -140,7 +140,7 @@ fun AirAnchoredPopup(
             AirPopupPositionProvider(with(density) { 8.dp.roundToPx() }, alignEnd)
         },
         onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true, usePlatformDefaultWidth = false)
+        properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true)
     ) {
         Box(
             modifier = modifier
