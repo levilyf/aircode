@@ -128,13 +128,21 @@ fun AirComposer(
     val modelSearchFocusRequester = remember { FocusRequester() }
     val canSend = value.isNotBlank() || attachmentLabels.isNotEmpty()
     var composerFocused by remember { mutableStateOf(false) }
-    val isCompactComposer = !entryOnly && !composerFocused && value.isBlank() &&
+    var composerExpanded by rememberSaveable { mutableStateOf(false) }
+    val isCompactComposer = !entryOnly && !composerExpanded && !composerFocused && value.isBlank() &&
         attachmentLabels.isEmpty() && queuedMessages.isEmpty() && !running
 
     LaunchedEffect(autoFocus, entryOnly) {
         if (autoFocus && !entryOnly) {
             androidx.compose.runtime.withFrameNanos { }
             focusRequester.requestFocus()
+        }
+    }
+    LaunchedEffect(composerExpanded) {
+        if (composerExpanded) {
+            androidx.compose.runtime.withFrameNanos { }
+            focusRequester.requestFocus()
+            keyboardController?.show()
         }
     }
     LaunchedEffect(showModels) {
@@ -168,10 +176,7 @@ fun AirComposer(
             }
             Box(
                 modifier = Modifier.weight(1f).heightIn(min = 40.dp)
-                    .clickable {
-                        focusRequester.requestFocus()
-                        keyboardController?.show()
-                    },
+                    .clickable { composerExpanded = true },
                 contentAlignment = Alignment.CenterStart
             ) {
                 BasicTextField(
