@@ -240,7 +240,7 @@ fun AirComposer(
     }
     if (showModes) {
         ComposerSheet("Agent mode", onDismiss = { showModes = false }) {
-            ComposerMode.entries.forEach { option ->
+            ComposerMode.entries.filter { it != ComposerMode.AUTO }.forEach { option ->
                 ComposerSheetItem(option.label, selected = option == mode) {
                     showModes = false
                     onModeChange(option)
