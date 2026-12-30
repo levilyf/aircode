@@ -1,0 +1,432 @@
+/**
+ * Air Code Embedded Pi Host
+ * Runs upstream @mariozechner/pi-coding-agent inside embedded Node.js (libnode.so)
+ * and bridges commands, streaming events, and tool approval requests over an
+ * authenticated local loopback JSONL socket to the Android Kotlin layer.
+ */
+import "./android-node-shims.mjs";
+import * as crypto from "node:crypto";
+import * as fs from "node:fs";
+import * as net from "node:net";
+import * as path from "node:path";
+import { createInterface } from "node:readline";
+import {
+  AuthStorage,
+  DefaultResourceLoader,
+  ModelRegistry,
+  SessionManager,
+  SettingsManager,
+  createAgentSession,
+} from "@mariozechner/pi-coding-agent";
+import { createAirCodeExtension } from "./aircode-approval-extension.mjs";
+
+const args = process.argv.slice(2);
+const ipcInfoPath = args[0] || process.env.AIRCODE_IPC_INFO;
+const agentDir = args[1] || process.env.AIRCODE_AGENT_DIR || path.join(process.cwd(), ".pi-agent");
+const defaultWorkspaceDir = args[2] || process.env.AIRCODE_DEFAULT_WORKSPACE || process.cwd();
+const ipcToken = args[3] || process.env.AIRCODE_IPC_TOKEN || crypto.randomBytes(24).toString("hex");
+
+fs.mkdirSync(agentDir, { recursive: true });
+fs.mkdirSync(defaultWorkspaceDir, { recursive: true });
+
+// Global state across workspace/session switches
+let approvalPolicy = "ask_bash"; // "ask_bash" | "ask_all" | "auto_all"
+const authStorage = AuthStorage.inMemory();
+const modelRegistry = ModelRegistry.inMemory(authStorage);
+
+let currentCwd = defaultWorkspaceDir;
+let currentSession = null;
+let currentSessionManager = null;
+let currentUnsubscribe = null;
+let activeSocket = null;
+const pendingDialogs = new Map();
+
+function emit(obj) {
+  if (!activeSocket || activeSocket.destroyed) return;
+  try {
+    activeSocket.write(JSON.stringify(obj) + "\n");
+  } catch (err) {
+    console.error("Failed to write JSONL:", err);
+  }
+}
+
+function sendResponse(id, command, success, dataOrError) {
+  if (success) {
+    emit(dataOrError === undefined ? { id, type: "response", command, success: true } : { id, type: "response", command, success: true, data: dataOrError });
+  } else {
+    emit({ id, type: "response", command, success: false, error: String(dataOrError || "Unknown error") });
+  }
+}
+
+function createDialogPromise(opts, defaultValue, request, parseResponse) {
+  if (opts?.signal?.aborted) return Promise.resolve(defaultValue);
+  const id = crypto.randomUUID();
+  return new Promise((resolve) => {
+    let timeoutId;
+    const cleanup = () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      opts?.signal?.removeEventListener("abort", onAbort);
+      pendingDialogs.delete(id);
+    };
+    const onAbort = () => {
+      cleanup();
+      resolve(defaultValue);
+    };
+    opts?.signal?.addEventListener("abort", onAbort, { once: true });
+    if (opts?.timeout) {
+      timeoutId = setTimeout(() => {
+        cleanup();
+        resolve(defaultValue);
+      }, opts.timeout);
+    }
+    pendingDialogs.set(id, (resp) => {
+      cleanup();
+      resolve(parseResponse(resp));
+    });
+    emit({ type: "extension_ui_request", id, ...request });
+  });
+}
+
+function createExtensionUIContext() {
+  return {
+    select: (title, options, opts) =>
+      createDialogPromise(opts, undefined, { method: "select", title, options, timeout: opts?.timeout }, (r) =>
+        r?.cancelled ? undefined : r?.value
+      ),
+    confirm: (title, message, opts) =>
+      createDialogPromise(opts, false, { method: "confirm", title, message, timeout: opts?.timeout }, (r) =>
+        r?.cancelled ? false : Boolean(r?.confirmed)
+      ),
+    input: (title, placeholder, opts) =>
+      createDialogPromise(opts, undefined, { method: "input", title, placeholder, timeout: opts?.timeout }, (r) =>
+        r?.cancelled ? undefined : r?.value
+      ),
+    notify(message, notifyType) {
+      emit({ type: "extension_ui_request", id: crypto.randomUUID(), method: "notify", message, notifyType });
+    },
+    onTerminalInput() {
+      return () => {};
+    },
+    setStatus(statusKey, statusText) {
+      emit({ type: "extension_ui_request", id: crypto.randomUUID(), method: "setStatus", statusKey, statusText });
+    },
+    setWorkingMessage() {},
+    setWorkingVisible() {},
+    setWorkingIndicator() {},
+    setHiddenThinkingLabel() {},
+    setWidget(widgetKey, content, options) {
+      if (content === undefined || Array.isArray(content)) {
+        emit({ type: "extension_ui_request", id: crypto.randomUUID(), method: "setWidget", widgetKey, widgetLines: content, widgetPlacement: options?.placement });
+      }
+    },
+    setFooter() {},
+    setHeader() {},
+    setTitle(title) {
+      emit({ type: "extension_ui_request", id: crypto.randomUUID(), method: "setTitle", title });
+    },
+    async custom() {
+      return undefined;
+    },
+    pasteToEditor() {},
+    setEditorText() {},
+    getEditorText() {
+      return "";
+    },
+    async editor() {
+      return undefined;
+    },
+    addAutocompleteProvider() {},
+    setEditorComponent() {},
+    getEditorComponent() {
+      return undefined;
+    },
+    getAllThemes() {
+      return [];
+    },
+    getTheme() {
+      return undefined;
+    },
+    setTheme() {
+      return { success: false, error: "Not supported" };
+    },
+    getToolsExpanded() {
+      return false;
+    },
+    setToolsExpanded() {},
+  };
+}
+
+async function openOrCreateSession({ cwd, sessionFile, newSession = false, provider, modelId }) {
+  if (currentUnsubscribe) {
+    currentUnsubscribe();
+    currentUnsubscribe = null;
+  }
+  if (currentSession) {
+    try {
+      await currentSession.abort();
+      currentSession.dispose();
+    } catch {
+      // ignore teardown errors
+    }
+    currentSession = null;
+  }
+
+  currentCwd = cwd || defaultWorkspaceDir;
+  fs.mkdirSync(currentCwd, { recursive: true });
+
+  const settingsManager = SettingsManager.create(currentCwd, agentDir);
+  if (fs.existsSync("/system/bin/sh")) {
+    settingsManager.set("shellPath", "/system/bin/sh");
+  }
+
+  const sessionDir = path.join(agentDir, "sessions");
+  fs.mkdirSync(sessionDir, { recursive: true });
+
+  if (sessionFile && fs.existsSync(sessionFile) && !newSession) {
+    currentSessionManager = SessionManager.open(sessionFile, sessionDir);
+  } else {
+    currentSessionManager = SessionManager.create(currentCwd, sessionDir);
+  }
+
+  const resourceLoader = new DefaultResourceLoader({
+    cwd: currentCwd,
+    agentDir,
+    settingsManager,
+    extensionFactories: [createAirCodeExtension(() => approvalPolicy)],
+  });
+  await resourceLoader.reload();
+
+  let selectedModel;
+  if (provider && modelId) {
+    selectedModel = modelRegistry.find(provider, modelId);
+  }
+
+  const result = await createAgentSession({
+    cwd: currentCwd,
+    agentDir,
+    authStorage,
+    modelRegistry,
+    model: selectedModel,
+    resourceLoader,
+    sessionManager: currentSessionManager,
+    settingsManager,
+  });
+
+  currentSession = result.session;
+  await currentSession.bindExtensions({
+    uiContext: createExtensionUIContext(),
+    commandContextActions: {
+      waitForIdle: () => currentSession.agent.waitForIdle(),
+      newSession: async () => ({ cancelled: false }),
+      fork: async () => ({ cancelled: false }),
+      navigateTree: async () => ({ cancelled: false }),
+      switchSession: async () => ({ cancelled: false }),
+      reload: async () => currentSession.reload(),
+    },
+    shutdownHandler: () => {},
+    onError: (err) => {
+      emit({ type: "extension_error", extensionPath: err.extensionPath, event: err.event, error: err.error });
+    },
+  });
+
+  currentUnsubscribe = currentSession.subscribe((event) => {
+    emit(event);
+  });
+
+  return {
+    sessionId: currentSession.sessionId,
+    sessionFile: currentSession.sessionFile,
+    cwd: currentCwd,
+    model: currentSession.model,
+    modelFallbackMessage: result.modelFallbackMessage,
+  };
+}
+
+async function handleCommand(cmd) {
+  const { id, type } = cmd;
+  try {
+    if (type === "extension_ui_response") {
+      const resolver = pendingDialogs.get(cmd.id);
+      if (resolver) resolver(cmd);
+      return;
+    }
+
+    switch (type) {
+      case "ping": {
+        sendResponse(id, type, true, { status: "ready", nodeVersion: process.version, cwd: currentCwd });
+        return;
+      }
+      case "set_approval_policy": {
+        approvalPolicy = cmd.policy || "ask_bash";
+        sendResponse(id, type, true, { policy: approvalPolicy });
+        return;
+      }
+      case "set_provider_auth": {
+        const { provider, apiKey, baseUrl, customModelId } = cmd;
+        if (apiKey) {
+          authStorage.setRuntimeApiKey(provider, apiKey);
+        } else {
+          authStorage.removeRuntimeApiKey(provider);
+        }
+        if (baseUrl && customModelId) {
+          modelRegistry.registerProvider(provider, {
+            baseUrl,
+            apiKey,
+            api: "openai-completions",
+            models: [
+              {
+                id: customModelId,
+                name: customModelId,
+                reasoning: false,
+                input: ["text"],
+                cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+                contextWindow: 128000,
+                maxTokens: 8192,
+              },
+            ],
+          });
+        }
+        sendResponse(id, type, true, { provider, configured: Boolean(apiKey) });
+        return;
+      }
+      case "get_available_models": {
+        const models = modelRegistry.getAll().map((m) => ({
+          id: m.id,
+          name: m.name,
+          provider: m.provider,
+          reasoning: m.reasoning,
+          contextWindow: m.contextWindow,
+          hasAuth: modelRegistry.hasConfiguredAuth(m),
+        }));
+        sendResponse(id, type, true, { models });
+        return;
+      }
+      case "open_session": {
+        const data = await openOrCreateSession({
+          cwd: cmd.cwd,
+          sessionFile: cmd.sessionFile,
+          newSession: Boolean(cmd.newSession),
+          provider: cmd.provider,
+          modelId: cmd.modelId,
+        });
+        sendResponse(id, type, true, data);
+        return;
+      }
+      case "set_model": {
+        if (!currentSession) throw new Error("No active session");
+        const model = modelRegistry.find(cmd.provider, cmd.modelId);
+        if (!model) throw new Error(`Model not found: ${cmd.provider}/${cmd.modelId}`);
+        await currentSession.setModel(model);
+        sendResponse(id, type, true, model);
+        return;
+      }
+      case "prompt": {
+        if (!currentSession) throw new Error("No active session");
+        sendResponse(id, type, true);
+        currentSession
+          .prompt(cmd.message, {
+            images: cmd.images,
+            streamingBehavior: cmd.streamingBehavior,
+          })
+          .catch((err) => {
+            emit({ type: "aircode_error", error: err?.message || String(err) });
+          });
+        return;
+      }
+      case "steer": {
+        if (!currentSession) throw new Error("No active session");
+        await currentSession.steer(cmd.message, cmd.images);
+        sendResponse(id, type, true);
+        return;
+      }
+      case "follow_up": {
+        if (!currentSession) throw new Error("No active session");
+        await currentSession.followUp(cmd.message, cmd.images);
+        sendResponse(id, type, true);
+        return;
+      }
+      case "abort": {
+        if (currentSession) {
+          await currentSession.abort();
+        }
+        sendResponse(id, type, true);
+        return;
+      }
+      case "get_state": {
+        if (!currentSession) {
+          sendResponse(id, type, true, { isStreaming: false, messageCount: 0 });
+          return;
+        }
+        sendResponse(id, type, true, {
+          model: currentSession.model,
+          thinkingLevel: currentSession.thinkingLevel,
+          isStreaming: currentSession.isStreaming,
+          isCompacting: currentSession.isCompacting,
+          sessionFile: currentSession.sessionFile,
+          sessionId: currentSession.sessionId,
+          messageCount: currentSession.messages?.length ?? 0,
+        });
+        return;
+      }
+      case "get_messages": {
+        sendResponse(id, type, true, { messages: currentSession?.messages ?? [] });
+        return;
+      }
+      case "compact": {
+        if (!currentSession) throw new Error("No active session");
+        const result = await currentSession.compact(cmd.customInstructions);
+        sendResponse(id, type, true, result);
+        return;
+      }
+      default:
+        sendResponse(id, type || "unknown", false, `Unsupported command: ${type}`);
+    }
+  } catch (err) {
+    sendResponse(id, type || "unknown", false, err?.message || String(err));
+  }
+}
+
+const server = net.createServer((socket) => {
+  let authed = false;
+  const rl = createInterface({ input: socket, terminal: false });
+
+  rl.on("line", (line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    let parsed;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return;
+    }
+
+    if (!authed) {
+      if (parsed.type === "auth" && parsed.token === ipcToken) {
+        authed = true;
+        activeSocket = socket;
+        emit({ type: "response", command: "auth", success: true, data: { nodeVersion: process.version } });
+      } else {
+        socket.destroy();
+      }
+      return;
+    }
+
+    void handleCommand(parsed);
+  });
+
+  socket.on("close", () => {
+    if (activeSocket === socket) {
+      activeSocket = null;
+    }
+  });
+});
+
+server.listen(0, "127.0.0.1", () => {
+  const addr = server.address();
+  const info = { port: addr.port, token: ipcToken, pid: process.pid, nodeVersion: process.version };
+  if (ipcInfoPath) {
+    fs.mkdirSync(path.dirname(ipcInfoPath), { recursive: true });
+    fs.writeFileSync(ipcInfoPath, JSON.stringify(info), "utf8");
+  }
+  console.log(`Air Code Pi host listening on 127.0.0.1:${addr.port}`);
+});
