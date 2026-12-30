@@ -20,7 +20,8 @@ enum class ThemeMode(val label: String) {
 enum class ComposerMode(val label: String) {
     ASK("Ask"),
     AUTO_EDIT("Auto-edit"),
-    PLAN("Plan")
+    PLAN("Plan"),
+    AUTO("Auto")
 }
 
 enum class ApprovalPolicy(val wireValue: String, val label: String, val description: String) {
@@ -37,7 +38,7 @@ data class AppSettings(
     val editorLineNumbers: Boolean = true,
     val notificationsEnabled: Boolean = true,
     val approvalPolicy: ApprovalPolicy = ApprovalPolicy.ASK_BASH,
-    val composerMode: ComposerMode = ComposerMode.ASK,
+    val composerMode: ComposerMode = ComposerMode.AUTO_EDIT,
     val selectedProviderId: String = "anthropic",
     val selectedModelId: String = "claude-sonnet-4-20250514",
     val activeProjectId: String? = null
