@@ -72,6 +72,8 @@ import com.example.data.security.ProviderCredential
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.ModelProvidersCatalog
 import com.example.ui.components.AirComposer
+import com.example.ui.components.AirComposerModelOption
+import com.example.ui.components.AirComposerProjectOption
 import com.example.ui.components.AirComposerAction
 import com.example.ui.components.AirComposerSuggestion
 import com.example.ui.components.AirButton
@@ -173,15 +175,11 @@ fun NewTaskScreen(
     var prompt by rememberSaveable(initialPrompt) { mutableStateOf(initialPrompt) }
     var projectId by rememberSaveable(initialProjectId) { mutableStateOf(initialProjectId) }
     val selectedProject = projects.firstOrNull { it.id == projectId }
-    var showProjects by remember { mutableStateOf(false) }
-    var showModels by remember { mutableStateOf(false) }
     var attachedLabel by rememberSaveable { mutableStateOf<String?>(null) }
     var projectFilePaths by remember(projectId) { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(selectedProject?.rootPath) {
         projectFilePaths = selectedProject?.rootPath?.let { root -> runCatching { onListProjectFiles(root) }.getOrDefault(emptyList()) }.orEmpty()
     }
-    val subtitle = rememberSaveable { SUBTITLES.random() }
-    val hint = rememberSaveable { HINTS.random() }
 
     val documentPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -193,8 +191,20 @@ fun NewTaskScreen(
         }
     }
 
-    val providerName = remember(selectedProviderId) {
-        ModelProvidersCatalog.findProvider(selectedProviderId).displayName
+    val projectOptions = remember(projects) {
+        listOf(AirComposerProjectOption(null, "No project")) + projects.map { AirComposerProjectOption(it.id, it.name) }
+    }
+    val modelOptions = remember(availableModels, credentials) {
+        ModelProvidersCatalog.providers.flatMap { provider ->
+            val saved = credentials[provider.id]
+            val configured = saved != null && (saved.apiKey.isNotBlank() || (provider.id == "openai-compatible" && saved.baseUrl.isNotBlank()))
+            if (!configured) emptyList() else {
+                (availableModels.filter { it.provider == provider.id }.map { it.id } + provider.defaultModels).distinct().map { id ->
+                    val fullName = availableModels.firstOrNull { it.provider == provider.id && it.id == id }?.name?.takeIf { it.isNotBlank() } ?: id
+                    AirComposerModelOption(provider.id, provider.displayName, id, fullName)
+                }
+            }
+        }
     }
     val modelName = availableModels
         .firstOrNull { it.provider == selectedProviderId && it.id == selectedModelId }
@@ -227,43 +237,16 @@ fun NewTaskScreen(
             }
         }
 
-        // Greeting sits in the middle and scrolls if the keyboard leaves little room.
-        Box(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                AirCodeMark(size = 36.dp)
-                Spacer(Modifier.height(16.dp))
-                AirText(greeting(), style = NewTaskTypography.headlineMedium, color = ext.textPrimary)
-                Spacer(Modifier.height(4.dp))
-                AirText(subtitle, color = ext.textSecondary, textAlign = TextAlign.Center)
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).padding(bottom = 8.dp)
-        ) {
-            SelectorButton(
-                icon = Icons.Outlined.Folder,
-                label = selectedProject?.name ?: "No project",
-                tag = "new_task_project_selector",
-                modifier = Modifier.weight(1f, fill = false),
-                onClick = { showProjects = true }
-            )
-        }
+        Spacer(Modifier.weight(1f))
 
         AirComposer(
             value = prompt,
             onValueChange = { prompt = it },
-            modelLabel = if (modelName.isBlank()) "No model" else modelName,
+            modelLabel = (if (modelName.isBlank()) "No model" else modelName.substringAfterLast("/")).take(28),
             mode = composerMode,
             onModeChange = onUpdateComposerMode,
             onApprovePlan = onApprovePlan,
-            onModelClick = { showModels = true },
+            onModelClick = onOpenModelSettings,
             onAction = { action ->
                 when (action) {
                     AirComposerAction.ATTACH_FILE -> if (selectedProject != null) documentPicker.launch(arrayOf("*/*"))
@@ -273,13 +256,13 @@ fun NewTaskScreen(
             },
             onSend = { if (canSubmit) onStartTask(projectId, prompt, selectedProviderId, selectedModelId) },
             onStop = {},
-            placeholder = hint,
+            placeholder = "Describe a task or ask a question...",
             attachmentLabels = listOfNotNull(attachedLabel),
             onRemoveAttachment = { attachedLabel = null },
             suggestions = suggestions,
             onSuggestionClick = { suggestion ->
                 when (suggestion.value) {
-                    "/model" -> { prompt = ""; showModels = true }
+                    "/model" -> { prompt = ""; onOpenModelSettings() }
                     "/clear" -> prompt = ""
                     else -> {
                         val startIndex = mentionStart ?: return@AirComposer
@@ -288,8 +271,22 @@ fun NewTaskScreen(
                     }
                 }
             },
+            projectLabel = selectedProject?.name ?: "No project",
+            onProjectClick = {},
+            projectOptions = projectOptions,
+            selectedProjectId = projectId,
+            onSelectProject = { projectId = it; attachedLabel = null },
+            onCreateProject = { onCreateWorkspaceShortcut("create") },
+            onCloneProject = { onCreateWorkspaceShortcut("clone") },
+            modelOptions = modelOptions,
+            selectedProviderId = selectedProviderId,
+            selectedModelId = selectedModelId,
+            onSelectModel = onSelectModel,
+            onOpenModelSettings = onOpenModelSettings,
+            autoFocus = true,
             modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).testTag("new_task_prompt_input")
         )
+
         if (!modelConfigured) {
             Spacer(Modifier.height(8.dp))
             AirText("Configure a provider and API key before starting.", style = NewTaskTypography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(horizontal = 8.dp))
@@ -297,217 +294,5 @@ fun NewTaskScreen(
         }
     }
 
-    if (showProjects) {
-        EntrySheet("Select project", onDismiss = { showProjects = false }) {
-            EntrySheetItem("No project", projectId == null) {
-                projectId = null
-                attachedLabel = null
-                showProjects = false
-            }
-            projects.forEach { project ->
-                EntrySheetItem(project.name, project.id == selectedProject?.id) {
-                    projectId = project.id
-                    attachedLabel = null
-                    showProjects = false
-                }
-            }
-            EntrySheetItem("Create project", false) {
-                showProjects = false
-                onCreateWorkspaceShortcut("create")
-            }
-            EntrySheetItem("Clone from GitHub", false) {
-                showProjects = false
-                onCreateWorkspaceShortcut("clone")
-            }
-        }
-    }
 
-    if (showModels) {
-        var modelSearch by rememberSaveable { mutableStateOf("") }
-        EntrySheet("Select model", onDismiss = { showModels = false }) {
-            AirText(
-                "Current provider: $providerName",
-                style = NewTaskTypography.bodySmall,
-                color = ext.textSecondary
-            )
-            EntrySheetItem("Configure providers and models", false) {
-                showModels = false
-                onOpenModelSettings()
-            }
-            Spacer(Modifier.height(8.dp))
-            EntrySurface(
-                shape = RoundedCornerShape(14.dp),
-                color = ext.subtleSurface,
-                border = BorderStroke(1.dp, ext.hairlineBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                BasicTextField(
-                    value = modelSearch,
-                    onValueChange = { modelSearch = it },
-                    singleLine = true,
-                    textStyle = NewTaskTypography.bodyLarge.copy(color = ext.textPrimary),
-                    cursorBrush = SolidColor(ext.accentBlue),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
-                    decorationBox = { innerTextField ->
-                        Box {
-                            if (modelSearch.isBlank()) {
-                                AirText("Search providers or models", color = ext.textSecondary)
-                            }
-                            innerTextField()
-                        }
-                    }
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            val query = modelSearch.trim()
-            val matchingProviders = ModelProvidersCatalog.providers.filter { provider ->
-                val savedCredential = credentials[provider.id]
-                val hasSavedCredential = savedCredential != null && (
-                    savedCredential.apiKey.isNotBlank() ||
-                        (provider.id == "openai-compatible" && savedCredential.baseUrl.isNotBlank())
-                    )
-                if (!hasSavedCredential) {
-                    false
-                } else {
-                    val options = (
-                        availableModels.filter { it.provider == provider.id }.map { it.id } +
-                            provider.defaultModels
-                        ).distinct()
-                    query.isBlank() ||
-                        provider.displayName.contains(query, ignoreCase = true) ||
-                        options.any { model ->
-                            val name = availableModels
-                                .firstOrNull { it.provider == provider.id && it.id == model }
-                                ?.name?.takeIf { it.isNotBlank() } ?: model
-                            model.contains(query, ignoreCase = true) ||
-                                name.contains(query, ignoreCase = true)
-                        }
-                }
-            }
-            matchingProviders.forEach { provider ->
-                val options = (
-                    availableModels.filter { it.provider == provider.id }.map { it.id } +
-                        provider.defaultModels
-                    ).distinct()
-                options.forEach { model ->
-                    val name = availableModels
-                        .firstOrNull { it.provider == provider.id && it.id == model }
-                        ?.name?.takeIf { it.isNotBlank() } ?: model
-                    if (query.isBlank() ||
-                        provider.displayName.contains(query, ignoreCase = true) ||
-                        model.contains(query, ignoreCase = true) ||
-                        name.contains(query, ignoreCase = true)
-                    ) {
-                        EntrySheetItem(
-                            "${provider.displayName} · $name",
-                            provider.id == selectedProviderId && model == selectedModelId
-                        ) {
-                            onSelectModel(provider.id, model)
-                            showModels = false
-                        }
-                    }
-                }
-            }
-            if (matchingProviders.isEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AirIcon(Icons.Outlined.Memory, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(28.dp))
-                    AirText(
-                        if (query.isBlank()) "No providers with saved credentials." else "No matching providers or models.",
-                        style = NewTaskTypography.bodySmall,
-                        color = ext.textSecondary
-                    )
-                    AirButton("Configure providers and models", onClick = onOpenModelSettings, style = AirButtonStyle.QUIET)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SelectorButton(
-    icon: ImageVector,
-    label: String,
-    tag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val ext = LocalAirCodeColors.current
-    EntrySurface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = ext.subtleSurface,
-        modifier = modifier.heightIn(min = 48.dp).testTag(tag)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AirIcon(icon, null, Modifier.size(18.dp), ext.textSecondary)
-            Spacer(Modifier.width(8.dp))
-            AirText(
-                label,
-                style = NewTaskTypography.labelLarge,
-                color = ext.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            Spacer(Modifier.width(4.dp))
-            AirIcon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), ext.textSecondary)
-        }
-    }
-}
-
-@Composable
-private fun EntrySheet(
-    title: String,
-    onDismiss: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.34f))
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 600.dp)
-                    .background(
-                        LocalAirCodeColors.current.raisedSurface,
-                        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-                    )
-                    .clickable(onClick = {})
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 20.dp, bottom = 32.dp)
-            ) {
-                AirText(title, style = NewTaskTypography.titleMedium, color = LocalAirCodeColors.current.textPrimary)
-                Spacer(Modifier.height(12.dp))
-                content()
-            }
-        }
-    }
-}
-
-@Composable
-private fun EntrySheetItem(label: String, selected: Boolean, onClick: () -> Unit) {
-    val ext = LocalAirCodeColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        AirText(label, modifier = Modifier.weight(1f), color = ext.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (selected) AirIcon(Icons.Outlined.Check, contentDescription = "Selected", tint = ext.accentBlue, modifier = Modifier.size(18.dp))
-    }
 }
