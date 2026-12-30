@@ -133,6 +133,7 @@ fun AirCodeAppRoot(
                         composerMode = settings.composerMode,
                         onUpdateComposerMode = vm::updateComposerMode,
                         onListProjectFiles = vm::listProjectFiles,
+                        onImportFile = vm::importFileToProject,
                         onSelectWorkspaceFilter = vm::setWorkspaceFilter,
                         onSelectFilter = vm::setTaskFilter,
                         onSearchQueryChange = vm::setHomeSearchQuery,
