@@ -321,6 +321,18 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         }
     }
 
+    override suspend fun setPlanMode(enabled: Boolean) {
+        if (_status.value != AgentRuntimeStatus.READY) return
+        runCatching {
+            sendCommand(
+                buildJsonObject {
+                    put("type", "set_approval_policy")
+                    put("policy", if (enabled) "plan" else "ask_all")
+                }
+            )
+        }
+    }
+
     override suspend fun refreshModels() {
         runCatching {
             val resp = sendCommand(buildJsonObject { put("type", "get_available_models") })
