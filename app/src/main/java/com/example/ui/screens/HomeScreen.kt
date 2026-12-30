@@ -77,8 +77,8 @@ import com.example.data.local.TaskStatus
 import com.example.data.security.ComposerMode
 import com.example.ui.TaskFilter
 import com.example.ui.components.AirComposer
-import com.example.ui.components.AirComposerAction
-import com.example.ui.components.AirComposerSuggestion
+import com.example.ui.components.AirAnchoredPopup
+import com.example.ui.components.AirPopupItem
 import com.example.ui.components.AirCodeMark
 import com.example.ui.components.AirButton
 import com.example.ui.components.AirButtonStyle
@@ -134,19 +134,6 @@ fun HomeScreen(
     var taskToRename by remember { mutableStateOf<AgentTaskEntity?>(null) }
     var taskToDelete by remember { mutableStateOf<AgentTaskEntity?>(null) }
     var renameTitle by remember { mutableStateOf("") }
-    var composerText by rememberSaveable { mutableStateOf("") }
-    var homeAttachment by rememberSaveable { mutableStateOf<String?>(null) }
-    var projectFilePaths by remember(selectedWorkspaceId) { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(selectedWorkspaceId) {
-        projectFilePaths = selectedWorkspaceId?.let { id -> projectMap[id]?.rootPath?.let { root -> runCatching { onListProjectFiles(root) }.getOrDefault(emptyList()) } }.orEmpty()
-    }
-    val mentionStart = composerText.lastIndexOf('@').takeIf { it >= 0 && (it == 0 || composerText[it - 1].isWhitespace()) }
-    val mentionQuery = mentionStart?.let { composerText.substring(it + 1).takeWhile { ch -> !ch.isWhitespace() } }
-    val composerSuggestions = when {
-        composerText.startsWith("/") && !composerText.contains(" ") -> listOf("/model", "/clear").filter { it.startsWith(composerText, true) }.map { AirComposerSuggestion(it, if (it == "/model") "Choose a model" else "Clear this prompt") }
-        mentionStart != null && composerText.substring(mentionStart + 1).none { it.isWhitespace() } -> projectFilePaths.filter { it.contains(mentionQuery.orEmpty(), true) }.take(8).map { AirComposerSuggestion(it, "Project file") }
-        else -> emptyList()
-    }
     val query = searchQuery
     var sort by rememberSaveable { mutableStateOf(HomeSort.UPDATED) }
     val selectedProject = selectedWorkspaceId?.let { projectMap[it] }
@@ -202,9 +189,30 @@ fun HomeScreen(
                         modifier = Modifier.testTag("home_workspace_selector"),
                         trailing = { Image(painter = rememberVectorPainter(Icons.Outlined.KeyboardArrowDown), contentDescription = null, modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(ext.textSecondary)) }
                     )
+                    AirAnchoredPopup(workspaceSheet, { workspaceSheet = false }, "Workspace", maxHeight = 420.dp) {
+                        AirPopupItem("All workspaces", selectedWorkspaceId == null) { onSelectWorkspaceFilter(null); workspaceSheet = false }
+                        projects.forEach { project ->
+                            AirPopupItem(project.name, selectedWorkspaceId == project.id) { onSelectWorkspaceFilter(project.id); workspaceSheet = false }
+                        }
+                        AirPopupItem("Add or clone a project") { workspaceSheet = false; onOpenProjects() }
+                    }
                 }
-                AirIconButton("Sort and search", { sortSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
-                    Image(painter = rememberVectorPainter(Icons.Outlined.FilterList), contentDescription = "Sort and search", colorFilter = ColorFilter.tint(ext.textPrimary))
+                Box {
+                    AirIconButton("Sort and search", { sortSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
+                        Image(painter = rememberVectorPainter(Icons.Outlined.FilterList), contentDescription = "Sort and search", colorFilter = ColorFilter.tint(ext.textPrimary))
+                    }
+                    AirAnchoredPopup(sortSheet, { sortSheet = false; onSearchQueryChange("") }, "Sort and search", alignEnd = true, maxHeight = 460.dp) {
+                        AirSearchField(query, onSearchQueryChange, "Search titles")
+                        if (query.isNotBlank()) {
+                            shown.forEach { task ->
+                                AirPopupItem(task.title) { sortSheet = false; onSearchQueryChange(""); onOpenTask(task.id) }
+                            }
+                            if (shown.isEmpty()) AirText("No titles match", color = ext.textSecondary)
+                        }
+                        HomeSort.entries.forEach { option ->
+                            AirPopupItem(option.label, selected = option == sort) { sort = option }
+                        }
+                    }
                 }
                 AirIconButton("Profile", onOpenProfile) {
                     Image(painter = rememberVectorPainter(Icons.Outlined.Person), contentDescription = "Profile", colorFilter = ColorFilter.tint(ext.textPrimary))
@@ -346,86 +354,22 @@ fun HomeScreen(
             }
 
             AirComposer(
-                value = composerText,
-                onValueChange = { composerText = it },
-                modelLabel = modelLabel,
+                value = "",
+                onValueChange = {},
+                modelLabel = modelLabel.substringAfterLast("/").take(28),
                 mode = composerMode,
                 onModeChange = onUpdateComposerMode,
                 onApprovePlan = onApprovePlan,
                 onModelClick = onOpenSettings,
-                onAction = { action ->
-                    when (action) {
-                        AirComposerAction.ATTACH_FILE -> if (selectedProject != null) homeAttachmentPicker.launch(arrayOf("*/*")) else onOpenNewTask(composerText)
-                        AirComposerAction.MENTION_FILE -> composerText += "@"
-                        AirComposerAction.SLASH_COMMAND -> composerText = "/"
-                    }
-                },
-                onSend = {
-                    if (composerText.isNotBlank() || homeAttachment != null) {
-                        val prompt = buildString {
-                            append(composerText)
-                            homeAttachment?.let { append("\n@").append(it) }
-                        }
-                        onOpenNewTask(prompt)
-                        composerText = ""
-                        homeAttachment = null
-                    }
-                },
+                onAction = {},
+                onSend = {},
                 onStop = {},
                 placeholder = "Start a new conversation...",
-                attachmentLabels = listOfNotNull(homeAttachment),
-                onRemoveAttachment = { homeAttachment = null },
-                suggestions = composerSuggestions,
-                onSuggestionClick = { suggestion ->
-                    when (suggestion.value) {
-                        "/model" -> { composerText = ""; onOpenSettings() }
-                        "/clear" -> composerText = ""
-                        else -> {
-                            val start = mentionStart ?: return@AirComposer
-                            val end = start + 1 + (mentionQuery?.length ?: 0)
-                            composerText = composerText.substring(0, start) + "@${suggestion.value} " + composerText.substring(end)
-                        }
-                    }
-                },
+                projectLabel = workspaceName,
+                entryOnly = true,
+                onEntryClick = { onOpenNewTask("") },
                 modifier = Modifier.fillMaxWidth().testTag("home_quick_prompt")
             )
-        }
-    }
-
-    if (workspaceSheet) {
-        HomeSheet("Workspace", onDismiss = { workspaceSheet = false }) {
-            fun select(id: String?) {
-                onSelectWorkspaceFilter(id)
-                workspaceSheet = false
-            }
-            SheetItem("All workspaces", selectedWorkspaceId == null) { select(null) }
-            projects.forEach { project ->
-                SheetItem(project.name, selectedWorkspaceId == project.id) { select(project.id) }
-            }
-            SheetItem("Add or clone a project", false) {
-                workspaceSheet = false
-                onOpenProjects()
-            }
-        }
-    }
-
-    if (sortSheet) {
-        // Search text is cleared when the sheet closes; the list keeps the sort.
-        HomeSheet("Sort and search", onDismiss = { sortSheet = false; onSearchQueryChange("") }) {
-            AirSearchField(query, onSearchQueryChange, "Search titles")
-            if (query.isNotBlank()) {
-                shown.forEach { task ->
-                    SheetItem(task.title, false) {
-                        sortSheet = false
-                        onSearchQueryChange("")
-                        onOpenTask(task.id)
-                    }
-                }
-                if (shown.isEmpty()) AirText("No titles match", color = ext.textSecondary)
-            }
-            HomeSort.entries.forEach { option ->
-                SheetItem(option.label, option == sort) { sort = option }
-            }
         }
     }
 
@@ -491,50 +435,6 @@ private fun AirSearchField(value: String, onValueChange: (String) -> Unit, place
                 inner()
             }
         )
-    }
-}
-
-@Composable
-private fun HomeSheet(
-    title: String,
-    onDismiss: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).clickable(onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
-            Column(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).clip(RoundedCornerShape(topStart = AirCodeCorners.sheet, topEnd = AirCodeCorners.sheet))
-                    .background(LocalAirCodeColors.current.raisedSurface).clickable(onClick = {}).navigationBarsPadding()
-                    .verticalScroll(rememberScrollState()).padding(horizontal = AirCodeSpace.x4).padding(top = AirCodeSpace.x3, bottom = AirCodeSpace.x6)
-            ) {
-                Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(LocalAirCodeColors.current.hairlineBorder))
-                Spacer(Modifier.height(AirCodeSpace.x4))
-                AirText(title, color = LocalAirCodeColors.current.textPrimary, style = AirCodeType.heading)
-                Spacer(Modifier.height(AirCodeSpace.x3))
-                content()
-            }
-        }
-    }
-}
-
-@Composable
-private fun SheetItem(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(AirCodeCorners.small)).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        AirText(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (selected) {
-            Image(
-                painter = rememberVectorPainter(Icons.Outlined.Check),
-                contentDescription = "Selected",
-                modifier = Modifier.size(18.dp),
-                colorFilter = ColorFilter.tint(LocalAirCodeColors.current.accentBlue)
-            )
-        }
     }
 }
 
