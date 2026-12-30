@@ -44,6 +44,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
@@ -118,10 +119,14 @@ fun AirComposer(
     var confirmAuto by remember { mutableStateOf(false) }
     var modelQuery by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
+    val modelSearchFocusRequester = remember { FocusRequester() }
     val canSend = value.isNotBlank() || attachmentLabels.isNotEmpty()
 
     LaunchedEffect(autoFocus, entryOnly) {
         if (autoFocus && !entryOnly) focusRequester.requestFocus()
+    }
+    LaunchedEffect(showModels) {
+        if (showModels) modelSearchFocusRequester.requestFocus()
     }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -224,7 +229,7 @@ fun AirComposer(
                             singleLine = true,
                             textStyle = TextStyle(color = colors.textPrimary, fontSize = 13.sp),
                             cursorBrush = SolidColor(colors.accentBlue),
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            modifier = Modifier.fillMaxWidth().focusRequester(modelSearchFocusRequester).clip(RoundedCornerShape(12.dp))
                                 .background(colors.subtleSurface).padding(horizontal = 12.dp, vertical = 13.dp),
                             decorationBox = { inner ->
                                 Box {
