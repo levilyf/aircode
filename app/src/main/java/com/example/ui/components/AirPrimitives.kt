@@ -16,6 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -124,16 +126,22 @@ fun AirAnchoredPopup(
 ) {
     if (!expanded) return
     val colors = LocalAirCodeColors.current
-    val scale by animateFloatAsState(1f, animationSpec = tween(150), label = "air-popup-scale")
-    val alpha by animateFloatAsState(1f, animationSpec = tween(150), label = "air-popup-alpha")
+    val density = LocalDensity.current
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    var entered by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { entered = true }
+    val scale by animateFloatAsState(if (entered) 1f else 0.96f, animationSpec = tween(150), label = "air-popup-scale")
+    val alpha by animateFloatAsState(if (entered) 1f else 0f, animationSpec = tween(150), label = "air-popup-alpha")
     Popup(
-        popupPositionProvider = AirPopupPositionProvider(8, alignEnd),
+        popupPositionProvider = androidx.compose.runtime.remember(density, alignEnd) {
+            AirPopupPositionProvider(with(density) { 8.dp.roundToPx() }, alignEnd)
+        },
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true, usePlatformDefaultWidth = false)
     ) {
         Box(
             modifier = modifier
-                .widthIn(min = 224.dp, max = 520.dp)
+                .widthIn(min = 224.dp, max = (screenWidth - 24.dp).coerceAtLeast(224.dp))
                 .heightIn(max = maxHeight)
                 .graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
                 .shadow(16.dp, RoundedCornerShape(20.dp))
