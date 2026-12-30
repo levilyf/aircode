@@ -249,7 +249,7 @@ fun AirComposer(
                     onModeChange(option)
                 }
             }
-            if (mode == ComposerMode.PLAN) {
+            if (mode == ComposerMode.PLAN && !running) {
                 ComposerSheetItem("Approve plan and restore previous mode") {
                     showModes = false
                     onApprovePlan()
