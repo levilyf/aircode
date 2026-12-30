@@ -30,6 +30,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -72,11 +75,43 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     val settings: StateFlow<AppSettings> = settingsRepo.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
 
-    val projects: StateFlow<List<ProjectEntity>> = projectDao.observeProjects()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    data class ScreenDataState(
+        val isLoading: Boolean = true,
+        val error: String? = null
+    )
 
-    val allTasks: StateFlow<List<AgentTaskEntity>> = taskDao.observeAllTasks()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _projectRetry = MutableStateFlow(0)
+    private val _taskRetry = MutableStateFlow(0)
+    private val _projectsLoadState = MutableStateFlow(ScreenDataState())
+    val projectsLoadState: StateFlow<ScreenDataState> = _projectsLoadState.asStateFlow()
+    private val _tasksLoadState = MutableStateFlow(ScreenDataState())
+    val tasksLoadState: StateFlow<ScreenDataState> = _tasksLoadState.asStateFlow()
+
+    val projects: StateFlow<List<ProjectEntity>> = _projectRetry.flatMapLatest {
+        _projectsLoadState.value = ScreenDataState(isLoading = true)
+        projectDao.observeProjects()
+            .onEach { _projectsLoadState.value = ScreenDataState(isLoading = false) }
+            .catch { error ->
+                _projectsLoadState.value = ScreenDataState(
+                    isLoading = false,
+                    error = error.message ?: "Could not load projects."
+                )
+                emit(emptyList())
+            }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allTasks: StateFlow<List<AgentTaskEntity>> = _taskRetry.flatMapLatest {
+        _tasksLoadState.value = ScreenDataState(isLoading = true)
+        taskDao.observeAllTasks()
+            .onEach { _tasksLoadState.value = ScreenDataState(isLoading = false) }
+            .catch { error ->
+                _tasksLoadState.value = ScreenDataState(
+                    isLoading = false,
+                    error = error.message ?: "Could not load conversations."
+                )
+                emit(emptyList())
+            }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val archivedTasks: StateFlow<List<AgentTaskEntity>> = allTasks
         .map { tasks -> tasks.filter { it.archivedAt != null }.sortedByDescending { it.archivedAt } }
@@ -137,10 +172,38 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val _credentialsLoadState = MutableStateFlow(ScreenDataState())
+    val credentialsLoadState: StateFlow<ScreenDataState> = _credentialsLoadState.asStateFlow()
+
     init {
+        loadCredentials()
+    }
+
+    private fun loadCredentials() {
         viewModelScope.launch {
-            _credentials.value = vault.getAllCredentials()
+            _credentialsLoadState.value = ScreenDataState(isLoading = true)
+            runCatching { vault.getAllCredentials() }
+                .onSuccess {
+                    _credentials.value = it
+                    _credentialsLoadState.value = ScreenDataState(isLoading = false)
+                }
+                .onFailure {
+                    _credentialsLoadState.value = ScreenDataState(
+                        isLoading = false,
+                        error = it.message ?: "Could not load saved providers."
+                    )
+                }
         }
+    }
+
+    fun retryHomeData() {
+        _projectRetry.value += 1
+        _taskRetry.value += 1
+    }
+
+    fun retryAgentEntryData() {
+        _projectRetry.value += 1
+        loadCredentials()
     }
 
     fun clearUiNotice() {
