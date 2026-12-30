@@ -311,7 +311,18 @@ fun SettingsScreen(
         ) {
             when (category) {
                 null -> Category.entries.forEach { item ->
-                    SettingRow(item.title, item.summary, icon = item.icon, onClick = { category = item }) {
+                    val currentValue = when (item) {
+                        Category.GENERAL -> "Font ${settings.editorFontSizeSp}sp · Tabs ${settings.editorTabSize}"
+                        Category.APPEARANCE -> "Theme: ${settings.themeMode.label}"
+                        Category.MODELS -> {
+                            val provider = ModelProvidersCatalog.findProvider(settings.selectedProviderId)
+                            val model = availableModels.firstOrNull { it.provider == settings.selectedProviderId && it.id == settings.selectedModelId }?.name ?: settings.selectedModelId
+                            "${provider.displayName} · $model"
+                        }
+                        Category.PERMISSIONS -> settings.approvalPolicy.label
+                        Category.ADVANCED -> runtimeStatusMessage
+                    }
+                    SettingRow(item.title, currentValue, icon = item.icon, onClick = { category = item }) {
                         AirIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ext.textSecondary)
                     }
                 }
@@ -342,6 +353,20 @@ fun SettingsScreen(
                             enabled = settings.editorFontSizeSp < 22,
                             modifier = Modifier.testTag("settings_font_increase")
                         ) { AirText("+", style = SettingsTypography.titleMedium, color = ext.textPrimary) }
+                    }
+                    AirSurface(modifier = Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AirText("Code preview", style = SettingsTypography.labelSmall, color = ext.textSecondary)
+                            BasicText(
+                                text = "fun main() {\n    println(\"Hello, Air Code\")\n}",
+                                style = TextStyle(
+                                    fontFamily = CodeFontFamily,
+                                    fontSize = settings.editorFontSizeSp.sp,
+                                    lineHeight = (settings.editorFontSizeSp * 1.45f).sp,
+                                    color = ext.textPrimary
+                                )
+                            )
+                        }
                     }
                     SettingRow("Tab size") {
                         listOf(2, 4, 8).forEach { size ->
@@ -636,20 +661,35 @@ fun SettingsScreen(
             runCatching {
                 context.resources.openRawResource(R.raw.third_party_agent_license)
                     .bufferedReader().use { it.readText() }
-            }.getOrDefault("MIT License \u2014 Copyright (c) 2026 Earendil Inc. (badlogic/pi-mono)")
+            }.getOrDefault("MIT License — Copyright (c) 2026 Earendil Inc. (badlogic/pi-mono)")
         }
-        SettingsDialog(title = "Open-source licences", onDismiss = { showLicenses = false }) {
-            AirText(
-                licenseText,
-                fontFamily = CodeFontFamily,
-                style = SettingsTypography.labelSmall,
-                modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                color = ext.textSecondary
-            )
-            AirButton("Close", onClick = { showLicenses = false }, modifier = Modifier.align(Alignment.End))
+        Dialog(
+            onDismissRequest = { showLicenses = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().background(ext.canvas).statusBarsPadding().navigationBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).align(Alignment.CenterHorizontally).padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AirIconButton(contentDescription = "Back to settings", onClick = { showLicenses = false }) {
+                        AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = ext.textPrimary)
+                    }
+                    AirText("Open-source licences", style = SettingsTypography.titleLarge, color = ext.textPrimary)
+                }
+                AirText(
+                    licenseText,
+                    fontFamily = CodeFontFamily,
+                    style = SettingsTypography.labelSmall,
+                    modifier = Modifier.weight(1f).fillMaxWidth().widthIn(max = 600.dp).align(Alignment.CenterHorizontally)
+                        .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+                    color = ext.textSecondary
+                )
+            }
         }
-    }
-}
+    }}
 
 @Composable
 private fun Selected() {
