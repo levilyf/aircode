@@ -406,6 +406,9 @@ fun AgentWorkspaceScreen(
         if (composerMode == ComposerMode.PLAN && taskApproval != null) onApprove(taskApproval.id, false)
     }
     val blocks = remember(timeline) { groupTimeline(timeline) }
+    val lastUserPrompt = timeline.lastOrNull { it.role == TimelineRole.USER }?.content
+    val canRetry = task?.status == TaskStatus.FAILED && !lastUserPrompt.isNullOrBlank()
+    val retryLastPrompt = { lastUserPrompt?.takeIf { it.isNotBlank() }?.let(onSendFollowUp) }
 
     suspend fun scrollToEnd() {
         val count = listState.layoutInfo.totalItemsCount
@@ -500,13 +503,13 @@ fun AgentWorkspaceScreen(
                         AirPopupItem("Files", icon = Icons.Outlined.Folder) { showMenu = false; onOpenExplorer(project.id) }
                         AirPopupItem("Editor", icon = Icons.Outlined.Code) { showMenu = false; onOpenEditor(project.id) }
                         AirPopupItem("Review changes", icon = Icons.Outlined.CompareArrows) { showMenu = false; onOpenReviewChanges(project.id) }
-                        AirPopupItem("Open Terminal", icon = Icons.Outlined.Terminal) { showMenu = false; onOpenTerminal(project.id) }
+                        AirPopupItem("Terminal", icon = Icons.Outlined.Terminal) { showMenu = false; onOpenTerminal(project.id) }
                     }
                     AirText("Conversation", style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary, modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 4.dp))
                     AirPopupItem(if (task?.isPinned == true) "Unpin" else "Pin", icon = Icons.Outlined.PushPin) { showMenu = false; onTogglePin() }
-                    AirPopupItem("Rename conversation", icon = Icons.Outlined.Edit) { showMenu = false; renameTitle = task?.title.orEmpty(); showRenameDialog = true }
-                    AirPopupItem("Archive conversation", icon = Icons.Outlined.Archive) { showMenu = false; onArchiveTask() }
-                    AirPopupItem("Delete conversation", icon = Icons.Outlined.Delete, destructive = true) { showMenu = false; showDeleteDialog = true }
+                    AirPopupItem("Rename", icon = Icons.Outlined.Edit) { showMenu = false; renameTitle = task?.title.orEmpty(); showRenameDialog = true }
+                    AirPopupItem("Archive", icon = Icons.Outlined.Archive) { showMenu = false; onArchiveTask() }
+                    AirPopupItem("Delete", icon = Icons.Outlined.Delete, destructive = true) { showMenu = false; showDeleteDialog = true }
                 }
             }
         }
@@ -527,28 +530,52 @@ fun AgentWorkspaceScreen(
                 items(blocks, key = { it.first().id }) { block ->
                     val item = block.first()
                     when (item.role) {
-                        TimelineRole.USER -> Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            AirWorkspaceSurface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = ext.accentBlueTint,
-                                modifier = Modifier.fillMaxWidth(0.88f).widthIn(max = 520.dp)
-                                    .combinedClickable(onClick = {}, onLongClick = { composerText = item.content })
+                        TimelineRole.USER -> {
+                            var showMessageMenu by remember(item.id) { mutableStateOf(false) }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
                             ) {
-                                AirText(
-                                    text = item.content,
-                                    style = AgentWorkspaceTypography.bodyLarge,
-                                    color = ext.textPrimary,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                                )
+                                Box {
+                                    AirWorkspaceSurface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = ext.accentBlueTint,
+                                        modifier = Modifier.fillMaxWidth(0.85f).widthIn(max = 520.dp)
+                                            .combinedClickable(
+                                                onClick = {},
+                                                onLongClick = { showMessageMenu = true }
+                                            )
+                                    ) {
+                                        AirText(
+                                            text = item.content,
+                                            style = AgentWorkspaceTypography.bodyLarge,
+                                            color = ext.textPrimary,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                                        )
+                                    }
+                                    AirAnchoredPopup(showMessageMenu, { showMessageMenu = false }, "Message actions", alignEnd = true) {
+                                        AirPopupItem("Copy", icon = Icons.Outlined.ContentCopy) {
+                                            clipboard.setText(AnnotatedString(item.content))
+                                            showMessageMenu = false
+                                        }
+                                        if (canRetry && item.content == lastUserPrompt) {
+                                            AirPopupItem("Retry", icon = Icons.Outlined.ArrowForward) {
+                                                showMessageMenu = false
+                                                retryLastPrompt()
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
                         TimelineRole.TOOL -> ToolGroup(block)
 
-                        TimelineRole.ASSISTANT -> AssistantMessageBlock(item)
+                        TimelineRole.ASSISTANT -> AssistantMessageBlock(
+                            entry = item,
+                            canRetry = canRetry,
+                            onRetry = retryLastPrompt
+                        )
 
                         TimelineRole.ERROR -> AirWorkspaceSurface(
                             shape = RoundedCornerShape(14.dp),
@@ -573,12 +600,6 @@ fun AgentWorkspaceScreen(
                                     color = ext.diffDeletedText,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Box(
-                                    Modifier.size(48.dp).clip(CircleShape).clickable { clipboard.setText(AnnotatedString(item.content)) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    AirIcon(Icons.Outlined.ContentCopy, "Copy error details", Modifier.size(14.dp), ext.diffDeletedText)
-                                }
                             }
                         }
 
@@ -742,18 +763,19 @@ fun AgentWorkspaceScreen(
                     Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         AirButton(
                             label = "Deny",
                             onClick = { onApprove(req.id, false) },
                             style = AirButtonStyle.DANGER,
-                            modifier = Modifier.weight(1f).testTag("approval_deny_button")
+                            modifier = Modifier.testTag("approval_deny_button")
                         )
                         AirButton(
-                            label = "Allow once",
+                            label = "Allow",
                             onClick = { onApprove(req.id, true) },
-                            modifier = Modifier.weight(1f).testTag("approval_allow_button")
+                            modifier = Modifier.testTag("approval_allow_button")
                         )
                     }
                 }
@@ -828,15 +850,28 @@ private fun Modifier.verticalScrollable(): Modifier =
 
 @Composable
 private fun ToolGroup(entries: List<ChatTimelineEntity>) {
-    if (entries.size == 1) {
-        ToolExecutionRow(entries.first())
-        return
-    }
     val ext = LocalAirCodeColors.current
     val running = entries.any { !it.isCompleted }
     val failed = entries.count { it.isError }
-    var choice by remember { mutableStateOf<Boolean?>(null) }
-    val expanded = choice ?: running
+    var choice by remember(entries.firstOrNull()?.id) { mutableStateOf(false) }
+    val expanded = choice
+    val labels = entries.map { entry ->
+        when (entry.toolName.orEmpty().lowercase()) {
+            "read" -> "Read file"
+            "write" -> "Write file"
+            "edit" -> "Edit file"
+            "bash" -> "Run command"
+            "find" -> "Find files"
+            "grep" -> "Search files"
+            "ls" -> "List directory"
+            else -> entry.toolName.orEmpty().ifBlank { "Tool" }.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        }
+    }.distinct()
+    val summary = when {
+        labels.isEmpty() -> "tool activity"
+        labels.size == 1 -> labels.first()
+        else -> "${labels.first()} and ${entries.size - 1} more"
+    }
 
     Column(Modifier.fillMaxWidth()) {
         AirWorkspaceSurface(
@@ -846,17 +881,14 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp),
+                modifier = Modifier.heightIn(min = 40.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AirIcon(Icons.Outlined.Layers, null, Modifier.size(16.dp), ext.textSecondary)
+                if (running) AirSpinner(Modifier.size(14.dp), ext.accentBlue)
+                else AirIcon(Icons.Outlined.Layers, null, Modifier.size(16.dp), if (failed > 0) ext.statusDanger else ext.textSecondary)
                 Spacer(Modifier.width(8.dp))
                 AirText(
-                    text = buildString {
-                        append(if (running) "Working through " else "Ran ")
-                        append("${entries.size} steps")
-                        if (failed > 0) append(", $failed failed")
-                    },
+                    text = "Used $summary",
                     style = AgentWorkspaceTypography.bodySmall,
                     color = if (failed > 0) ext.statusDanger else ext.textSecondary,
                     modifier = Modifier.weight(1f)
@@ -870,7 +902,7 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
             }
         }
         AnimatedVisibility(visible = expanded) {
-            Column(Modifier.padding(start = 20.dp)) {
+            Column(Modifier.padding(start = 16.dp)) {
                 entries.forEach { ToolExecutionRow(it) }
             }
         }
@@ -1021,7 +1053,11 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
 }
 
 @Composable
-private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
+private fun AssistantMessageBlock(
+    entry: ChatTimelineEntity,
+    canRetry: Boolean,
+    onRetry: () -> Unit
+) {
     val ext = LocalAirCodeColors.current
     val clipboard = LocalClipboardManager.current
     val platformUriHandler = LocalUriHandler.current
@@ -1076,6 +1112,7 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
         )
     }
     var showThinking by remember { mutableStateOf(false) }
+    var showMessageMenu by remember(entry.id) { mutableStateOf(false) }
     val streamingMarkdownState = rememberStreamingMarkdownState()
     var streamedContent by remember(entry.id) { mutableStateOf("") }
     var streamStateValid by remember(entry.id) { mutableStateOf(true) }
@@ -1092,16 +1129,21 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier.fillMaxWidth().combinedClickable(
+            onClick = {},
+            onLongClick = { showMessageMenu = true }
+        )
+    ) {
         if (entry.thinking.isNotBlank()) {
             AirText(
-                text = if (showThinking) "Hide reasoning" else "View reasoning",
+                text = if (showThinking) "Thought process  ˅" else "Thought process  ›",
                 style = AgentWorkspaceTypography.labelMedium,
-                color = ext.accentBlue,
+                color = ext.textSecondary,
                 modifier = Modifier
                     .clickable(role = Role.Button) { showThinking = !showThinking }
-                    .semantics { contentDescription = if (showThinking) "Hide reasoning" else "View reasoning" }
-                    .padding(vertical = 8.dp)
+                    .semantics { contentDescription = if (showThinking) "Hide thought process" else "Show thought process" }
+                    .padding(vertical = 5.dp)
             )
             AnimatedVisibility(visible = showThinking) {
                 AirWorkspaceSurface(
@@ -1144,13 +1186,18 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
                     )
                 }
 
-                if (entry.isCompleted) {
-                    Box(
-                        Modifier.padding(top = 4.dp).size(48.dp).clip(CircleShape).clickable { clipboard.setText(AnnotatedString(entry.content)) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AirIcon(Icons.Outlined.ContentCopy, "Copy response", Modifier.size(14.dp), ext.textSecondary)
-                    }
+                }
+            }
+        }
+        AirAnchoredPopup(showMessageMenu, { showMessageMenu = false }, "Message actions", alignEnd = true) {
+            AirPopupItem("Copy", icon = Icons.Outlined.ContentCopy) {
+                clipboard.setText(AnnotatedString(entry.content))
+                showMessageMenu = false
+            }
+            if (canRetry) {
+                AirPopupItem("Retry", icon = Icons.Outlined.ArrowForward) {
+                    showMessageMenu = false
+                    onRetry()
                 }
             }
         }
