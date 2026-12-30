@@ -12,7 +12,7 @@ function harness(getPolicy, cwd) {
   const pi = {
     on: (name, handler) => handlers.set(name, handler),
     registerTool: (tool) => tools.set(tool.name, tool),
-    getAllTools: () => ["read", "bash", "edit", "write", "grep", "find", "ls", "custom"],
+    getAllTools: () => ["read", "bash", "edit", "write", "grep", "find", "ls", "custom"].map((name) => ({ name })),
     setActiveTools: (names) => { activeTools = [...names]; },
   };
   createAirCodeExtension(getPolicy)(pi);
