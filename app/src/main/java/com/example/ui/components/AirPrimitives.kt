@@ -118,9 +118,10 @@ private class AirPopupPositionProvider(
         val above = anchorBounds.top - popupContentSize.height - gapPx
         val below = anchorBounds.bottom + gapPx
         val y = when {
-            above >= 0 -> above
             below + popupContentSize.height <= usableBottom -> below
-            else -> 0
+            above >= 0 -> above
+            (usableBottom - anchorBounds.bottom) >= anchorBounds.top -> below
+            else -> above
         }.coerceIn(0, maxY)
         return IntOffset(x, y)
     }
@@ -134,6 +135,7 @@ fun AirAnchoredPopup(
     modifier: Modifier = Modifier,
     alignEnd: Boolean = false,
     maxHeight: androidx.compose.ui.unit.Dp = 460.dp,
+    width: androidx.compose.ui.unit.Dp = 220.dp,
     content: @Composable () -> Unit
 ) {
     if (!expanded) return
@@ -143,8 +145,8 @@ fun AirAnchoredPopup(
     val screenWidth = configuration.screenWidthDp.dp
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val imeBottom = with(density) { imeBottomPx.toDp() }
-    val usableHeight = (configuration.screenHeightDp.dp - imeBottom - 48.dp).coerceAtLeast(180.dp)
-    val popupMaxHeight = minOf(maxHeight, usableHeight)
+    val usableHeight = (configuration.screenHeightDp.dp - imeBottom - 32.dp).coerceAtLeast(120.dp)
+    val popupMaxHeight = minOf(maxHeight, usableHeight * 0.6f)
     var entered by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) { entered = true }
     val scale by animateFloatAsState(if (entered) 1f else 0.96f, animationSpec = tween(150), label = "air-popup-scale")
@@ -158,23 +160,16 @@ fun AirAnchoredPopup(
     ) {
         Box(
             modifier = modifier
-                .widthIn(min = 224.dp, max = (screenWidth - 24.dp).coerceAtLeast(224.dp))
+                .widthIn(min = width, max = minOf(width, screenWidth - 24.dp))
                 .heightIn(max = popupMaxHeight)
                 .graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
-                .shadow(16.dp, RoundedCornerShape(20.dp))
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.raisedSurface)
-                .border(1.dp, colors.hairlineBorder, RoundedCornerShape(20.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .shadow(8.dp, RoundedCornerShape(AirCodeCorners.popup), ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.08f))
+                .clip(RoundedCornerShape(AirCodeCorners.popup))
+                .background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(AirCodeCorners.popup))
+                .padding(horizontal = 8.dp, vertical = 8.dp)
         ) {
-            Column {
-                Box(
-                    Modifier.align(Alignment.CenterHorizontally).size(width = 34.dp, height = 4.dp)
-                        .clip(CircleShape).background(colors.hairlineBorder)
-                )
-                BasicText(title, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp), style = TextStyle(color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { content() }
-            }
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { content() }
         }
     }
 }
@@ -197,21 +192,21 @@ fun AirPopupItem(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
             Image(
                 painter = rememberVectorPainter(icon),
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
                 colorFilter = ColorFilter.tint(if (destructive) colors.statusDanger else colors.textSecondary)
             )
-            androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+            androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            BasicText(label, style = TextStyle(color = if (destructive) colors.statusDanger else colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium))
-            if (description != null) BasicText(description, style = TextStyle(color = colors.textSecondary, fontSize = 11.sp, lineHeight = 15.sp))
+            BasicText(label, style = TextStyle(color = if (destructive) colors.statusDanger else colors.textPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium))
+            if (description != null) BasicText(description, style = TextStyle(color = colors.textSecondary, fontSize = 13.sp, lineHeight = 18.sp))
         }
         if (selected) {
             Image(painter = rememberVectorPainter(Icons.Outlined.Check), contentDescription = "Selected", modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(colors.accentBlue))

@@ -10,13 +10,22 @@ import com.example.data.security.ThemeMode
 data class AirCodeExtendedColors(
     val isDark: Boolean,
     val canvas: Color,
+    val surface: Color,
+    val fill: Color,
+    val border: Color,
+    val text: Color,
+    val textSecondary: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val danger: Color,
+    val success: Color,
+    // Compatibility aliases used by existing components.
     val glassSurface: Color,
     val subtleSurface: Color,
     val raisedSurface: Color,
     val insetSurface: Color,
     val hairlineBorder: Color,
     val textPrimary: Color,
-    val textSecondary: Color,
     val accentBlue: Color,
     val accentBlueTint: Color,
     val diffAddedBg: Color,
@@ -31,13 +40,21 @@ data class AirCodeExtendedColors(
 private val LightExtended = AirCodeExtendedColors(
     isDark = false,
     canvas = LightBackground,
+    surface = LightSurface,
+    fill = LightSurfaceSubtle,
+    border = LightBorder,
+    text = LightTextPrimary,
+    textSecondary = LightTextSecondary,
+    accent = LightAccentBlue,
+    onAccent = LightOnAccent,
+    danger = StatusDanger,
+    success = StatusSuccess,
     glassSurface = LightSurfaceGlass,
     subtleSurface = LightSurfaceSubtle,
-    raisedSurface = Color(0xFFFFFFFF),
-    insetSurface = Color(0xFFE9EEF5),
+    raisedSurface = LightSurface,
+    insetSurface = LightSurfaceSubtle,
     hairlineBorder = LightBorder,
     textPrimary = LightTextPrimary,
-    textSecondary = LightTextSecondary,
     accentBlue = LightAccentBlue,
     accentBlueTint = LightAccentBlueTint,
     diffAddedBg = DiffAddedBgLight,
@@ -52,13 +69,21 @@ private val LightExtended = AirCodeExtendedColors(
 private val DarkExtended = AirCodeExtendedColors(
     isDark = true,
     canvas = DarkBackground,
+    surface = DarkSurface,
+    fill = DarkSurfaceSubtle,
+    border = DarkBorder,
+    text = DarkTextPrimary,
+    textSecondary = DarkTextSecondary,
+    accent = DarkAccentBlue,
+    onAccent = DarkOnAccent,
+    danger = DarkStatusDanger,
+    success = DarkStatusSuccess,
     glassSurface = DarkSurfaceGlass,
     subtleSurface = DarkSurfaceSubtle,
-    raisedSurface = Color(0xFF282E37),
-    insetSurface = Color(0xFF171B21),
-    hairlineBorder = Color(0xFF343B45),
+    raisedSurface = DarkSurface,
+    insetSurface = DarkSurfaceSubtle,
+    hairlineBorder = DarkBorder,
     textPrimary = DarkTextPrimary,
-    textSecondary = DarkTextSecondary,
     accentBlue = DarkAccentBlue,
     accentBlueTint = DarkAccentBlueTint,
     diffAddedBg = DiffAddedBgDark,
@@ -82,6 +107,8 @@ fun AirCodeTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val extended = if (darkTheme) DarkExtended else LightExtended
-    CompositionLocalProvider(LocalAirCodeColors provides extended, content = content)
+    CompositionLocalProvider(
+        LocalAirCodeColors provides if (darkTheme) DarkExtended else LightExtended,
+        content = content
+    )
 }
