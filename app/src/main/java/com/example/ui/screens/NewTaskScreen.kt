@@ -256,7 +256,7 @@ fun NewTaskScreen(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            AnimatedVisibility(
+            this@BoxWithConstraints.AnimatedVisibility(
                 visible = maxHeight >= 160.dp,
                 enter = fadeIn() + slideInVertically { it / 5 },
                 exit = fadeOut() + slideOutVertically { it / 5 }
