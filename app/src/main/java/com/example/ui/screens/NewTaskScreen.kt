@@ -240,8 +240,15 @@ fun NewTaskScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth().widthIn(max = 600.dp)) {
-            AirIconButton(contentDescription = "Close", onClick = onClose, modifier = Modifier.testTag("new_task_close_button")) {
-                AirIcon(Icons.Rounded.Close, "Close", tint = ext.textPrimary)
+            Box(
+                Modifier.size(48.dp).clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onClose)
+                    .testTag("new_task_close_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(ext.fill), contentAlignment = Alignment.Center) {
+                    AirIcon(Icons.Rounded.Close, "Close", modifier = Modifier.size(20.dp), tint = ext.text)
+                }
             }
         }
 
