@@ -24,6 +24,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Stop
@@ -44,7 +46,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
@@ -57,8 +59,8 @@ import com.example.ui.theme.LocalAirCodeColors
 
 enum class AirComposerAction(val label: String) {
     ATTACH_FILE("Attach file"),
-    MENTION_FILE("Mention project file"),
-    SLASH_COMMAND("Slash commands")
+    MENTION_FILE("Mention file"),
+    SLASH_COMMAND("Commands")
 }
 
 data class AirComposerSuggestion(val value: String, val description: String)
@@ -149,7 +151,7 @@ fun AirComposer(
                     BasicText(item.text, style = TextStyle(color = colors.textPrimary, fontSize = 12.sp, lineHeight = 16.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 BasicText("Edit", modifier = Modifier.clickable { onEditQueued(item) }.padding(8.dp), style = TextStyle(color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium))
-                BasicText("×", modifier = Modifier.clickable { onDeleteQueued(item) }.padding(horizontal = 8.dp, vertical = 6.dp), style = TextStyle(color = colors.textSecondary, fontSize = 18.sp))
+                Image(painter = rememberVectorPainter(Icons.Outlined.Close), contentDescription = "Remove queued message", modifier = Modifier.size(36.dp).clip(CircleShape).clickable { onDeleteQueued(item) }.padding(9.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
             }
         }
 
@@ -282,7 +284,7 @@ fun AirComposer(
                 if (attachmentLabels.isNotEmpty()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         attachmentLabels.forEachIndexed { index, label ->
                             Row(
@@ -291,7 +293,7 @@ fun AirComposer(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 BasicText(label, modifier = Modifier.widthIn(max = 150.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = colors.textPrimary, fontSize = 11.sp))
-                                BasicText("×", modifier = Modifier.clickable { onRemoveAttachment(index) }.padding(horizontal = 7.dp), style = TextStyle(color = colors.textSecondary, fontSize = 16.sp))
+                                Image(painter = rememberVectorPainter(Icons.Outlined.Close), contentDescription = "Remove attachment", modifier = Modifier.size(32.dp).clip(CircleShape).clickable { onRemoveAttachment(index) }.padding(8.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
                             }
                         }
                     }
@@ -332,10 +334,10 @@ fun AirComposer(
                     Spacer(Modifier.weight(1f))
                     Box {
                         Box(
-                            modifier = Modifier.clip(CircleShape).clickable { confirmAuto = false; showModes = true }
-                                .background(colors.subtleSurface).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable { confirmAuto = false; showModes = true }
+                                .background(colors.fill).padding(horizontal = 12.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center
-                        ) { BasicText(mode.label, style = TextStyle(color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)) }
+                        ) { BasicText(mode.label, style = TextStyle(color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)) }
                         AirAnchoredPopup(showModes, { showModes = false; confirmAuto = false }, if (confirmAuto) "Confirm Auto mode" else "Agent mode", maxHeight = 360.dp) {
                             if (confirmAuto) {
                                 BasicText("Auto mode can run tools without asking for approval.", modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = TextStyle(color = colors.textSecondary, fontSize = 12.sp, lineHeight = 17.sp))
@@ -354,7 +356,6 @@ fun AirComposer(
                     }
                     Box(
                         modifier = Modifier.size(48.dp).clip(CircleShape)
-                            .background(if (running && value.isBlank() && attachmentLabels.isEmpty()) colors.statusDanger else if (canSend) colors.accentBlue else colors.subtleSurface)
                             .clickable(enabled = if (running && value.isBlank() && attachmentLabels.isEmpty()) true else canSend) {
                                 if (running && value.isBlank() && attachmentLabels.isEmpty()) onStop() else {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -363,12 +364,14 @@ fun AirComposer(
                             },
                         contentAlignment = Alignment.Center
                     ) {
+                        Box(Modifier.size(36.dp).clip(CircleShape).background(if (running && value.isBlank() && attachmentLabels.isEmpty()) colors.statusDanger else if (canSend) colors.accentBlue else colors.fill), contentAlignment = Alignment.Center) {
                         Image(
                             painter = rememberVectorPainter(if (running && value.isBlank() && attachmentLabels.isEmpty()) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward),
                             contentDescription = if (running && value.isBlank() && attachmentLabels.isEmpty()) "Stop" else "Send",
                             modifier = Modifier.size(19.dp),
-                            colorFilter = ColorFilter.tint(if (running && value.isBlank() && attachmentLabels.isEmpty()) Color.White else if (canSend) Color.White else colors.textSecondary)
+                            colorFilter = ColorFilter.tint(if (running && value.isBlank() && attachmentLabels.isEmpty()) Color.White else if (canSend) colors.onAccent else colors.textSecondary)
                         )
+                        }
                     }
                 }
             }
@@ -396,7 +399,7 @@ private fun SelectorChip(
             Spacer(Modifier.width(6.dp))
         }
         BasicText(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium))
-        if (!readOnly) BasicText("⌄", style = TextStyle(color = colors.textSecondary, fontSize = 13.sp))
+        if (!readOnly) Image(painter = rememberVectorPainter(Icons.Outlined.KeyboardArrowDown), contentDescription = null, modifier = Modifier.size(16.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
     }
 }
 
@@ -406,4 +409,116 @@ private fun ComposerIconButton(label: String, onClick: () -> Unit, content: @Com
         modifier = Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) { content() }
+}
+
+
+/**
+ * Compact chat composer. It expands on focus and reveals the project/model
+ * selectors and the full message controls without nesting a second surface.
+ */
+@Composable
+fun AirSlimComposer(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    projectLabel: String,
+    modelLabel: String,
+    onProjectClick: () -> Unit,
+    onModelClick: () -> Unit,
+    modeLabel: String,
+    onModeClick: () -> Unit,
+    onAddClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "Ask anything",
+    running: Boolean = false
+) {
+    val colors = LocalAirCodeColors.current
+    val haptic = LocalHapticFeedback.current
+    var focused by remember { mutableStateOf(false) }
+    val canSend = value.isNotBlank()
+    val expanded = focused
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (expanded) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f)) {
+                    AirChip(projectLabel, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Outlined.Folder, showChevron = true, onClick = onProjectClick)
+                }
+                Box(Modifier.weight(1f)) {
+                    AirChip(modelLabel, modifier = Modifier.fillMaxWidth(), showChevron = true, onClick = onModelClick)
+                }
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(if (expanded) 22.dp else 26.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(if (expanded) 22.dp else 26.dp))
+                .padding(horizontal = 12.dp, vertical = if (expanded) 12.dp else 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = !expanded,
+                maxLines = if (expanded) 6 else 1,
+                textStyle = TextStyle(color = colors.text, fontSize = 15.sp, lineHeight = 22.sp),
+                cursorBrush = SolidColor(colors.accent),
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(min = if (expanded) 48.dp else 44.dp, max = if (expanded) 126.dp else 44.dp)
+                    .onFocusChanged { focused = it.isFocused }
+                    .verticalScroll(rememberScrollState()),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) BasicText(placeholder, style = TextStyle(color = colors.textSecondary, fontSize = 15.sp, lineHeight = 22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        inner()
+                    }
+                }
+            )
+            if (expanded) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ComposerIconButton("Add", onClick = onAddClick) {
+                        Box(Modifier.size(36.dp).clip(CircleShape).background(colors.fill), contentAlignment = Alignment.Center) {
+                            Image(painter = rememberVectorPainter(Icons.Rounded.Add), contentDescription = "Add", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(colors.text))
+                        }
+                    }
+                    Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.clip(CircleShape).background(colors.fill).clickable(onClick = onModeClick).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            BasicText(modeLabel, style = TextStyle(color = colors.text, fontSize = 13.sp, lineHeight = 18.sp))
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    ComposerIconButton(if (running && !canSend) "Stop" else "Send", onClick = {
+                        if (running && !canSend) onStop() else {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSend()
+                        }
+                    }) {
+                        Box(Modifier.size(36.dp).clip(CircleShape).background(if (running && !canSend) colors.danger else if (canSend) colors.accent else colors.fill), contentAlignment = Alignment.Center) {
+                            Image(painter = rememberVectorPainter(if (running && !canSend) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward), contentDescription = if (running && !canSend) "Stop" else "Send", modifier = Modifier.size(19.dp), colorFilter = ColorFilter.tint(if (canSend) colors.onAccent else if (running) Color.White else colors.textSecondary))
+                        }
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(if (canSend) colors.accent else colors.fill).clickable(enabled = canSend) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSend()
+                    }, contentAlignment = Alignment.Center) {
+                        Image(painter = rememberVectorPainter(Icons.Rounded.ArrowUpward), contentDescription = "Send", modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(if (canSend) colors.onAccent else colors.textSecondary))
+                    }
+                }
+            }
+        }
+    }
 }
