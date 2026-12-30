@@ -499,13 +499,13 @@ fun AgentWorkspaceScreen(
                 }
                 AirAnchoredPopup(showMenu, { showMenu = false }, "Conversation", alignEnd = true, maxHeight = 460.dp) {
                     AirText("Project tools", style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary, modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp))
-                    AirPopupItem("Subagents", icon = Icons.Outlined.Layers) { showMenu = false; onOpenSubagents() }
                     if (project != null) {
                         AirPopupItem("Files", icon = Icons.Outlined.Folder) { showMenu = false; onOpenExplorer(project.id) }
                         AirPopupItem("Editor", icon = Icons.Outlined.Code) { showMenu = false; onOpenEditor(project.id) }
                         AirPopupItem("Review changes", icon = Icons.Outlined.CompareArrows) { showMenu = false; onOpenReviewChanges(project.id) }
                         AirPopupItem("Terminal", icon = Icons.Outlined.Terminal) { showMenu = false; onOpenTerminal(project.id) }
                     }
+                    AirPopupItem("Subagents", icon = Icons.Outlined.Layers) { showMenu = false; onOpenSubagents() }
                     AirText("Conversation", style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary, modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 4.dp))
                     AirPopupItem(if (task?.isPinned == true) "Unpin" else "Pin", icon = Icons.Outlined.PushPin) { showMenu = false; onTogglePin() }
                     AirPopupItem("Rename", icon = Icons.Outlined.Edit) { showMenu = false; renameTitle = task?.title.orEmpty(); showRenameDialog = true }
@@ -873,6 +873,18 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
         entries.size == 1 -> labels.first()
         else -> "${labels.first()} and ${entries.size - 1} more"
     }
+    val activeTool = entries.lastOrNull { !it.isCompleted }?.let { entry ->
+        when (entry.toolName.orEmpty().lowercase()) {
+            "read" -> "Read file"
+            "write" -> "Write file"
+            "edit" -> "Edit file"
+            "bash" -> "Run command"
+            "find" -> "Find files"
+            "grep" -> "Search files"
+            "ls" -> "List directory"
+            else -> entry.toolName.orEmpty().ifBlank { "Tool" }.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        }
+    }
 
     Column(Modifier.fillMaxWidth()) {
         AirWorkspaceSurface(
@@ -889,7 +901,7 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
                 else AirIcon(Icons.Outlined.Layers, null, Modifier.size(16.dp), if (failed > 0) ext.statusDanger else ext.textSecondary)
                 Spacer(Modifier.width(8.dp))
                 AirText(
-                    text = "Used $summary",
+                    text = if (running) "Running ${activeTool ?: summary}" else "Used $summary",
                     style = AgentWorkspaceTypography.bodySmall,
                     color = if (failed > 0) ext.statusDanger else ext.textSecondary,
                     modifier = Modifier.weight(1f)
