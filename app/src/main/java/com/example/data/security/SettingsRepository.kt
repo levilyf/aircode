@@ -100,7 +100,14 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun updateComposerMode(mode: ComposerMode) {
-        context.settingsDataStore.edit { it[Keys.COMPOSER_MODE] = mode.name }
+        context.settingsDataStore.edit {
+            it[Keys.COMPOSER_MODE] = mode.name
+            it[Keys.APPROVAL_POLICY] = when (mode) {
+                ComposerMode.ASK, ComposerMode.PLAN -> ApprovalPolicy.ASK_ALL
+                ComposerMode.AUTO_EDIT -> ApprovalPolicy.ASK_BASH
+                ComposerMode.AUTO -> ApprovalPolicy.AUTO_ALL
+            }.name
+        }
     }
 
     suspend fun updateApprovalPolicy(policy: ApprovalPolicy) {
