@@ -81,7 +81,6 @@ import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirCodeMark
 import com.example.ui.components.AirIconButton
 import com.example.ui.theme.LocalAirCodeColors
-import java.util.Calendar
 
 
 private object NewTaskTypography {
@@ -128,26 +127,6 @@ private fun EntrySurface(
     ) {
         content()
     }
-}
-
-private val SUBTITLES = listOf(
-    "What should we work on?",
-    "What are we building today?",
-    "What needs fixing today?",
-    "Got something in mind?"
-)
-
-private val HINTS = listOf(
-    "Describe a task or ask a question",
-    "What should I build?",
-    "Describe the bug you\u2019re chasing"
-)
-
-private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-    in 5..11 -> "Good morning"
-    in 12..16 -> "Good afternoon"
-    in 17..20 -> "Good evening"
-    else -> "Working late"
 }
 
 @Composable
