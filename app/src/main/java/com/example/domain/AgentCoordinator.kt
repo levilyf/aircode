@@ -572,7 +572,11 @@ class AgentCoordinator(
             ComposerMode.AUTO_EDIT -> ApprovalPolicy.ASK_BASH
             ComposerMode.AUTO -> ApprovalPolicy.AUTO_ALL
         }
-        agentRuntime.setApprovalPolicy(effectivePolicy)
+        if (settings.composerMode == ComposerMode.PLAN) {
+            agentRuntime.setPlanMode(true)
+        } else {
+            agentRuntime.setApprovalPolicy(effectivePolicy)
+        }
 
         val cred = creds[task.providerId]
         if (cred == null || (cred.apiKey.isBlank() && task.providerId != "openai-compatible")) {
