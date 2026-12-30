@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -136,14 +137,6 @@ fun HomeScreen(
     var renameTitle by remember { mutableStateOf("") }
     val query = searchQuery
     var sort by rememberSaveable { mutableStateOf(HomeSort.UPDATED) }
-    val selectedProject = selectedWorkspaceId?.let { projectMap[it] }
-    val homeAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val project = selectedProject
-        if (uri != null && project != null) {
-            onImportFile(project, uri)
-            homeAttachment = uri.lastPathSegment?.substringAfterLast('/') ?: "Attached file"
-        }
-    }
     val workspaceName = selectedWorkspaceId?.let { projectMap[it]?.name } ?: "All workspaces"
 
     // One flat list, pinned first. Search matches titles only.
@@ -494,41 +487,16 @@ private fun ConversationRow(
             AirIconButton("More options", { menu = true }, modifier = Modifier.testTag("pin_task_${task.id}")) {
                 Image(painter = rememberVectorPainter(Icons.Outlined.MoreVert), contentDescription = "More options", colorFilter = ColorFilter.tint(ext.textSecondary))
             }
-            if (menu) {
-                Popup(alignment = Alignment.TopEnd, onDismissRequest = { menu = false }, properties = PopupProperties(focusable = true)) {
-                    Column(
-                        modifier = Modifier.padding(4.dp).width(208.dp)
-                            .clip(RoundedCornerShape(AirCodeCorners.card)).background(ext.raisedSurface)
-                            .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp))
-                            .padding(vertical = 6.dp)
-                    ) {
-                        ConversationMenuItem("Rename") { menu = false; onRename() }
-                        ConversationMenuItem(if (task.isPinned) "Unpin" else "Pin") { menu = false; onTogglePin() }
-                        ConversationMenuItem("Archive") { menu = false; onArchive() }
-                        ConversationMenuItem("Delete", destructive = true) { menu = false; onDelete() }
-                    }
-                }
+            AirAnchoredPopup(menu, { menu = false }, "Conversation", alignEnd = true, maxHeight = 300.dp) {
+                AirPopupItem("Rename") { menu = false; onRename() }
+                AirPopupItem(if (task.isPinned) "Unpin" else "Pin") { menu = false; onTogglePin() }
+                AirPopupItem("Archive") { menu = false; onArchive() }
+                AirPopupItem("Delete", icon = Icons.Outlined.Delete, destructive = true) { menu = false; onDelete() }
             }
         }
     }
 }
 
-
-@Composable
-private fun ConversationMenuItem(
-    label: String,
-    destructive: Boolean = false,
-    onClick: () -> Unit
-) {
-    val colors = LocalAirCodeColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        AirText(label, color = if (destructive) colors.statusDanger else colors.textPrimary)
-    }
-}
 
 @Composable
 private fun HomeActionDialog(
