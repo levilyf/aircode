@@ -17,6 +17,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MoreVert
@@ -132,6 +134,7 @@ fun HomeScreen(
     val ext = LocalAirCodeColors.current
     val projectMap = remember(projects) { projects.associateBy { it.id } }
     var workspaceSheet by remember { mutableStateOf(false) }
+    var filterSheet by remember { mutableStateOf(false) }
     var sortSheet by remember { mutableStateOf(false) }
     var taskToRename by remember { mutableStateOf<AgentTaskEntity?>(null) }
     var taskToDelete by remember { mutableStateOf<AgentTaskEntity?>(null) }
@@ -152,10 +155,12 @@ fun HomeScreen(
         }
         bySort.sortedByDescending { it.isPinned }
     }
-    val needsApproval = remember(shown) { shown.filter { it.status == TaskStatus.WAITING_APPROVAL } }
-    val running = remember(shown) { shown.filter { it.status == TaskStatus.RUNNING } }
-    val finished = remember(shown) {
-        shown.filter { it.status != TaskStatus.WAITING_APPROVAL && it.status != TaskStatus.RUNNING }
+    val pinned = remember(shown) { shown.filter { it.isPinned } }
+    val unpinned = remember(shown) { shown.filterNot { it.isPinned } }
+    val needsApproval = remember(unpinned) { unpinned.filter { it.status == TaskStatus.WAITING_APPROVAL } }
+    val running = remember(unpinned) { unpinned.filter { it.status == TaskStatus.RUNNING } }
+    val finished = remember(unpinned) {
+        unpinned.filter { it.status != TaskStatus.WAITING_APPROVAL && it.status != TaskStatus.RUNNING }
     }
 
     Box(
@@ -174,7 +179,7 @@ fun HomeScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AirCodeMark(size = 36.dp)
+                AirCodeMark(size = 28.dp)
                 Spacer(Modifier.width(AirCodeSpace.x2))
                 Box(Modifier.weight(1f)) {
                     AirSelectorPill(
@@ -192,19 +197,15 @@ fun HomeScreen(
                     }
                 }
                 Box {
-                    AirIconButton("Sort and search", { sortSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
-                        Image(painter = rememberVectorPainter(Icons.Outlined.FilterList), contentDescription = "Sort and search", colorFilter = ColorFilter.tint(ext.textPrimary))
+                    AirIconButton("Filter conversations", { filterSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
+                        Image(painter = rememberVectorPainter(Icons.Outlined.FilterList), contentDescription = "Filter conversations", colorFilter = ColorFilter.tint(ext.textPrimary))
                     }
-                    AirAnchoredPopup(sortSheet, { sortSheet = false; onSearchQueryChange("") }, "Sort and search", alignEnd = true, maxHeight = 460.dp) {
-                        AirSearchField(query, onSearchQueryChange, "Search titles")
-                        if (query.isNotBlank()) {
-                            shown.forEach { task ->
-                                AirPopupItem(task.title) { sortSheet = false; onSearchQueryChange(""); onOpenTask(task.id) }
+                    AirAnchoredPopup(filterSheet, { filterSheet = false }, "Filter conversations", alignEnd = true, maxHeight = 360.dp) {
+                        TaskFilter.entries.forEach { option ->
+                            AirPopupItem(option.label, selected = option == activeFilter) {
+                                onSelectFilter(option)
+                                filterSheet = false
                             }
-                            if (shown.isEmpty()) AirText("No titles match", color = ext.textSecondary)
-                        }
-                        HomeSort.entries.forEach { option ->
-                            AirPopupItem(option.label, selected = option == sort) { sort = option }
                         }
                     }
                 }
@@ -244,63 +245,48 @@ fun HomeScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(RoundedCornerShape(AirCodeCorners.sheet))
-                                    .background(ext.subtleSurface)
-                                    .border(1.dp, ext.hairlineBorder, RoundedCornerShape(AirCodeCorners.sheet)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = rememberVectorPainter(Icons.Outlined.Folder),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(28.dp),
-                                    colorFilter = ColorFilter.tint(ext.textSecondary)
-                                )
-                            }
-                            Spacer(Modifier.height(AirCodeSpace.x6))
+                            AirCodeMark(size = 48.dp)
+                            Spacer(Modifier.height(24.dp))
                             AirText(
-                                when {
-                                    query.isNotBlank() -> "No titles match"
-                                    selectedWorkspaceId != null -> "This workspace is empty"
-                                    else -> "No conversations yet"
-                                },
+                                if (query.isNotBlank()) "No conversations found" else "No conversations yet",
                                 color = ext.textPrimary,
                                 style = AirCodeType.heading,
                                 textAlign = TextAlign.Center
                             )
-                            Spacer(Modifier.height(AirCodeSpace.x2))
+                            Spacer(Modifier.height(8.dp))
                             AirText(
-                                if (query.isNotBlank()) "Try a different search term." else "Start a conversation to give your workspace some momentum.",
-                                style = AirCodeType.body.copy(color = ext.textSecondary, textAlign = TextAlign.Center)
+                                if (query.isNotBlank()) "Try a different search." else "Start a conversation to get things moving.",
+                                style = AirCodeType.secondary.copy(color = ext.textSecondary),
+                                textAlign = TextAlign.Center
                             )
-                            if (query.isBlank()) {
-                                Spacer(Modifier.height(20.dp))
-                                AirButton("New conversation", { onOpenNewTask("") }, modifier = Modifier.testTag("home_empty_create_button"))
-                            }
                         }
+                    }
+                }
+                if (pinned.isNotEmpty()) {
+                    item(key = "section_pinned") {
+                        HomeSectionLabel("Pinned")
+                    }
+                    items(pinned, key = { it.id }) { task ->
+                        ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
+                            { onOpenTask(task.id) }, { onTogglePin(task) },
+                            { taskToRename = task; renameTitle = task.title },
+                            { onArchiveTask(task) }, { taskToDelete = task })
                     }
                 }
                 if (needsApproval.isNotEmpty()) {
                     item(key = "section_needs_approval") {
                         AirText(
-                            "Needs approval",
+                            "Needs you",
                             modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = AirCodeSpace.x6, bottom = AirCodeSpace.x1),
                             color = ext.textSecondary,
                             style = AirCodeType.small
                         )
                     }
                     items(needsApproval, key = { it.id }) { task ->
-                    ConversationRow(
-                        task = task,
-                        projectName = projectMap[task.projectId]?.name ?: "No project",
-                        onClick = { onOpenTask(task.id) },
-                        onTogglePin = { onTogglePin(task) },
-                        onRename = { taskToRename = task; renameTitle = task.title },
-                        onArchive = { onArchiveTask(task) },
-                        onDelete = { taskToDelete = task }
-                    )
+                        ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
+                            { onOpenTask(task.id) }, { onTogglePin(task) },
+                            { taskToRename = task; renameTitle = task.title },
+                            { onArchiveTask(task) }, { taskToDelete = task })
                     }
                 }
                 if (running.isNotEmpty()) {
@@ -313,15 +299,10 @@ fun HomeScreen(
                         )
                     }
                     items(running, key = { it.id }) { task ->
-                    ConversationRow(
-                        task = task,
-                        projectName = projectMap[task.projectId]?.name ?: "No project",
-                        onClick = { onOpenTask(task.id) },
-                        onTogglePin = { onTogglePin(task) },
-                        onRename = { taskToRename = task; renameTitle = task.title },
-                        onArchive = { onArchiveTask(task) },
-                        onDelete = { taskToDelete = task }
-                    )
+                        ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
+                            { onOpenTask(task.id) }, { onTogglePin(task) },
+                            { taskToRename = task; renameTitle = task.title },
+                            { onArchiveTask(task) }, { taskToDelete = task })
                     }
                 }
                 if (finished.isNotEmpty()) {
@@ -334,43 +315,51 @@ fun HomeScreen(
                         )
                     }
                     items(finished, key = { it.id }) { task ->
-                    ConversationRow(
-                        task = task,
-                        projectName = projectMap[task.projectId]?.name ?: "No project",
-                        onClick = { onOpenTask(task.id) },
-                        onTogglePin = { onTogglePin(task) },
-                        onRename = { taskToRename = task; renameTitle = task.title },
-                        onArchive = { onArchiveTask(task) },
-                        onDelete = { taskToDelete = task }
-                    )
+                        ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
+                            { onOpenTask(task.id) }, { onTogglePin(task) },
+                            { taskToRename = task; renameTitle = task.title },
+                            { onArchiveTask(task) }, { taskToDelete = task })
                     }
                 }
             }
 
-            AirComposer(
-                value = "",
-                onValueChange = {},
-                modelLabel = modelLabel.substringAfterLast("/").take(28),
-                mode = composerMode,
-                onModeChange = onUpdateComposerMode,
-                onApprovePlan = onApprovePlan,
-                onModelClick = onOpenSettings,
-                onAction = {},
-                onSend = {},
-                onStop = {},
-                placeholder = "Start a new conversation...",
-                projectLabel = workspaceName,
-                onProjectClick = {},
-                projectOptions = listOf(AirComposerProjectOption(null, "All workspaces")) + projects.map { AirComposerProjectOption(it.id, it.name) },
-                projectNoneLabel = "All workspaces",
-                selectedProjectId = selectedWorkspaceId,
-                onSelectProject = onSelectWorkspaceFilter,
-                onCreateProject = onOpenProjects,
-                onCloneProject = onOpenProjects,
-                entryOnly = true,
-                onEntryClick = { onOpenNewTask("") },
-                modifier = Modifier.fillMaxWidth().testTag("home_quick_prompt")
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).height(52.dp)
+                        .clip(CircleShape)
+                        .background(ext.surface)
+                        .border(1.dp, ext.border, CircleShape)
+                        .clickable(role = Role.Button, onClick = { onOpenNewTask("") })
+                        .padding(horizontal = 16.dp)
+                        .testTag("home_quick_prompt"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        painter = rememberVectorPainter(Icons.Outlined.Add),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        colorFilter = ColorFilter.tint(ext.textSecondary)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    AirText("Ask anything", color = ext.textSecondary)
+                }
+                AirIconButton("Search conversations", { sortSheet = true }, modifier = Modifier.size(52.dp).testTag("home_search_button")) {
+                    Image(painter = rememberVectorPainter(Icons.Outlined.Search), contentDescription = "Search conversations", colorFilter = ColorFilter.tint(ext.textPrimary))
+                }
+                AirAnchoredPopup(sortSheet, { sortSheet = false; onSearchQueryChange("") }, "Search conversations", alignEnd = true, width = 300.dp, maxHeight = 460.dp) {
+                    AirSearchField(query, onSearchQueryChange, "Search conversations")
+                    if (query.isNotBlank()) {
+                        shown.forEach { task ->
+                            AirPopupItem(task.title) { sortSheet = false; onSearchQueryChange(""); onOpenTask(task.id) }
+                        }
+                        if (shown.isEmpty()) AirText("No conversations found", color = ext.textSecondary)
+                    }
+                }
+            }
         }
     }
 
@@ -440,6 +429,17 @@ private fun AirSearchField(value: String, onValueChange: (String) -> Unit, place
 }
 
 @Composable
+private fun HomeSectionLabel(label: String) {
+    val colors = LocalAirCodeColors.current
+    AirText(
+        label,
+        modifier = Modifier.fillMaxWidth().padding(start = 0.dp, top = 16.dp, bottom = 4.dp),
+        color = colors.textSecondary,
+        style = AirCodeType.sectionLabel
+    )
+}
+
+@Composable
 private fun ConversationRow(
     task: AgentTaskEntity,
     projectName: String,
@@ -451,56 +451,57 @@ private fun ConversationRow(
 ) {
     val ext = LocalAirCodeColors.current
     var menu by remember { mutableStateOf(false) }
-    val status = when (task.status) {
-        TaskStatus.RUNNING -> "running"
-        TaskStatus.WAITING_APPROVAL -> "needs approval"
-        TaskStatus.FAILED -> "failed"
-        else -> formatRelativeTime(task.updatedAt)
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 64.dp)
-            .padding(horizontal = 10.dp)
-            .testTag("task_row_${task.id}"),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-            AirText(task.title, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (task.status == TaskStatus.RUNNING) {
-                    androidx.compose.foundation.Canvas(Modifier.size(14.dp)) {
-                        drawArc(ext.accentBlue, -90f, 260f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
-                    }
-                } else {
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = onClick,
+                    onLongClick = { menu = true }
+                )
+                .padding(horizontal = 4.dp)
+                .testTag("task_row_${task.id}"),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                AirText(task.title, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
-                        painter = rememberVectorPainter(if (task.isPinned) Icons.Outlined.PushPin else Icons.Outlined.Folder),
+                        painter = rememberVectorPainter(Icons.Outlined.Folder),
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(14.dp),
                         colorFilter = ColorFilter.tint(ext.textSecondary)
                     )
+                    Spacer(Modifier.width(6.dp))
+                    AirText(
+                        projectName,
+                        style = AirCodeType.secondary.copy(color = ext.textSecondary),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Spacer(Modifier.width(6.dp))
-                AirText(
-                    "$projectName, $status",
-                    style = TextStyle(color = ext.textSecondary, fontSize = AirCodeType.body.fontSize, lineHeight = AirCodeType.body.lineHeight),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            }
+            Spacer(Modifier.width(8.dp))
+            when (task.status) {
+                TaskStatus.RUNNING -> androidx.compose.foundation.Canvas(Modifier.size(14.dp)) {
+                    drawArc(ext.accent, -90f, 260f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                }
+                TaskStatus.WAITING_APPROVAL -> Box(Modifier.size(8.dp).clip(CircleShape).background(ext.accent))
+                else -> AirText(
+                    formatRelativeTime(task.updatedAt),
+                    style = AirCodeType.secondary.copy(color = ext.textSecondary),
+                    maxLines = 1
                 )
             }
         }
-        Box {
-            AirIconButton("More options", { menu = true }, modifier = Modifier.testTag("pin_task_${task.id}")) {
-                Image(painter = rememberVectorPainter(Icons.Outlined.MoreVert), contentDescription = "More options", colorFilter = ColorFilter.tint(ext.textSecondary))
-            }
-            AirAnchoredPopup(menu, { menu = false }, "Conversation", alignEnd = true, maxHeight = 300.dp) {
-                AirPopupItem("Rename") { menu = false; onRename() }
-                AirPopupItem(if (task.isPinned) "Unpin" else "Pin") { menu = false; onTogglePin() }
-                AirPopupItem("Archive") { menu = false; onArchive() }
-                AirPopupItem("Delete", icon = Icons.Outlined.Delete, destructive = true) { menu = false; onDelete() }
-            }
+        AirAnchoredPopup(menu, { menu = false }, "Conversation actions", alignEnd = true, maxHeight = 240.dp) {
+            AirPopupItem("Rename") { menu = false; onRename() }
+            AirPopupItem(if (task.isPinned) "Unpin" else "Pin") { menu = false; onTogglePin() }
+            AirPopupItem("Archive") { menu = false; onArchive() }
+            AirPopupItem("Delete", icon = Icons.Outlined.Delete, destructive = true) { menu = false; onDelete() }
         }
     }
 }
