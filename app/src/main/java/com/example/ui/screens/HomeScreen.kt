@@ -79,7 +79,7 @@ import com.example.data.local.ProjectEntity
 import com.example.data.local.TaskStatus
 import com.example.data.security.ComposerMode
 import com.example.ui.TaskFilter
-import com.example.ui.components.AirComposer
+import com.example.ui.components.AirChip
 import com.example.ui.components.AirComposerProjectOption
 import com.example.ui.components.AirAnchoredPopup
 import com.example.ui.components.AirPopupItem
@@ -182,11 +182,11 @@ fun HomeScreen(
                 AirCodeMark(size = 28.dp)
                 Spacer(Modifier.width(AirCodeSpace.x2))
                 Box(Modifier.weight(1f).widthIn(max = 220.dp)) {
-                    AirSelectorPill(
+                    AirChip(
                         label = workspaceName,
-                        onClick = { workspaceSheet = true },
-                        modifier = Modifier.testTag("home_workspace_selector"),
-                        trailing = { Image(painter = rememberVectorPainter(Icons.Outlined.KeyboardArrowDown), contentDescription = null, modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(ext.textSecondary)) }
+                        modifier = Modifier.fillMaxWidth().testTag("home_workspace_selector"),
+                        showChevron = true,
+                        onClick = { workspaceSheet = true }
                     )
                     AirAnchoredPopup(workspaceSheet, { workspaceSheet = false }, "Workspace", maxHeight = 420.dp) {
                         AirPopupItem("All workspaces", selectedWorkspaceId == null) { onSelectWorkspaceFilter(null); workspaceSheet = false }
@@ -196,9 +196,13 @@ fun HomeScreen(
                         AirPopupItem("Add or clone a project") { workspaceSheet = false; onOpenProjects() }
                     }
                 }
-                Box {
-                    AirIconButton("Filter conversations", { filterSheet = true }, modifier = Modifier.testTag("home_filter_button")) {
-                        Image(painter = rememberVectorPainter(Icons.Outlined.FilterList), contentDescription = "Filter conversations", colorFilter = ColorFilter.tint(ext.textPrimary))
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape).background(ext.fill)
+                            .clickable(role = Role.Button, onClick = { filterSheet = true }),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(painter = rememberVectorPainter(Icons.Outlined.FilterList), contentDescription = "Filter conversations", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(ext.text))
                     }
                     AirAnchoredPopup(filterSheet, { filterSheet = false }, "Filter conversations", alignEnd = true, maxHeight = 360.dp) {
                         TaskFilter.entries.forEach { option ->
@@ -209,8 +213,13 @@ fun HomeScreen(
                         }
                     }
                 }
-                AirIconButton("Profile", onOpenProfile) {
-                    Image(painter = rememberVectorPainter(Icons.Outlined.Person), contentDescription = "Profile", colorFilter = ColorFilter.tint(ext.textPrimary))
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onOpenProfile),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(ext.fill), contentAlignment = Alignment.Center) {
+                        Image(painter = rememberVectorPainter(Icons.Outlined.Person), contentDescription = "Profile", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(ext.text))
+                    }
                 }
             }
 
@@ -347,8 +356,13 @@ fun HomeScreen(
                     Spacer(Modifier.width(12.dp))
                     AirText("Ask anything", color = ext.textSecondary)
                 }
-                AirIconButton("Search conversations", { sortSheet = true }, modifier = Modifier.size(52.dp).testTag("home_search_button")) {
-                    Image(painter = rememberVectorPainter(Icons.Outlined.Search), contentDescription = "Search conversations", colorFilter = ColorFilter.tint(ext.textPrimary))
+                Box(
+                    Modifier.size(52.dp).clip(CircleShape).background(ext.fill)
+                        .clickable(role = Role.Button, onClick = { sortSheet = true })
+                        .testTag("home_search_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(painter = rememberVectorPainter(Icons.Outlined.Search), contentDescription = "Search conversations", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(ext.text))
                 }
                 AirAnchoredPopup(sortSheet, { sortSheet = false; onSearchQueryChange("") }, "Search conversations", alignEnd = true, width = 300.dp, maxHeight = 460.dp) {
                     AirSearchField(query, onSearchQueryChange, "Search conversations")
