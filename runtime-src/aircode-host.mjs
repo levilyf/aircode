@@ -176,7 +176,7 @@ async function openOrCreateSession({ cwd, sessionFile, newSession = false, provi
 
   const settingsManager = SettingsManager.create(currentCwd, agentDir);
   if (fs.existsSync("/system/bin/sh")) {
-    settingsManager.set("shellPath", "/system/bin/sh");
+    settingsManager.setShellPath("/system/bin/sh");
   }
 
   const sessionDir = path.join(agentDir, "sessions");
@@ -257,7 +257,11 @@ async function handleCommand(cmd) {
         return;
       }
       case "set_approval_policy": {
-        approvalPolicy = cmd.policy || "ask_bash";
+        const requestedPolicy = cmd.policy || "ask_bash";
+        if (!["ask_bash", "ask_all", "auto_all", "plan"].includes(requestedPolicy)) {
+          throw new Error("Unsupported approval policy: " + requestedPolicy);
+        }
+        approvalPolicy = requestedPolicy;
         sendResponse(id, type, true, { policy: approvalPolicy });
         return;
       }
@@ -323,8 +327,11 @@ async function handleCommand(cmd) {
       case "prompt": {
         if (!currentSession) throw new Error("No active session");
         sendResponse(id, type, true);
+        const promptMessage = approvalPolicy === "plan"
+          ? "You are in PLAN MODE. Inspect the project, understand the requested change, and return a concrete implementation plan. Do not modify files, run commands, or perform implementation. Ask clarifying questions only when essential.\\n\\nUser request:\\n" + cmd.message
+          : cmd.message;
         currentSession
-          .prompt(cmd.message, {
+          .prompt(promptMessage, {
             images: cmd.images,
             streamingBehavior: cmd.streamingBehavior,
           })
