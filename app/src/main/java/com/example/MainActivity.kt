@@ -141,6 +141,9 @@ fun AirCodeAppRoot(
                     val searchQuery by vm.homeSearchQuery.collectAsStateWithLifecycle()
                     val workspaceFilterId by vm.workspaceFilterProjectId.collectAsStateWithLifecycle()
                     val credentials by vm.credentials.collectAsStateWithLifecycle()
+                    val projectLoad by vm.projectsLoadState.collectAsStateWithLifecycle()
+                    val taskLoad by vm.tasksLoadState.collectAsStateWithLifecycle()
+                    val homeLoadError = projectLoad.error ?: taskLoad.error
                     HomeScreen(
                         tasks = filteredTasks,
                         projects = projects,
@@ -187,7 +190,10 @@ fun AirCodeAppRoot(
                             navController.navigate(AirCodeRoute.Settings) {
                                 launchSingleTop = true
                             }
-                        }
+                        },
+                        isLoading = projectLoad.isLoading || taskLoad.isLoading,
+                        loadError = homeLoadError,
+                        onRetryLoad = vm::retryHomeData
                     )
                 }
 
@@ -309,6 +315,9 @@ fun AirCodeAppRoot(
                     val projects by vm.projects.collectAsStateWithLifecycle()
                     val credentials by vm.credentials.collectAsStateWithLifecycle()
                     val availableModels by vm.availableModels.collectAsStateWithLifecycle()
+                    val projectLoad by vm.projectsLoadState.collectAsStateWithLifecycle()
+                    val credentialLoad by vm.credentialsLoadState.collectAsStateWithLifecycle()
+                    val entryLoadError = projectLoad.error ?: credentialLoad.error
                     val route = entry.toRoute<AirCodeRoute.NewTask>()
                     NewTaskScreen(
                         initialPrompt = route.initialPrompt,
@@ -338,7 +347,10 @@ fun AirCodeAppRoot(
                                 }
                             }
                         },
-                        onClose = { navController.popBackStack() }
+                        onClose = { navController.popBackStack() },
+                        dataLoading = projectLoad.isLoading || credentialLoad.isLoading,
+                        dataError = entryLoadError,
+                        onRetryData = vm::retryAgentEntryData
                     )
                 }
 
