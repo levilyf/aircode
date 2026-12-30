@@ -493,49 +493,20 @@ fun AgentWorkspaceScreen(
                 ) {
                     AirIcon(Icons.Rounded.MoreVert, null, tint = ext.textPrimary)
                 }
-                if (showMenu) {
-                    Dialog(onDismissRequest = { showMenu = false }) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(ext.raisedSurface)
-                                .padding(vertical = 8.dp)
-                        ) {
-                            @Composable
-                            fun entry(label: String, icon: ImageVector, danger: Boolean = false, action: () -> Unit) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .clickable {
-                                            showMenu = false
-                                            action()
-                                        }
-                                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AirIcon(icon, null, Modifier.size(18.dp), if (danger) ext.statusDanger else ext.textSecondary)
-                                    Spacer(Modifier.width(12.dp))
-                                    AirText(label, color = if (danger) ext.statusDanger else ext.textPrimary)
-                                }
-                            }
-                            entry("Subagents", Icons.Outlined.Layers) { onOpenSubagents() }
-                            if (project != null) {
-                                entry("Files", Icons.Outlined.Folder) { onOpenExplorer(project.id) }
-                                entry("Editor", Icons.Outlined.Code) { onOpenEditor(project.id) }
-                                entry("Review changes", Icons.Outlined.CompareArrows) { onOpenReviewChanges(project.id) }
-                                entry("Open Terminal", Icons.Outlined.Terminal) { onOpenTerminal(project.id) }
-                            }
-                            entry(if (task?.isPinned == true) "Unpin" else "Pin", Icons.Outlined.PushPin) { onTogglePin() }
-                            entry("Rename conversation", Icons.Outlined.Edit) {
-                                renameTitle = task?.title.orEmpty()
-                                showRenameDialog = true
-                            }
-                            entry("Archive conversation", Icons.Outlined.Archive) { onArchiveTask() }
-                            entry("Delete conversation", Icons.Rounded.ErrorOutline, danger = true) { showDeleteDialog = true }
-                        }
+                AirAnchoredPopup(showMenu, { showMenu = false }, "Conversation", alignEnd = true, maxHeight = 460.dp) {
+                    AirText("Project tools", style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary, modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp))
+                    AirPopupItem("Subagents", icon = Icons.Outlined.Layers) { showMenu = false; onOpenSubagents() }
+                    if (project != null) {
+                        AirPopupItem("Files", icon = Icons.Outlined.Folder) { showMenu = false; onOpenExplorer(project.id) }
+                        AirPopupItem("Editor", icon = Icons.Outlined.Code) { showMenu = false; onOpenEditor(project.id) }
+                        AirPopupItem("Review changes", icon = Icons.Outlined.CompareArrows) { showMenu = false; onOpenReviewChanges(project.id) }
+                        AirPopupItem("Open Terminal", icon = Icons.Outlined.Terminal) { showMenu = false; onOpenTerminal(project.id) }
                     }
+                    AirText("Conversation", style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary, modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 4.dp))
+                    AirPopupItem(if (task?.isPinned == true) "Unpin" else "Pin", icon = Icons.Outlined.PushPin) { showMenu = false; onTogglePin() }
+                    AirPopupItem("Rename conversation", icon = Icons.Outlined.Edit) { showMenu = false; renameTitle = task?.title.orEmpty(); showRenameDialog = true }
+                    AirPopupItem("Archive conversation", icon = Icons.Outlined.Archive) { showMenu = false; onArchiveTask() }
+                    AirPopupItem("Delete conversation", icon = Icons.Outlined.Delete, destructive = true) { showMenu = false; showDeleteDialog = true }
                 }
             }
         }
@@ -648,41 +619,9 @@ fun AgentWorkspaceScreen(
                     shape = CircleShape,
                     color = ext.raisedSurface,
                     border = BorderStroke(1.dp, ext.hairlineBorder),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).size(40.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AirIcon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), ext.textPrimary)
-                        Spacer(Modifier.width(6.dp))
-                        AirText("Latest", style = AgentWorkspaceTypography.labelLarge, color = ext.textPrimary)
-                    }
-                }
-            }
-        }
-
-        if (showRenameDialog) {
-            Dialog(onDismissRequest = { showRenameDialog = false }) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(ext.raisedSurface, RoundedCornerShape(24.dp))
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    AirText("Rename conversation", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
-                    BasicTextField(
-                        value = renameTitle,
-                        onValueChange = { renameTitle = it },
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = ext.textPrimary, fontSize = 16.sp),
-                        cursorBrush = SolidColor(ext.accentBlue),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(ext.insetSurface, RoundedCornerShape(12.dp))
-                            .padding(14.dp)
-                    )
+                    AirIcon(Icons.Rounded.KeyboardArrowDown, "Latest", Modifier.size(18.dp), ext.textPrimary)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
                         AirButton("Cancel", onClick = { showRenameDialog = false }, style = AirButtonStyle.QUIET)
                         AirButton(
@@ -826,11 +765,11 @@ fun AgentWorkspaceScreen(
                 AirComposer(
                     value = composerText,
                     onValueChange = { composerText = it },
-                    modelLabel = modelName,
+                    modelLabel = modelName.substringAfterLast("/").take(28),
                     mode = composerMode,
                     onModeChange = onUpdateComposerMode,
                     onApprovePlan = onApprovePlan,
-                    onModelClick = { modelSearch = ""; showModelPicker = true },
+                    onModelClick = onOpenModelSettings,
                     onAction = { action ->
                         when (action) {
                             AirComposerAction.ATTACH_FILE -> attachmentPicker.launch(arrayOf("text/*", "application/json", "application/xml", "application/javascript", "application/x-yaml"))
@@ -848,8 +787,7 @@ fun AgentWorkspaceScreen(
                     onSuggestionClick = { suggestion ->
                         if (suggestion.value == "/model") {
                             composerText = ""
-                            modelSearch = ""
-                            showModelPicker = true
+                            onOpenModelSettings()
                         } else if (suggestion.value == "/clear") {
                             composerText = ""
                             attachedContext = null
@@ -859,6 +797,12 @@ fun AgentWorkspaceScreen(
                             insertProjectFile(suggestion.value)
                         }
                     },
+                    projectLabel = project?.name ?: "No project",
+                    modelOptions = modelOptions,
+                    selectedProviderId = selectedProviderId,
+                    selectedModelId = selectedModelId,
+                    onSelectModel = onSelectModel,
+                    onOpenModelSettings = onOpenModelSettings,
                     queuedMessages = queuedMessages,
                     onEditQueued = { item ->
                         composerText = item.text
