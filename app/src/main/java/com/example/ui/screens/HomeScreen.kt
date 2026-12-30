@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.AirText
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -468,34 +469,6 @@ fun HomeScreen(
 }
 
 
-
-@Composable
-private fun AirText(
-    text: String,
-    modifier: Modifier = Modifier,
-    color: Color = LocalAirCodeColors.current.textPrimary,
-    fontSize: androidx.compose.ui.unit.TextUnit = AirCodeType.body.fontSize,
-    fontWeight: FontWeight = FontWeight.Normal,
-    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
-    maxLines: Int = Int.MAX_VALUE,
-    overflow: TextOverflow = TextOverflow.Clip,
-    textAlign: TextAlign? = null,
-    style: TextStyle? = null
-) {
-    androidx.compose.foundation.text.BasicText(
-        text = text,
-        modifier = modifier,
-        style = style ?: TextStyle(
-            color = color,
-            fontSize = fontSize,
-            fontWeight = fontWeight,
-            lineHeight = lineHeight,
-            textAlign = textAlign ?: TextAlign.Start
-        ),
-        maxLines = maxLines,
-        overflow = overflow
-    )
-}
 
 @Composable
 private fun AirSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
