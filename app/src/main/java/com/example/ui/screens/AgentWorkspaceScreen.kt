@@ -573,12 +573,11 @@ fun AgentWorkspaceScreen(
                                     color = ext.diffDeletedText,
                                     modifier = Modifier.weight(1f)
                                 )
-                                AirIconButton(
-                                    contentDescription = "Copy error details",
-                                    onClick = { clipboard.setText(AnnotatedString(item.content)) },
-                                    modifier = Modifier.size(48.dp)
+                                Box(
+                                    Modifier.size(28.dp).clip(CircleShape).clickable { clipboard.setText(AnnotatedString(item.content)) },
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    AirIcon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), ext.diffDeletedText)
+                                    AirIcon(Icons.Outlined.ContentCopy, "Copy error details", Modifier.size(14.dp), ext.diffDeletedText)
                                 }
                             }
                         }
@@ -621,7 +620,9 @@ fun AgentWorkspaceScreen(
                     border = BorderStroke(1.dp, ext.hairlineBorder),
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).size(40.dp)
                 ) {
-                    AirIcon(Icons.Rounded.KeyboardArrowDown, "Latest", Modifier.size(18.dp), ext.textPrimary)
+                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                        AirIcon(Icons.Rounded.KeyboardArrowDown, "Latest", Modifier.size(18.dp), ext.textPrimary)
+                    }
                 }
             }
 
@@ -1165,11 +1166,11 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
                 }
 
                 if (entry.isCompleted) {
-                    AirIconButton(
-                        contentDescription = "Copy response",
-                        onClick = { clipboard.setText(AnnotatedString(entry.content)) }
+                    Box(
+                        Modifier.padding(top = 4.dp).size(28.dp).clip(CircleShape).clickable { clipboard.setText(AnnotatedString(entry.content)) },
+                        contentAlignment = Alignment.Center
                     ) {
-                        AirIcon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp), ext.textSecondary)
+                        AirIcon(Icons.Outlined.ContentCopy, "Copy response", Modifier.size(14.dp), ext.textSecondary)
                     }
                 }
             }
