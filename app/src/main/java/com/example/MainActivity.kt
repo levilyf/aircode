@@ -276,7 +276,7 @@ fun AirCodeAppRoot(
                         onUpdateWordWrap = vm::updateWordWrap,
                         onUpdateLineNumbers = vm::updateLineNumbers,
                         onUpdateNotifications = vm::updateNotificationsEnabled,
-                        onUpdateComposerMode = vm::updateComposerMode,
+                        onUpdateApprovalPolicy = vm::updateApprovalPolicy,
                         onUpdateSelectedModel = vm::updateSelectedModel,
                         onSaveCredential = vm::saveProviderCredential,
                         onRemoveCredential = vm::removeProviderCredential,
