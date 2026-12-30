@@ -75,6 +75,7 @@ fun AirComposer(
     modelLabel: String,
     mode: ComposerMode,
     onModeChange: (ComposerMode) -> Unit,
+    onApprovePlan: () -> Unit = {},
     onModelClick: () -> Unit,
     onAction: (AirComposerAction) -> Unit,
     onSend: () -> Unit,
@@ -246,6 +247,12 @@ fun AirComposer(
                 ComposerSheetItem(option.label, selected = option == mode) {
                     showModes = false
                     onModeChange(option)
+                }
+            }
+            if (mode == ComposerMode.PLAN) {
+                ComposerSheetItem("Approve plan and continue") {
+                    showModes = false
+                    onApprovePlan()
                 }
             }
         }
