@@ -190,7 +190,7 @@ export function createAirCodeExtension(getPolicy) {
             if (!isWithinWorkspace(workspaceRoot, canonicalFile)) continue;
             const stat = statSync(canonicalFile);
             if (!stat.isFile() || stat.size > 512 * 1024) continue;
-            const lines = readFileSync(full, "utf8").split(/\r?\n/);
+            const lines = readFileSync(canonicalFile, "utf8").split(/\r?\n/);
             for (let i = 0; i < lines.length && hits.length < limit; i++) {
               if (regex.test(lines[i])) {
                 hits.push(`${rel}:${i + 1}: ${lines[i].slice(0, 300)}`);
