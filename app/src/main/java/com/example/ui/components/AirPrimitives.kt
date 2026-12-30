@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -100,7 +102,8 @@ fun AirText(
 
 private class AirPopupPositionProvider(
     private val gapPx: Int,
-    private val alignEnd: Boolean
+    private val alignEnd: Boolean,
+    private val imeBottomPx: Int
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -110,9 +113,15 @@ private class AirPopupPositionProvider(
     ): IntOffset {
         val rawX = if (alignEnd) anchorBounds.right - popupContentSize.width else anchorBounds.left
         val x = rawX.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+        val usableBottom = (windowSize.height - imeBottomPx).coerceAtLeast(popupContentSize.height)
+        val maxY = (usableBottom - popupContentSize.height).coerceAtLeast(0)
         val above = anchorBounds.top - popupContentSize.height - gapPx
         val below = anchorBounds.bottom + gapPx
-        val y = if (above >= 0) above else below.coerceAtMost((windowSize.height - popupContentSize.height).coerceAtLeast(0))
+        val y = when {
+            above >= 0 -> above
+            below + popupContentSize.height <= usableBottom -> below
+            else -> 0
+        }.coerceIn(0, maxY)
         return IntOffset(x, y)
     }
 }
@@ -130,14 +139,19 @@ fun AirAnchoredPopup(
     if (!expanded) return
     val colors = LocalAirCodeColors.current
     val density = LocalDensity.current
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val configuration = LocalConfiguration.current
+    val screenWidth = configuration.screenWidthDp.dp
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val imeBottom = with(density) { imeBottomPx.toDp() }
+    val usableHeight = (configuration.screenHeightDp.dp - imeBottom - 48.dp).coerceAtLeast(180.dp)
+    val popupMaxHeight = minOf(maxHeight, usableHeight)
     var entered by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) { entered = true }
     val scale by animateFloatAsState(if (entered) 1f else 0.96f, animationSpec = tween(150), label = "air-popup-scale")
     val alpha by animateFloatAsState(if (entered) 1f else 0f, animationSpec = tween(150), label = "air-popup-alpha")
     Popup(
         popupPositionProvider = androidx.compose.runtime.remember(density, alignEnd) {
-            AirPopupPositionProvider(with(density) { 8.dp.roundToPx() }, alignEnd)
+            AirPopupPositionProvider(with(density) { 8.dp.roundToPx() }, alignEnd, imeBottomPx)
         },
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true)
@@ -145,7 +159,7 @@ fun AirAnchoredPopup(
         Box(
             modifier = modifier
                 .widthIn(min = 224.dp, max = (screenWidth - 24.dp).coerceAtLeast(224.dp))
-                .heightIn(max = maxHeight)
+                .heightIn(max = popupMaxHeight)
                 .graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
                 .shadow(16.dp, RoundedCornerShape(20.dp))
                 .clip(RoundedCornerShape(20.dp))
