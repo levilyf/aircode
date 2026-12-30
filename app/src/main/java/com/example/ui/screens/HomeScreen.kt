@@ -49,6 +49,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +69,11 @@ import androidx.compose.ui.graphics.Color
 import com.example.data.local.AgentTaskEntity
 import com.example.data.local.ProjectEntity
 import com.example.data.local.TaskStatus
+import com.example.data.security.ComposerMode
 import com.example.ui.TaskFilter
+import com.example.ui.components.AirComposer
+import com.example.ui.components.AirComposerAction
+import com.example.ui.components.AirComposerSuggestion
 import com.example.ui.components.AirCodeMark
 import com.example.ui.components.AirButton
 import com.example.ui.components.AirButtonStyle
@@ -97,6 +102,10 @@ fun HomeScreen(
     activeFilter: TaskFilter,
     searchQuery: String,
     hasAnyCredential: Boolean,
+    modelLabel: String,
+    composerMode: ComposerMode,
+    onUpdateComposerMode: (ComposerMode) -> Unit,
+    onListProjectFiles: suspend (String) -> List<String>,
     onSelectWorkspaceFilter: (String?) -> Unit,
     onSelectFilter: (TaskFilter) -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -118,6 +127,18 @@ fun HomeScreen(
     var taskToRename by remember { mutableStateOf<AgentTaskEntity?>(null) }
     var taskToDelete by remember { mutableStateOf<AgentTaskEntity?>(null) }
     var renameTitle by remember { mutableStateOf("") }
+    var composerText by rememberSaveable { mutableStateOf("") }
+    var projectFilePaths by remember(selectedWorkspaceId) { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(selectedWorkspaceId) {
+        projectFilePaths = selectedWorkspaceId?.let { id -> projectMap[id]?.rootPath?.let { root -> runCatching { onListProjectFiles(root) }.getOrDefault(emptyList()) } }.orEmpty()
+    }
+    val mentionStart = composerText.lastIndexOf('@').takeIf { it >= 0 && (it == 0 || composerText[it - 1].isWhitespace()) }
+    val mentionQuery = mentionStart?.let { composerText.substring(it + 1).takeWhile { ch -> !ch.isWhitespace() } }
+    val composerSuggestions = when {
+        composerText.startsWith("/") && !composerText.contains(" ") -> listOf("/model", "/clear").filter { it.startsWith(composerText, true) }.map { AirComposerSuggestion(it, if (it == "/model") "Choose a model" else "Clear this prompt") }
+        mentionStart != null && composerText.substring(mentionStart + 1).none { it.isWhitespace() } -> projectFilePaths.filter { it.contains(mentionQuery.orEmpty(), true) }.take(8).map { AirComposerSuggestion(it, "Project file") }
+        else -> emptyList()
+    }
     val query = searchQuery
     var sort by rememberSaveable { mutableStateOf(HomeSort.UPDATED) }
     val workspaceName = selectedWorkspaceId?.let { projectMap[it]?.name } ?: "All workspaces"
@@ -308,23 +329,42 @@ fun HomeScreen(
                 }
             }
 
-            // Prompt box: opens the new task screen.
-            Box(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(AirCodeCorners.sheet))
-                    .background(ext.raisedSurface).border(1.dp, ext.hairlineBorder, RoundedCornerShape(AirCodeCorners.sheet))
-                    .clickable(role = Role.Button, onClick = { onOpenNewTask("") }).testTag("home_quick_prompt")
-            ) {
-                Row(
-                    modifier = Modifier.padding(AirCodeSpace.x1).heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Image(painter = rememberVectorPainter(Icons.Outlined.Add), contentDescription = "New task", colorFilter = ColorFilter.tint(ext.textPrimary))
+            AirComposer(
+                value = composerText,
+                onValueChange = { composerText = it },
+                modelLabel = modelLabel,
+                mode = composerMode,
+                onModeChange = onUpdateComposerMode,
+                onModelClick = onOpenSettings,
+                onAction = { action ->
+                    when (action) {
+                        AirComposerAction.ATTACH_FILE -> onOpenNewTask(composerText)
+                        AirComposerAction.MENTION_FILE -> composerText += "@"
+                        AirComposerAction.SLASH_COMMAND -> composerText = "/"
                     }
-                    Spacer(Modifier.width(8.dp))
-                    AirText("Start a new conversation", color = ext.textSecondary)
-                }
-            }
+                },
+                onSend = {
+                    if (composerText.isNotBlank()) {
+                        onOpenNewTask(composerText)
+                        composerText = ""
+                    }
+                },
+                onStop = {},
+                placeholder = "Start a new conversation...",
+                suggestions = composerSuggestions,
+                onSuggestionClick = { suggestion ->
+                    when (suggestion.value) {
+                        "/model" -> { composerText = ""; onOpenSettings() }
+                        "/clear" -> composerText = ""
+                        else -> {
+                            val start = mentionStart ?: return@AirComposer
+                            val end = start + 1 + (mentionQuery?.length ?: 0)
+                            composerText = composerText.substring(0, start) + "@${suggestion.value} " + composerText.substring(end)
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().testTag("home_quick_prompt")
+            )
         }
     }
 
