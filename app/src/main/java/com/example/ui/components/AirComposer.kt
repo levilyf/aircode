@@ -188,11 +188,11 @@ fun AirComposer(
                     SelectorChip(
                         icon = Icons.Outlined.Folder,
                         label = projectLabel,
-                        onClick = if (onProjectClick != null) ({ showProjects = true }) else null,
-                        readOnly = onProjectClick == null
+                        onClick = if (onProjectClick != null && !entryOnly) ({ showProjects = true }) else null,
+                        readOnly = onProjectClick == null || entryOnly
                     )
                     AirAnchoredPopup(showProjects, { showProjects = false }, "Select project", maxHeight = 380.dp) {
-                        AirPopupItem("No project", selected = projectOptions.none { it.id == null }) {
+                        AirPopupItem("No project", selected = selectedProjectId == null) {
                             onSelectProject(null); showProjects = false
                         }
                         projectOptions.filter { it.id != null }.forEach { option ->
@@ -209,7 +209,8 @@ fun AirComposer(
                         icon = null,
                         label = modelLabel.ifBlank { "No model" },
                         onClick = {
-                            if (modelOptions.isNotEmpty()) {
+                            if (entryOnly) onEntryClick()
+                            else if (modelOptions.isNotEmpty()) {
                                 modelQuery = ""
                                 showModels = true
                             } else onModelClick()
