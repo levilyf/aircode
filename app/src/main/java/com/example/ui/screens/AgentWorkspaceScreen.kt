@@ -1201,7 +1201,6 @@ private fun AssistantMessageBlock(
 
                 }
             }
-        }
         AirAnchoredPopup(showMessageMenu, { showMessageMenu = false }, "Message actions", alignEnd = true) {
             AirPopupItem("Copy", icon = Icons.Outlined.ContentCopy) {
                 clipboard.setText(AnnotatedString(entry.content))
