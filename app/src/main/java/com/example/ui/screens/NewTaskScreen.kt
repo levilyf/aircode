@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import com.example.ui.components.AirText
+import java.util.Calendar
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -129,6 +130,26 @@ private fun EntrySurface(
     }
 }
 
+private val SUBTITLES = listOf(
+    "What should we work on?",
+    "What are we building today?",
+    "What needs fixing today?",
+    "Got something in mind?"
+)
+
+private val HINTS = listOf(
+    "Describe a task or ask a question",
+    "What should I build?",
+    "Describe the bug you’re chasing"
+)
+
+private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+    in 5..11 -> "Good morning"
+    in 12..16 -> "Good afternoon"
+    in 17..20 -> "Good evening"
+    else -> "Working late"
+}
+
 @Composable
 fun NewTaskScreen(
     initialPrompt: String,
@@ -154,6 +175,8 @@ fun NewTaskScreen(
     var prompt by rememberSaveable(initialPrompt) { mutableStateOf(initialPrompt) }
     var projectId by rememberSaveable(initialProjectId) { mutableStateOf(initialProjectId) }
     val selectedProject = projects.firstOrNull { it.id == projectId }
+    val subtitle = rememberSaveable { SUBTITLES.random() }
+    val hint = rememberSaveable { HINTS.random() }
     var attachedLabel by rememberSaveable { mutableStateOf<String?>(null) }
     var projectFilePaths by remember(projectId) { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(selectedProject?.rootPath) {
@@ -216,7 +239,21 @@ fun NewTaskScreen(
             }
         }
 
-        Spacer(Modifier.weight(1f))
+        Box(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                AirCodeMark(size = 36.dp)
+                Spacer(Modifier.height(16.dp))
+                AirText(greeting(), style = NewTaskTypography.headlineMedium, color = ext.textPrimary)
+                Spacer(Modifier.height(4.dp))
+                AirText(subtitle, color = ext.textSecondary, textAlign = TextAlign.Center)
+            }
+        }
 
         AirComposer(
             value = prompt,
@@ -235,7 +272,7 @@ fun NewTaskScreen(
             },
             onSend = { if (canSubmit) onStartTask(projectId, prompt, selectedProviderId, selectedModelId) },
             onStop = {},
-            placeholder = "Describe a task or ask a question...",
+            placeholder = hint,
             attachmentLabels = listOfNotNull(attachedLabel),
             onRemoveAttachment = { attachedLabel = null },
             suggestions = suggestions,
