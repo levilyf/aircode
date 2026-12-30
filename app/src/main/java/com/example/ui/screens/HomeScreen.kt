@@ -266,12 +266,7 @@ fun HomeScreen(
                 }
                 if (needsApproval.isNotEmpty()) {
                     item(key = "section_needs_approval") {
-                        AirText(
-                            "Needs you",
-                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = AirCodeSpace.x6, bottom = AirCodeSpace.x1),
-                            color = ext.textSecondary,
-                            style = AirCodeType.small
-                        )
+                        HomeSectionLabel("Needs you")
                     }
                     items(needsApproval, key = { it.id }) { task ->
                         ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
@@ -282,12 +277,7 @@ fun HomeScreen(
                 }
                 if (running.isNotEmpty()) {
                     item(key = "section_running") {
-                        AirText(
-                            "Running",
-                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = AirCodeSpace.x6, bottom = AirCodeSpace.x1),
-                            color = ext.textSecondary,
-                            style = AirCodeType.small
-                        )
+                        HomeSectionLabel("Running")
                     }
                     items(running, key = { it.id }) { task ->
                         ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
@@ -298,12 +288,7 @@ fun HomeScreen(
                 }
                 if (finished.isNotEmpty()) {
                     item(key = "section_finished") {
-                        AirText(
-                            "Finished",
-                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = AirCodeSpace.x6, bottom = AirCodeSpace.x1),
-                            color = ext.textSecondary,
-                            style = AirCodeType.small
-                        )
+                        HomeSectionLabel("Finished")
                     }
                     items(finished, key = { it.id }) { task ->
                         ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
@@ -462,7 +447,7 @@ private fun ConversationRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                AirText(task.title, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                AirText(task.title, color = ext.textPrimary, style = AirCodeType.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
