@@ -312,7 +312,7 @@ fun SettingsScreen(
             when (category) {
                 null -> Category.entries.forEach { item ->
                     val currentValue = when (item) {
-                        Category.GENERAL -> "Font ${settings.editorFontSizeSp}sp · Tabs ${settings.editorTabSize}"
+                        Category.GENERAL -> "Alerts ${if (settings.notificationsEnabled) "on" else "off"} · Font ${settings.editorFontSizeSp}sp · Tabs ${settings.editorTabSize}"
                         Category.APPEARANCE -> "Theme: ${settings.themeMode.label}"
                         Category.MODELS -> {
                             val provider = ModelProvidersCatalog.findProvider(settings.selectedProviderId)
@@ -689,7 +689,8 @@ fun SettingsScreen(
                 )
             }
         }
-    }}
+    }
+}
 
 @Composable
 private fun Selected() {
