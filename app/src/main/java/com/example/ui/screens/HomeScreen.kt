@@ -169,7 +169,7 @@ fun HomeScreen(
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 AirCodeMark(size = 28.dp)
                 Spacer(Modifier.width(AirCodeSpace.x2))
-                Box(Modifier.weight(1f).widthIn(max = 220.dp)) {
+                Box(Modifier.weight(1f).widthIn(max = 180.dp)) {
                     AirChip(
                         label = workspaceName,
                         modifier = Modifier.fillMaxWidth().testTag("home_workspace_selector"),
