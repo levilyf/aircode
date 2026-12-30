@@ -78,6 +78,7 @@ import com.example.data.local.TaskStatus
 import com.example.data.security.ComposerMode
 import com.example.ui.TaskFilter
 import com.example.ui.components.AirComposer
+import com.example.ui.components.AirComposerProjectOption
 import com.example.ui.components.AirAnchoredPopup
 import com.example.ui.components.AirPopupItem
 import com.example.ui.components.AirCodeMark
@@ -359,6 +360,13 @@ fun HomeScreen(
                 onStop = {},
                 placeholder = "Start a new conversation...",
                 projectLabel = workspaceName,
+                onProjectClick = {},
+                projectOptions = listOf(AirComposerProjectOption(null, "All workspaces")) + projects.map { AirComposerProjectOption(it.id, it.name) },
+                projectNoneLabel = "All workspaces",
+                selectedProjectId = selectedWorkspaceId,
+                onSelectProject = onSelectWorkspaceFilter,
+                onCreateProject = onOpenProjects,
+                onCloneProject = onOpenProjects,
                 entryOnly = true,
                 onEntryClick = { onOpenNewTask("") },
                 modifier = Modifier.fillMaxWidth().testTag("home_quick_prompt")
