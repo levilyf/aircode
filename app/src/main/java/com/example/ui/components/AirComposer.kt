@@ -332,7 +332,7 @@ fun AirComposer(
                     Box {
                         Box(
                             modifier = Modifier.clip(CircleShape).clickable { confirmAuto = false; showModes = true }
-                                .background(colors.subtleSurface).heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                                .background(colors.subtleSurface).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) { BasicText(mode.label, style = TextStyle(color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)) }
                         AirAnchoredPopup(showModes, { showModes = false; confirmAuto = false }, if (confirmAuto) "Confirm Auto mode" else "Agent mode", maxHeight = 360.dp) {
@@ -352,7 +352,7 @@ fun AirComposer(
                         }
                     }
                     Box(
-                        modifier = Modifier.size(42.dp).clip(CircleShape)
+                        modifier = Modifier.size(48.dp).clip(CircleShape)
                             .background(if (running && value.isBlank() && attachmentLabels.isEmpty()) colors.statusDanger else if (canSend) colors.accentBlue else colors.subtleSurface)
                             .clickable(enabled = if (running && value.isBlank() && attachmentLabels.isEmpty()) true else canSend) {
                                 if (running && value.isBlank() && attachmentLabels.isEmpty()) onStop() else {
@@ -402,7 +402,7 @@ private fun SelectorChip(
 @Composable
 private fun ComposerIconButton(label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
-        modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick),
+        modifier = Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) { content() }
 }
