@@ -68,7 +68,7 @@ class SettingsRepository(private val context: Context) {
             editorLineNumbers = prefs[Keys.LINE_NUMBERS] ?: true,
             notificationsEnabled = prefs[Keys.NOTIFICATIONS] ?: true,
             approvalPolicy = prefs[Keys.APPROVAL_POLICY]?.let { runCatching { ApprovalPolicy.valueOf(it) }.getOrNull() } ?: ApprovalPolicy.ASK_BASH,
-            composerMode = prefs[Keys.COMPOSER_MODE]?.let { runCatching { ComposerMode.valueOf(it) }.getOrNull() } ?: ComposerMode.ASK,
+            composerMode = prefs[Keys.COMPOSER_MODE]?.let { runCatching { ComposerMode.valueOf(it) }.getOrNull() } ?: ComposerMode.AUTO_EDIT,
             selectedProviderId = prefs[Keys.PROVIDER_ID] ?: "anthropic",
             selectedModelId = prefs[Keys.MODEL_ID] ?: "claude-sonnet-4-20250514",
             activeProjectId = prefs[Keys.ACTIVE_PROJECT_ID]
