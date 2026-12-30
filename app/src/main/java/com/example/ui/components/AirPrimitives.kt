@@ -71,7 +71,7 @@ fun AirText(
     color: Color = Color.Unspecified,
     fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
     fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
-    fontWeight: FontWeight = FontWeight.Normal,
+    fontWeight: FontWeight? = null,
     lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
     maxLines: Int = Int.MAX_VALUE,
     overflow: androidx.compose.ui.text.style.TextOverflow = androidx.compose.ui.text.style.TextOverflow.Clip,
@@ -86,7 +86,7 @@ fun AirText(
         },
         fontFamily = fontFamily ?: style.fontFamily,
         fontSize = if (fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) style.fontSize else fontSize,
-        fontWeight = if (fontWeight == FontWeight.Normal) style.fontWeight else fontWeight,
+        fontWeight = fontWeight ?: style.fontWeight,
         lineHeight = if (lineHeight == androidx.compose.ui.unit.TextUnit.Unspecified) style.lineHeight else lineHeight,
         textAlign = textAlign ?: style.textAlign
     )
