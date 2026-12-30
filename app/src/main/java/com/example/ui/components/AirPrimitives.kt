@@ -78,7 +78,6 @@ import com.example.ui.theme.LocalAirCodeColors
 
 
 @Composable
-@Composable
 fun AirLoadingIndicator(
     modifier: Modifier = Modifier,
     color: Color,
@@ -103,6 +102,7 @@ fun AirLoadingIndicator(
     }
 }
 
+@Composable
 fun AirText(
     text: String,
     modifier: Modifier = Modifier,
