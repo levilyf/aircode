@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.AirText
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -93,26 +94,6 @@ private object SettingsTypography {
     val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
     val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
     val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
-}
-
-@Composable
-private fun AirText(
-    text: String,
-    modifier: Modifier = Modifier,
-    style: TextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    color: Color = Color.Unspecified,
-    fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
-    maxLines: Int = Int.MAX_VALUE
-) {
-    BasicText(
-        text = text,
-        modifier = modifier,
-        style = style.copy(
-            color = if (color == Color.Unspecified) style.color else color,
-            fontFamily = fontFamily ?: style.fontFamily
-        ),
-        maxLines = maxLines
-    )
 }
 
 @Composable
