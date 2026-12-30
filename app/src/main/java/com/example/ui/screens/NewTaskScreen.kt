@@ -48,6 +48,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,10 +66,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.ProjectEntity
-import com.example.data.security.ApprovalPolicy
+import com.example.data.security.ComposerMode
 import com.example.data.security.ProviderCredential
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.ModelProvidersCatalog
+import com.example.ui.components.AirComposer
+import com.example.ui.components.AirComposerAction
+import com.example.ui.components.AirComposerSuggestion
 import com.example.ui.components.AirButton
 import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirCodeMark
@@ -171,8 +175,9 @@ fun NewTaskScreen(
     selectedModelId: String,
     availableModels: List<AgentModelInfo>,
     credentials: Map<String, ProviderCredential>,
-    approvalPolicy: ApprovalPolicy,
-    onUpdateApprovalPolicy: (ApprovalPolicy) -> Unit,
+    composerMode: ComposerMode,
+    onUpdateComposerMode: (ComposerMode) -> Unit,
+    onListProjectFiles: suspend (String) -> List<String>,
     onOpenModelSettings: () -> Unit,
     onSelectModel: (String, String) -> Unit,
     onImportAttachment: (ProjectEntity, Uri) -> Unit,
@@ -188,6 +193,10 @@ fun NewTaskScreen(
     var showProjects by remember { mutableStateOf(false) }
     var showModels by remember { mutableStateOf(false) }
     var attachedLabel by rememberSaveable { mutableStateOf<String?>(null) }
+    var projectFilePaths by remember(projectId) { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(selectedProject?.rootPath) {
+        projectFilePaths = selectedProject?.rootPath?.let { root -> runCatching { onListProjectFiles(root) }.getOrDefault(emptyList()) }.orEmpty()
+    }
     val subtitle = rememberSaveable { SUBTITLES.random() }
     val hint = rememberSaveable { HINTS.random() }
 
@@ -211,6 +220,13 @@ fun NewTaskScreen(
     val hasCredential = credential != null && (credential.apiKey.isNotBlank() || (selectedProviderId == "openai-compatible" && credential.baseUrl.isNotBlank()))
     val modelConfigured = selectedModelId.isNotBlank() && hasCredential
     val canSubmit = prompt.isNotBlank() && modelConfigured
+    val mentionStart = prompt.lastIndexOf('@').takeIf { it >= 0 && (it == 0 || prompt[it - 1].isWhitespace()) }
+    val mentionQuery = mentionStart?.let { prompt.substring(it + 1).takeWhile { ch -> !ch.isWhitespace() } }
+    val suggestions = when {
+        prompt.startsWith("/") && !prompt.contains(" ") -> listOf("/model", "/clear").filter { it.startsWith(prompt, true) }.map { AirComposerSuggestion(it, if (it == "/model") "Choose a model" else "Clear this prompt") }
+        mentionStart != null && prompt.substring(mentionStart + 1).none { it.isWhitespace() } -> projectFilePaths.filter { it.contains(mentionQuery.orEmpty(), true) }.take(8).map { AirComposerSuggestion(it, "Project file") }
+        else -> emptyList()
+    }
 
     Column(
         modifier = modifier
@@ -265,92 +281,43 @@ fun NewTaskScreen(
             )
         }
 
-        EntrySurface(
-            shape = RoundedCornerShape(28.dp),
-            color = if (ext.isDark) Color(0xFF242C37) else Color.White,
-            border = BorderStroke(1.dp, ext.hairlineBorder),
-            modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)
-        ) {
-            Column(Modifier.padding(12.dp)) {
-                attachedLabel?.let {
-                    AirText(
-                        "Imported to project: $it",
-                        style = NewTaskTypography.labelSmall,
-                        color = ext.accentBlue,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+        AirComposer(
+            value = prompt,
+            onValueChange = { prompt = it },
+            modelLabel = if (modelName.isBlank()) "No model" else modelName,
+            mode = composerMode,
+            onModeChange = onUpdateComposerMode,
+            onModelClick = { showModels = true },
+            onAction = { action ->
+                when (action) {
+                    AirComposerAction.ATTACH_FILE -> if (selectedProject != null) documentPicker.launch(arrayOf("*/*"))
+                    AirComposerAction.MENTION_FILE -> prompt += "@"
+                    AirComposerAction.SLASH_COMMAND -> prompt = "/"
                 }
-
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp, max = 180.dp)
-                        .padding(8.dp)
-                ) {
-                    if (prompt.isEmpty()) {
-                        AirText(hint, style = NewTaskTypography.bodyLarge, color = ext.textSecondary)
-                    }
-                    BasicTextField(
-                        value = prompt,
-                        onValueChange = { prompt = it },
-                        textStyle = NewTaskTypography.bodyLarge.copy(color = ext.textPrimary),
-                        cursorBrush = SolidColor(ext.accentBlue),
-                        modifier = Modifier.fillMaxWidth().testTag("new_task_prompt_input")
-                    )
-                }
-
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    AirIconButton(
-                        contentDescription = "Add a file",
-                        onClick = { documentPicker.launch(arrayOf("*/*")) },
-                        enabled = selectedProject != null,
-                        modifier = Modifier.testTag("new_task_attach_button")
-                    ) {
-                        AirIcon(Icons.Rounded.Add, "Add a file", tint = ext.textSecondary)
-                    }
-                    EntrySurface(
-                        onClick = { onUpdateApprovalPolicy(if (approvalPolicy == ApprovalPolicy.AUTO_ALL || approvalPolicy == ApprovalPolicy.ASK_ALL) ApprovalPolicy.ASK_BASH else ApprovalPolicy.AUTO_ALL) },
-                        shape = RoundedCornerShape(14.dp),
-                        color = ext.subtleSurface,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("new_task_permission_selector")
-                    ) {
-                        AirText(
-                            when (approvalPolicy) {
-                                ApprovalPolicy.AUTO_ALL -> "Unrestricted"
-                                ApprovalPolicy.ASK_BASH -> "Ask before risky"
-                                ApprovalPolicy.ASK_ALL -> "Ask before every tool"
-                            },
-                            style = NewTaskTypography.labelMedium,
-                            color = ext.textPrimary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp)
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    EntrySurface(
-                        onClick = {
-                            if (canSubmit) onStartTask(projectId, prompt, selectedProviderId, selectedModelId)
-                        },
-                        enabled = canSubmit,
-                        shape = CircleShape,
-                        color = if (canSubmit) ext.accentBlue else ext.subtleSurface,
-                        modifier = Modifier.size(48.dp).testTag("new_task_submit_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            AirIcon(
-                                Icons.Rounded.ArrowUpward,
-                                "Send",
-                                tint = if (canSubmit) if (ext.isDark) Color(0xFF08182B) else Color.White else ext.textSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+            },
+            onSend = { if (canSubmit) onStartTask(projectId, prompt, selectedProviderId, selectedModelId) },
+            onStop = {},
+            placeholder = hint,
+            attachmentLabels = listOfNotNull(attachedLabel),
+            onRemoveAttachment = { attachedLabel = null },
+            suggestions = suggestions,
+            onSuggestionClick = { suggestion ->
+                when (suggestion.value) {
+                    "/model" -> { prompt = ""; showModels = true }
+                    "/clear" -> prompt = ""
+                    else -> {
+                        val startIndex = mentionStart ?: return@AirComposer
+                        val endIndex = startIndex + 1 + (mentionQuery?.length ?: 0)
+                        prompt = prompt.substring(0, startIndex) + "@${suggestion.value} " + prompt.substring(endIndex)
                     }
                 }
-                if (!modelConfigured) {
-                    Spacer(Modifier.height(8.dp))
-                    AirText("Configure a provider and API key before starting.", style = NewTaskTypography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(horizontal = 8.dp))
-                    AirText("Configure model", style = NewTaskTypography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable(onClick = onOpenModelSettings).heightIn(min = 48.dp).padding(horizontal = 8.dp))
-                }
-            }
+            },
+            modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).testTag("new_task_prompt_input")
+        )
+        if (!modelConfigured) {
+            Spacer(Modifier.height(8.dp))
+            AirText("Configure a provider and API key before starting.", style = NewTaskTypography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(horizontal = 8.dp))
+            AirText("Configure model", style = NewTaskTypography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable(onClick = onOpenModelSettings).heightIn(min = 48.dp).padding(horizontal = 8.dp))
         }
     }
 
