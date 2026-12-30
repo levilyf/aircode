@@ -357,7 +357,7 @@ fun ProjectsScreen(
                             color = ext.textSecondary
                         )
                         Spacer(modifier = Modifier.height(16.dp))
-                        AirButton("Create workspace", onClick = { showCreateDialog = true })
+                        AirButton("New project", onClick = { showNewSheet = true })
                     }
                 }
             } else {
@@ -437,7 +437,7 @@ fun ProjectsScreen(
                         showNewSheet = false
                         showCloneDialog = true
                     }
-                    SettingNewProjectChoice("Import file", "Add a file to the active workspace", Icons.Outlined.UploadFile, enabled = activeProject != null) {
+                    SettingNewProjectChoice("Import", "Add a file to the active workspace", Icons.Outlined.UploadFile, enabled = activeProject != null) {
                         showNewSheet = false
                         importPicker.launch(arrayOf("*/*"))
                     }
