@@ -301,6 +301,7 @@ fun AirCodeAppRoot(
                         credentials = credentials,
                         composerMode = settings.composerMode,
                         onUpdateComposerMode = vm::updateComposerMode,
+                        onApprovePlan = vm::approvePlan,
                         onListProjectFiles = vm::listProjectFiles,
                         onOpenModelSettings = { navController.navigate(AirCodeRoute.Settings) { launchSingleTop = true } },
                         onSelectModel = vm::updateSelectedModel,
