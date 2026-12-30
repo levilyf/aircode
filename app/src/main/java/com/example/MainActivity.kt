@@ -208,6 +208,7 @@ fun AirCodeAppRoot(
 
                 composable<AirCodeRoute.Projects> { entry ->
                     val projects by vm.projects.collectAsStateWithLifecycle()
+                    val allTasks by vm.allTasks.collectAsStateWithLifecycle()
                     val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
                     val cloneInProgress by vm.cloneInProgress.collectAsStateWithLifecycle()
                     val cloneError by vm.cloneError.collectAsStateWithLifecycle()
@@ -216,6 +217,7 @@ fun AirCodeAppRoot(
                         .collectAsStateWithLifecycle()
                     ProjectsScreen(
                         projects = projects,
+                        tasks = allTasks,
                         activeProjectId = settings.activeProjectId,
                         diffsByProject = workspaceDiffs,
                         cloneInProgress = cloneInProgress,
@@ -230,6 +232,14 @@ fun AirCodeAppRoot(
                         onCloneRepository = { url, name ->
                             vm.cloneRepository(url, name) { proj ->
                                 navController.navigate(AirCodeRoute.ProjectExplorer(proj.id))
+                            }
+                        },
+                        onImportFile = { project, uri -> vm.importFileToProject(project, uri) },
+                        onOpenProjectChats = { projectId ->
+                            vm.setWorkspaceFilter(projectId)
+                            navController.navigate(AirCodeRoute.Home) {
+                                popUpTo(AirCodeRoute.Home) { inclusive = false }
+                                launchSingleTop = true
                             }
                         },
                         onDeleteProject = vm::deleteProject,
