@@ -328,7 +328,7 @@ async function handleCommand(cmd) {
         if (!currentSession) throw new Error("No active session");
         sendResponse(id, type, true);
         const promptMessage = approvalPolicy === "plan"
-          ? "You are in PLAN MODE. Inspect the project, understand the requested change, and return a concrete implementation plan. Do not modify files, run commands, or perform implementation. Ask clarifying questions only when essential.\\n\\nUser request:\\n" + cmd.message
+          ? "You are in PLAN MODE. Inspect the project, understand the requested change, and return a concrete implementation plan. Do not modify files, run commands, or perform implementation. Ask clarifying questions only when essential.\n\nUser request:\n" + cmd.message
           : cmd.message;
         currentSession
           .prompt(promptMessage, {
