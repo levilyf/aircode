@@ -50,6 +50,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,6 +117,7 @@ fun AirComposer(
 ) {
     val colors = LocalAirCodeColors.current
     val haptic = LocalHapticFeedback.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var showActions by remember { mutableStateOf(false) }
     var showModes by remember { mutableStateOf(false) }
     var showProjects by remember { mutableStateOf(false) }
@@ -164,22 +166,32 @@ fun AirComposer(
                     }
                 }
             }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                maxLines = 1,
-                textStyle = TextStyle(color = colors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp),
-                cursorBrush = SolidColor(colors.accentBlue),
-                modifier = Modifier.weight(1f).focusRequester(focusRequester)
-                    .onFocusChanged { composerFocused = it.isFocused },
-                decorationBox = { inner ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isEmpty()) BasicText(placeholder, style = TextStyle(color = colors.textSecondary, fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        inner()
+            Box(
+                modifier = Modifier.weight(1f).heightIn(min = 40.dp)
+                    .clickable {
+                        focusRequester.requestFocus()
+                        keyboardController?.show()
+                    },
+                contentAlignment = Alignment.CenterStart
+            ) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    maxLines = 1,
+                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp),
+                    cursorBrush = SolidColor(colors.accentBlue),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { composerFocused = it.isFocused },
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (value.isEmpty()) BasicText(placeholder, style = TextStyle(color = colors.textSecondary, fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            inner()
+                        }
                     }
-                }
-            )
+                )
+            }
             Box(
                 modifier = Modifier.size(36.dp).clip(CircleShape)
                     .background(if (canSend) colors.accentBlue else colors.subtleSurface)
