@@ -12,6 +12,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,6 +75,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -107,6 +109,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.security.ApprovalPolicy
+import com.example.data.security.ComposerMode
 import com.example.data.security.ProviderCredential
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.ModelProvidersCatalog
@@ -116,6 +119,10 @@ import com.example.data.local.ProjectEntity
 import com.example.data.local.TaskStatus
 import com.example.data.local.TimelineRole
 import com.example.runtime.AgentApprovalRequest
+import com.example.ui.components.AirComposer
+import com.example.ui.components.AirComposerAction
+import com.example.ui.components.AirComposerSuggestion
+import com.example.ui.components.AirComposerQueueItem
 import com.example.ui.components.AirThinking
 import com.example.ui.components.AirButton
 import com.example.ui.components.AirIconButton
@@ -242,11 +249,11 @@ fun AgentWorkspaceScreen(
     project: ProjectEntity?,
     timeline: List<ChatTimelineEntity>,
     pendingApproval: AgentApprovalRequest?,
-    approvalPolicy: ApprovalPolicy,
+    composerMode: ComposerMode,
     diffReport: WorkspaceDiffReport?,
     onBack: () -> Unit,
     onSendFollowUp: (String) -> Unit,
-    onUpdateApprovalPolicy: (ApprovalPolicy) -> Unit,
+    onUpdateComposerMode: (ComposerMode) -> Unit,
     onAttachmentError: (String) -> Unit,
     onStopRun: () -> Unit,
     onApprove: (String, Boolean) -> Unit,
@@ -295,8 +302,9 @@ fun AgentWorkspaceScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var showPermissionMenu by remember { mutableStateOf(false) }
-    var showContextMenu by remember { mutableStateOf(false) }
+    val queuedMessages = remember(task?.id) { mutableStateListOf<AirComposerQueueItem>() }
+    var queueDispatching by rememberSaveable(task?.id) { mutableStateOf(false) }
+    var queueAwaitingRun by rememberSaveable(task?.id) { mutableStateOf(false) }
     var showModelPicker by remember { mutableStateOf(false) }
     var modelSearch by rememberSaveable { mutableStateOf("") }
     var attachedContext by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
@@ -373,11 +381,30 @@ fun AgentWorkspaceScreen(
                 append("\n```")
             }
         }
-        onSendFollowUp(message)
+        if (isRunning) {
+            queuedMessages.add(AirComposerQueueItem(java.util.UUID.randomUUID().toString(), message))
+        } else {
+            onSendFollowUp(message)
+        }
         composerText = ""
         attachedContext = null
         attachedContextName = null
         follow = true
+    }
+
+    LaunchedEffect(isRunning, queueDispatching, queueAwaitingRun, queuedMessages.size, task?.status) {
+        if (queueDispatching && isRunning) {
+            queueAwaitingRun = true
+        } else if (queueDispatching && queueAwaitingRun && !isRunning) {
+            queueDispatching = false
+            queueAwaitingRun = false
+        } else if (queueDispatching && !queueAwaitingRun && task?.status == TaskStatus.FAILED) {
+            queueDispatching = false
+        } else if (!isRunning && !queueDispatching && queuedMessages.isNotEmpty()) {
+            val next = queuedMessages.removeAt(0)
+            queueDispatching = true
+            onSendFollowUp(next.text)
+        }
     }
 
     if (showModelPicker) {
@@ -610,6 +637,7 @@ fun AgentWorkspaceScreen(
                                 shape = RoundedCornerShape(20.dp),
                                 color = ext.accentBlueTint,
                                 modifier = Modifier.fillMaxWidth(0.88f).widthIn(max = 520.dp)
+                                    .combinedClickable(onClick = {}, onLongClick = { composerText = item.content })
                             ) {
                                 AirText(
                                     text = item.content,
@@ -858,284 +886,61 @@ fun AgentWorkspaceScreen(
             ) {
                 val slashSuggestions = if (composerText.startsWith("/") && !composerText.contains(' ')) {
                     listOf("/model", "/clear").filter { it.startsWith(composerText, ignoreCase = true) }
+                        .map { AirComposerSuggestion(it, if (it == "/model") "Choose the model for this chat" else "Start a new conversation") }
                 } else emptyList()
-                if (slashSuggestions.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth()
-                            .background(ext.insetSurface, RoundedCornerShape(14.dp))
-                            .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp))
-                            .padding(vertical = 4.dp)
-                    ) {
-                        slashSuggestions.forEach { command ->
-                            AirWorkspaceSurface(
-                                onClick = {
-                                    composerText = command
-                                    if (command == "/model") { modelSearch = ""; showModelPicker = true; composerText = "" }
-                                    else { composerText = ""; attachedContext = null; attachedContextName = null; onStartNewConversation() }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                                    AirText(command, style = AgentWorkspaceTypography.bodyMedium, color = ext.textPrimary)
-                                    AirText(if (command == "/model") "Choose the model for this chat" else "Start a new conversation and keep this one", style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary)
-                                }
-                            }
-                        }
-                    }
-                }
-                if (fileSuggestions.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(ext.insetSurface, RoundedCornerShape(14.dp))
-                            .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp))
-                            .padding(vertical = 4.dp)
-                    ) {
-                        fileSuggestions.forEach { path ->
-                            AirWorkspaceSurface(
-                                onClick = { insertProjectFile(path) },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AirIcon(Icons.Outlined.Code, null, tint = ext.textSecondary, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    AirText(path, style = AgentWorkspaceTypography.bodyMedium, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
-                }
+                val composerSuggestions = if (slashSuggestions.isNotEmpty()) {
+                    slashSuggestions
+                } else if (mentionIsActive && project != null) {
+                    fileSuggestions.map { AirComposerSuggestion(it, "Project file") }
+                } else emptyList()
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp, max = 144.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (composerText.isEmpty()) {
-                        AirText(
-                            text = if (isRunning) "Steer or ask" else "Reply to the agent...",
-                            style = AgentWorkspaceTypography.bodyLarge,
-                            color = ext.textSecondary
-                        )
-                    }
-                    BasicTextField(
-                        value = composerText,
-                        onValueChange = { composerText = it },
-                        textStyle = AgentWorkspaceTypography.bodyLarge.copy(
-                            color = ext.textPrimary,
-                            lineHeight = 24.sp
-                        ),
-                        cursorBrush = SolidColor(ext.accentBlue),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { submitComposer() }),
-                        maxLines = 5,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp, max = 144.dp)
-                            .verticalScroll(rememberScrollState())
-                            .semantics { contentDescription = "Message to the agent" }
-                            .testTag("workspace_composer_input")
-                    )
-                }
+                val modelName = availableModels.firstOrNull { it.provider == selectedProviderId && it.id == selectedModelId }
+                    ?.name?.takeIf { it.isNotBlank() } ?: selectedModelId
+                AirComposer(
+                    value = composerText,
+                    onValueChange = { composerText = it },
+                    modelLabel = modelName,
+                    mode = composerMode,
+                    onModeChange = onUpdateComposerMode,
+                    onModelClick = { modelSearch = ""; showModelPicker = true },
+                    onAction = { action ->
+                        when (action) {
+                            AirComposerAction.ATTACH_FILE -> attachmentPicker.launch(arrayOf("text/*", "application/json", "application/xml", "application/javascript", "application/x-yaml"))
+                            AirComposerAction.MENTION_FILE -> composerText += "@"
+                            AirComposerAction.SLASH_COMMAND -> composerText = "/"
+                        }
+                    },
+                    onSend = { submitComposer() },
+                    onStop = onStopRun,
+                    running = isRunning,
+                    statusText = task?.currentActivitySummary?.takeIf { it.isNotBlank() } ?: "Working",
+                    attachmentLabels = listOfNotNull(attachedContextName),
+                    onRemoveAttachment = { attachedContext = null; attachedContextName = null },
+                    suggestions = composerSuggestions,
+                    onSuggestionClick = { suggestion ->
+                        if (suggestion.value == "/model") {
+                            composerText = ""
+                            modelSearch = ""
+                            showModelPicker = true
+                        } else if (suggestion.value == "/clear") {
+                            composerText = ""
+                            attachedContext = null
+                            attachedContextName = null
+                            onStartNewConversation()
+                        } else {
+                            insertProjectFile(suggestion.value)
+                        }
+                    },
+                    queuedMessages = queuedMessages,
+                    onEditQueued = { item ->
+                        composerText = item.text
+                        queuedMessages.remove(item)
+                    },
+                    onDeleteQueued = { item -> queuedMessages.remove(item) },
+                    modifier = Modifier.fillMaxWidth().testTag("workspace_composer_input")
+                )
 
-                val enabled = composerText.isNotBlank() || attachedContext != null
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AirIconButton(
-                            contentDescription = "Add text or code context",
-                            onClick = { showContextMenu = true },
-                            modifier = Modifier.testTag("workspace_add_context_button")
-                        ) {
-                            AirIcon(Icons.Rounded.Add, null, tint = ext.textSecondary)
-                        }
-                        if (attachedContextName != null) {
-                            AirWorkspaceSurface(
-                                color = ext.accentBlueTint,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.widthIn(max = 150.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AirText(attachedContextName!!, style = AgentWorkspaceTypography.labelSmall, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    AirIconButton(
-                                        contentDescription = "Remove attachment",
-                                        onClick = { attachedContext = null; attachedContextName = null },
-                                        modifier = Modifier.size(48.dp)
-                                    ) { AirText("×", color = ext.textSecondary) }
-                                }
-                            }
-                        }
-                    }
-                    val permissionLabel = when (approvalPolicy) {
-                        ApprovalPolicy.ASK_BASH -> "Risky commands"
-                        ApprovalPolicy.ASK_ALL -> "Every change"
-                        ApprovalPolicy.AUTO_ALL -> "Auto-run tools"
-                    }
-                    AirWorkspaceSurface(
-                        shape = CircleShape,
-                        color = ext.subtleSurface,
-                        border = BorderStroke(1.dp, ext.hairlineBorder),
-                        onClick = { showPermissionMenu = true },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .semantics { contentDescription = "Execution permissions: $permissionLabel" }
-                            .testTag("workspace_permission_selector")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AirIcon(Icons.Outlined.Shield, null, tint = ext.textSecondary, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            AirText(permissionLabel, style = AgentWorkspaceTypography.labelSmall, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.width(4.dp))
-                            AirIcon(Icons.Rounded.KeyboardArrowDown, null, tint = ext.textSecondary, modifier = Modifier.size(16.dp))
-                        }
-                    }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (isRunning) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(ext.statusDanger)
-                                    .clickable(onClick = onStopRun)
-                                    .testTag("workspace_stop_button"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                AirIcon(
-                                    imageVector = Icons.Rounded.Stop,
-                                    contentDescription = "Stop run",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(if (enabled) ext.accentBlue else ext.subtleSurface)
-                                .clickable(enabled = enabled, onClick = { submitComposer() })
-                                .testTag("workspace_send_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AirIcon(
-                                imageVector = Icons.Rounded.ArrowUpward,
-                                contentDescription = "Send",
-                                tint = if (enabled) Color.White else ext.textSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-
-                if (showContextMenu) {
-                    Dialog(onDismissRequest = { showContextMenu = false }) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(ext.raisedSurface)
-                                .border(1.dp, ext.hairlineBorder, RoundedCornerShape(20.dp))
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            AirText("Add context", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
-                            AirText(
-                                "Attach a small text or source-code file. Its contents will be included with your next message.",
-                                style = AgentWorkspaceTypography.bodySmall,
-                                color = ext.textSecondary
-                            )
-                            AirButton(
-                                label = "Choose text / code file",
-                                onClick = {
-                                    showContextMenu = false
-                                    attachmentPicker.launch(arrayOf("text/*", "application/json", "application/xml", "application/javascript", "application/x-yaml"))
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                }
-
-                if (showPermissionMenu) {
-                    Dialog(onDismissRequest = { showPermissionMenu = false }) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(ext.raisedSurface)
-                                .border(1.dp, ext.hairlineBorder, RoundedCornerShape(20.dp))
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            AirText("Execution permissions", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
-                            AirText(
-                                "This changes which agent tools require approval. Android sandbox and granted workspace access still apply.",
-                                style = AgentWorkspaceTypography.bodySmall,
-                                color = ext.textSecondary
-                            )
-                            @Composable
-                            fun policyOption(policy: ApprovalPolicy, title: String, detail: String) {
-                                AirWorkspaceSurface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (approvalPolicy == policy) ext.accentBlueTint else ext.subtleSurface,
-                                    border = BorderStroke(1.dp, if (approvalPolicy == policy) ext.accentBlue.copy(alpha = 0.35f) else ext.hairlineBorder),
-                                    onClick = {
-                                        showPermissionMenu = false
-                                        onUpdateApprovalPolicy(policy)
-                                    },
-                                    modifier = Modifier.fillMaxWidth().testTag("permission_option_${policy.name.lowercase()}")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            AirText(title, style = AgentWorkspaceTypography.labelLarge, color = ext.textPrimary)
-                                            AirText(detail, style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary)
-                                        }
-                                        if (approvalPolicy == policy) {
-                                            AirIcon(Icons.Outlined.Check, contentDescription = "Selected", tint = ext.accentBlue, modifier = Modifier.size(18.dp))
-                                        }
-                                    }
-                                }
-                            }
-                            policyOption(
-                                ApprovalPolicy.ASK_BASH,
-                                "Ask before risky commands",
-                                "File reads and edits are allowed; shell commands need approval."
-                            )
-                            policyOption(
-                                ApprovalPolicy.ASK_ALL,
-                                "Ask before every change",
-                                "Request approval for shell commands and file writes or edits."
-                            )
-                            policyOption(
-                                ApprovalPolicy.AUTO_ALL,
-                                "Allow agent tools",
-                                "Run supported tools without approval prompts. Platform limits still apply."
-                            )
-                        }
-                    }
-                }
             }
         }
     }
