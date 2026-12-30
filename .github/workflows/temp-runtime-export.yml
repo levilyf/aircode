@@ -1,0 +1,35 @@
+name: Temporary runtime source export
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/temp-runtime-export.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    if: !startsWith(github.event.head_commit.message, 'chore: export runtime source')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Extract embedded runtime as editable source
+        run: |
+          set -euo pipefail
+          mkdir -p runtime-src
+          unzip -q app/src/main/assets/aircode-runtime.zip -d runtime-src
+          test -f runtime-src/aircode-host.mjs
+          git add runtime-src
+          if git diff --cached --quiet; then
+            echo "Runtime source already matches the exported bundle."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: export runtime source from embedded bundle"
+          git push origin HEAD:main
