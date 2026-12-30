@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -81,11 +82,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.ProjectEntity
+import com.example.data.local.AgentTaskEntity
 import com.example.ui.components.formatRelativeTime
 import com.example.ui.components.AirButton
 import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirIconButton
 import com.example.ui.components.AirDivider
+import com.example.ui.components.AirSurface
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
 import com.example.workspace.FileTreeNode
@@ -252,8 +255,11 @@ fun ProjectsScreen(
     projects: List<ProjectEntity>,
     activeProjectId: String?,
     diffsByProject: Map<String, WorkspaceDiffReport>,
+    tasks: List<AgentTaskEntity>,
     onCreateProject: (String, ProjectTemplate) -> Unit,
     onCloneRepository: (String, String?) -> Unit,
+    onImportFile: (ProjectEntity, Uri) -> Unit,
+    onOpenProjectChats: (String) -> Unit,
     cloneInProgress: Boolean = false,
     cloneError: String? = null,
     onDeleteProject: (ProjectEntity) -> Unit,
@@ -268,7 +274,12 @@ fun ProjectsScreen(
     val ext = LocalAirCodeColors.current
     var showCreateDialog by remember { mutableStateOf(false) }
     var showCloneDialog by remember { mutableStateOf(false) }
+    var showNewSheet by remember { mutableStateOf(false) }
     var projectPendingDeletion by remember { mutableStateOf<ProjectEntity?>(null) }
+    val activeProject = projects.firstOrNull { it.id == activeProjectId }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && activeProject != null) onImportFile(activeProject, uri)
+    }
 
     LaunchedEffect(initialAction) {
         when (initialAction) {
@@ -304,9 +315,7 @@ fun ProjectsScreen(
                     color = ext.textSecondary
                 )
             }
-            AirButton("Clone", onClick = { showCloneDialog = true }, enabled = !cloneInProgress, style = AirButtonStyle.QUIET, modifier = Modifier.testTag("projects_clone_button"))
-            Spacer(modifier = Modifier.width(8.dp))
-            AirButton("New", onClick = { showCreateDialog = true }, modifier = Modifier.testTag("projects_new_button"))
+            AirButton("New", onClick = { showNewSheet = true }, modifier = Modifier.testTag("projects_new_button"))
         }
 
         LazyColumn(
@@ -353,77 +362,36 @@ fun ProjectsScreen(
                 }
             } else {
                 items(projects, key = { it.id }) { project ->
-                    val diff = diffsByProject[project.id]
+                    val chatCount = tasks.count { it.projectId == project.id }
                     val isActive = project.id == activeProjectId
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenExplorer(project.id) }
-                            .padding(vertical = 12.dp)
+                    AirSurface(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                            .clickable(role = Role.Button) { onOpenProjectChats(project.id) }
                             .testTag("project_row_${project.id}")
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ProjectSurface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isActive) ext.accentBlueTint else ext.subtleSurface,
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    AirIcon(
-                                        imageVector = Icons.Outlined.FolderOpen,
-                                        contentDescription = null,
-                                        tint = if (isActive) ext.accentBlue else ext.textPrimary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ProjectSurface(shape = RoundedCornerShape(12.dp), color = if (isActive) ext.accentBlueTint else ext.subtleSurface, modifier = Modifier.size(40.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        AirIcon(Icons.Outlined.FolderOpen, null, tint = if (isActive) ext.accentBlue else ext.textPrimary, modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    AirText(project.name, style = ProjectsTypography.titleMedium, color = ext.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    AirText("Last used ${formatRelativeTime(project.lastOpenedAt)}", style = ProjectsTypography.bodySmall, color = ext.textSecondary)
+                                    AirText("$chatCount ${if (chatCount == 1) "chat" else "chats"}", style = ProjectsTypography.bodySmall, color = ext.textSecondary)
+                                }
+                                AirIconButton(contentDescription = "Delete project", onClick = { projectPendingDeletion = project }, modifier = Modifier.testTag("delete_project_${project.id}")) {
+                                    AirIcon(Icons.Outlined.DeleteOutline, "Delete project", tint = ext.textSecondary, modifier = Modifier.size(19.dp))
                                 }
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                AirText(
-                                    text = project.name,
-                                    style = ProjectsTypography.titleMedium,
-                                    color = ext.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                AirText(
-                                    text = buildString {
-                                        append(project.defaultBranch)
-                                        append(" · ")
-                                        append(formatRelativeTime(project.lastOpenedAt))
-                                        if (diff != null && diff.files.isNotEmpty()) {
-                                            append(" · ${diff.files.size} changed")
-                                        }
-                                    },
-                                    style = ProjectsTypography.bodySmall,
-                                    color = ext.textSecondary
-                                )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CompactActionPill("Files", Icons.Outlined.Folder) { onOpenExplorer(project.id) }
+                                CompactActionPill("Terminal", Icons.Outlined.Terminal) { onOpenTerminal(project.id) }
                             }
-                            AirIconButton(
-                                contentDescription = "Delete project",
-                                onClick = { projectPendingDeletion = project },
-                                modifier = Modifier.testTag("delete_project_${project.id}")
-                            ) {
-                                AirIcon(
-                                    imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = "Delete project",
-                                    tint = ext.textSecondary,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CompactActionPill("Files", Icons.Outlined.Folder) { onOpenExplorer(project.id) }
-                            CompactActionPill("Terminal", Icons.Outlined.Terminal) { onOpenTerminal(project.id) }
-                            CompactActionPill("Diffs", Icons.Outlined.CompareArrows) { onOpenReviewChanges(project.id) }
-                            CompactActionPill("Start agent", Icons.Rounded.Add) { onStartTaskInProject(project.id) }
                         }
                     }
-                    AirDivider()
                 }
             }
         }
@@ -447,6 +415,34 @@ fun ProjectsScreen(
                     style = AirButtonStyle.DANGER,
                     modifier = Modifier.testTag("confirm_delete_project_button")
                 )
+            }
+        }
+    }
+    if (showNewSheet) {
+        Dialog(onDismissRequest = { showNewSheet = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)), contentAlignment = Alignment.BottomCenter) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)
+                        .background(ext.raisedSurface, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                        .navigationBarsPadding().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AirText("New project", style = ProjectsTypography.titleLarge, color = ext.textPrimary)
+                    AirText("Choose how to add a workspace.", style = ProjectsTypography.bodySmall, color = ext.textSecondary)
+                    SettingNewProjectChoice("Create", "Start from a local template", Icons.Outlined.CreateNewFolder) {
+                        showNewSheet = false
+                        showCreateDialog = true
+                    }
+                    SettingNewProjectChoice("Clone", "Clone a repository from a Git URL", Icons.Outlined.Code, enabled = !cloneInProgress) {
+                        showNewSheet = false
+                        showCloneDialog = true
+                    }
+                    SettingNewProjectChoice("Import file", "Add a file to the active workspace", Icons.Outlined.UploadFile, enabled = activeProject != null) {
+                        showNewSheet = false
+                        importPicker.launch(arrayOf("*/*"))
+                    }
+                    AirButton("Cancel", onClick = { showNewSheet = false }, style = AirButtonStyle.QUIET, modifier = Modifier.fillMaxWidth())
+                }
             }
         }
     }
@@ -546,6 +542,32 @@ fun ProjectsScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SettingNewProjectChoice(
+    title: String,
+    description: String,
+    icon: ImageVector,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val ext = LocalAirCodeColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(ext.subtleSurface)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        AirIcon(icon, null, tint = if (enabled) ext.textPrimary else ext.textSecondary, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f)) {
+            AirText(title, style = ProjectsTypography.titleMedium, color = if (enabled) ext.textPrimary else ext.textSecondary)
+            AirText(description, style = ProjectsTypography.bodySmall, color = ext.textSecondary)
+        }
+        AirIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ext.textSecondary)
     }
 }
 
