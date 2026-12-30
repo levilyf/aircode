@@ -54,6 +54,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
@@ -408,7 +409,7 @@ fun AgentWorkspaceScreen(
     val blocks = remember(timeline) { groupTimeline(timeline) }
     val lastUserPrompt = timeline.lastOrNull { it.role == TimelineRole.USER }?.content
     val canRetry = task?.status == TaskStatus.FAILED && !lastUserPrompt.isNullOrBlank()
-    val retryLastPrompt = { lastUserPrompt?.takeIf { it.isNotBlank() }?.let(onSendFollowUp) }
+    val retryLastPrompt: () -> Unit = { lastUserPrompt?.takeIf { it.isNotBlank() }?.let(onSendFollowUp) }
 
     suspend fun scrollToEnd() {
         val count = listState.layoutInfo.totalItemsCount
