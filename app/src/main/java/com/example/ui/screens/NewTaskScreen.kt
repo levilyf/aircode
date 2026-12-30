@@ -8,6 +8,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,13 +90,13 @@ import com.example.ui.theme.LocalAirCodeColors
 
 
 private object NewTaskTypography {
-    val headlineMedium = TextStyle(fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
+    val headlineMedium = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Medium)
     val titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-    val bodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 22.sp)
-    val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
-    val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
-    val labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
-    val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+    val bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 22.sp)
+    val bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
+    val labelMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+    val labelLarge = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+    val labelSmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
 }
 
 @Composable
@@ -175,8 +180,8 @@ fun NewTaskScreen(
     var prompt by rememberSaveable(initialPrompt) { mutableStateOf(initialPrompt) }
     var projectId by rememberSaveable(initialProjectId) { mutableStateOf(initialProjectId) }
     val selectedProject = projects.firstOrNull { it.id == projectId }
-    val subtitle = rememberSaveable { SUBTITLES.random() }
-    val hint = rememberSaveable { HINTS.random() }
+    val subtitle = "What would you like to work on?"
+    val hint = "Describe a task or ask a question"
     var attachedLabel by rememberSaveable { mutableStateOf<String?>(null) }
     var projectFilePaths by remember(projectId) { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(selectedProject?.rootPath) {
@@ -247,11 +252,11 @@ fun NewTaskScreen(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                AirCodeMark(size = 36.dp)
+                AirCodeMark(size = 48.dp)
                 Spacer(Modifier.height(16.dp))
                 AirText(greeting(), style = NewTaskTypography.headlineMedium, color = ext.textPrimary)
                 Spacer(Modifier.height(4.dp))
-                AirText(subtitle, color = ext.textSecondary, textAlign = TextAlign.Center)
+                AirText(subtitle, style = NewTaskTypography.bodyLarge, color = ext.textSecondary, textAlign = TextAlign.Center)
             }
         }
 
