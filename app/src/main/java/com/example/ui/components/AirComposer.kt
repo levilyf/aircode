@@ -123,10 +123,16 @@ fun AirComposer(
     val canSend = value.isNotBlank() || attachmentLabels.isNotEmpty()
 
     LaunchedEffect(autoFocus, entryOnly) {
-        if (autoFocus && !entryOnly) focusRequester.requestFocus()
+        if (autoFocus && !entryOnly) {
+            androidx.compose.runtime.withFrameNanos { }
+            focusRequester.requestFocus()
+        }
     }
     LaunchedEffect(showModels) {
-        if (showModels) modelSearchFocusRequester.requestFocus()
+        if (showModels) {
+            androidx.compose.runtime.withFrameNanos { }
+            modelSearchFocusRequester.requestFocus()
+        }
     }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
