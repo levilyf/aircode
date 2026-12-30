@@ -478,6 +478,9 @@ fun AgentWorkspaceScreen(
     }
 
     val taskApproval = pendingApproval?.takeIf { it.taskId == task?.id }
+    LaunchedEffect(composerMode, taskApproval?.id) {
+        if (composerMode == ComposerMode.PLAN && taskApproval != null) onApprove(taskApproval.id, false)
+    }
     val blocks = remember(timeline) { groupTimeline(timeline) }
 
     suspend fun scrollToEnd() {
@@ -801,7 +804,7 @@ fun AgentWorkspaceScreen(
             }
         }
 
-        taskApproval?.let { req ->
+        taskApproval?.takeIf { composerMode != ComposerMode.PLAN }?.let { req ->
             AirWorkspaceSurface(
                 shape = RoundedCornerShape(20.dp),
                 color = ext.raisedSurface,
@@ -911,7 +914,7 @@ fun AgentWorkspaceScreen(
                         }
                     },
                     onSend = { submitComposer() },
-                    onStop = onStopRun,
+                    onStop = { queuedMessages.clear(); onStopRun() },
                     running = isRunning,
                     statusText = task?.currentActivitySummary?.takeIf { it.isNotBlank() } ?: "Working",
                     attachmentLabels = listOfNotNull(attachedContextName),
