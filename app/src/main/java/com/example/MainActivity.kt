@@ -6,6 +6,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -23,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextStyle
@@ -105,6 +111,7 @@ fun AirCodeAppRoot(
 
     AirCodeTheme(themeMode = settings.themeMode) {
         val colors = LocalAirCodeColors.current
+        val slideDistancePx = (16.dp.value * LocalDensity.current.density).toInt()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -113,7 +120,19 @@ fun AirCodeAppRoot(
             NavHost(
                 navController = navController,
                 startDestination = AirCodeRoute.Home,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                enterTransition = {
+                    fadeIn(tween(200)) + slideInHorizontally(tween(200)) { slideDistancePx }
+                },
+                exitTransition = {
+                    fadeOut(tween(200)) + slideOutHorizontally(tween(200)) { -slideDistancePx }
+                },
+                popEnterTransition = {
+                    fadeIn(tween(200)) + slideInHorizontally(tween(200)) { -slideDistancePx }
+                },
+                popExitTransition = {
+                    fadeOut(tween(200)) + slideOutHorizontally(tween(200)) { slideDistancePx }
+                }
             ) {
                 composable<AirCodeRoute.Home> {
                     val projects by vm.projects.collectAsStateWithLifecycle()
