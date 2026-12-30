@@ -145,7 +145,7 @@ fun HomeScreen(
 
     // One flat list, pinned first. Search matches titles only.
     val shown = remember(tasks, sort, query) {
-        val matches = tasks.filter { it.title.contains(query.trim(), ignoreCase = true) }
+        val matches = tasks
         val bySort = when (sort) {
             HomeSort.NAME -> matches.sortedBy { it.title.lowercase() }
             HomeSort.NEWEST -> matches.sortedByDescending { it.createdAt }
@@ -181,7 +181,7 @@ fun HomeScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AirCodeMark(size = 28.dp)
                 Spacer(Modifier.width(AirCodeSpace.x2))
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).widthIn(max = 220.dp)) {
                     AirSelectorPill(
                         label = workspaceName,
                         onClick = { workspaceSheet = true },
