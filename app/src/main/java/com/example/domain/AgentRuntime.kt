@@ -27,6 +27,7 @@ interface AgentRuntime {
     suspend fun syncCredentials(credentials: Map<String, ProviderCredential>)
     suspend fun syncSingleCredential(credential: ProviderCredential)
     suspend fun setApprovalPolicy(policy: ApprovalPolicy)
+    suspend fun setPlanMode(enabled: Boolean)
     suspend fun refreshModels()
     suspend fun openSession(
         taskId: String,
