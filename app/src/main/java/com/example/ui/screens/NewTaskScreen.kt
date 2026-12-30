@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import com.example.ui.components.AirText
+import com.example.ui.components.AirLoadingIndicator
 import java.util.Calendar
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -38,7 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
@@ -287,9 +287,9 @@ fun NewTaskScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
+                AirLoadingIndicator(
                     color = ext.accentBlue,
+                    size = 24.dp,
                     strokeWidth = 2.dp
                 )
                 Spacer(Modifier.height(16.dp))
