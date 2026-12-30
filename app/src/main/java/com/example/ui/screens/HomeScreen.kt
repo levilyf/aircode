@@ -94,15 +94,6 @@ import com.example.ui.theme.AirCodeSpace
 import com.example.ui.theme.AirCodeType
 import com.example.ui.theme.LocalAirCodeColors
 
-// Sort options from the spec, section 26.6.
-private enum class HomeSort(val label: String) {
-    NAME("Name"),
-    NEWEST("Newest first"),
-    OLDEST("Oldest first"),
-    UPDATED("Recently updated"),
-    STALE("Least recently updated")
-}
-
 @Composable
 fun HomeScreen(
     tasks: List<AgentTaskEntity>,
@@ -140,20 +131,11 @@ fun HomeScreen(
     var taskToDelete by remember { mutableStateOf<AgentTaskEntity?>(null) }
     var renameTitle by remember { mutableStateOf("") }
     val query = searchQuery
-    var sort by rememberSaveable { mutableStateOf(HomeSort.UPDATED) }
     val workspaceName = selectedWorkspaceId?.let { projectMap[it]?.name } ?: "All workspaces"
 
     // One flat list, pinned first. Search matches titles only.
-    val shown = remember(tasks, sort, query) {
-        val matches = tasks
-        val bySort = when (sort) {
-            HomeSort.NAME -> matches.sortedBy { it.title.lowercase() }
-            HomeSort.NEWEST -> matches.sortedByDescending { it.createdAt }
-            HomeSort.OLDEST -> matches.sortedBy { it.createdAt }
-            HomeSort.UPDATED -> matches.sortedByDescending { it.updatedAt }
-            HomeSort.STALE -> matches.sortedBy { it.updatedAt }
-        }
-        bySort.sortedByDescending { it.isPinned }
+    val shown = remember(tasks) {
+        tasks.sortedByDescending { it.updatedAt }
     }
     val pinned = remember(shown) { shown.filter { it.isPinned } }
     val unpinned = remember(shown) { shown.filterNot { it.isPinned } }
@@ -178,7 +160,7 @@ fun HomeScreen(
                 .imePadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 AirCodeMark(size = 28.dp)
                 Spacer(Modifier.width(AirCodeSpace.x2))
                 Box(Modifier.weight(1f).widthIn(max = 220.dp)) {
@@ -364,7 +346,7 @@ fun HomeScreen(
                 ) {
                     Image(painter = rememberVectorPainter(Icons.Outlined.Search), contentDescription = "Search conversations", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(ext.text))
                 }
-                AirAnchoredPopup(sortSheet, { sortSheet = false; onSearchQueryChange("") }, "Search conversations", alignEnd = true, width = 300.dp, maxHeight = 460.dp) {
+                AirAnchoredPopup(sortSheet, { sortSheet = false }, "Search conversations", alignEnd = true, width = 300.dp, maxHeight = 460.dp) {
                     AirSearchField(query, onSearchQueryChange, "Search conversations")
                     if (query.isNotBlank()) {
                         shown.forEach { task ->
