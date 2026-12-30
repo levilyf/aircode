@@ -211,25 +211,6 @@ fun HomeScreen(
                 }
             }
 
-            if (!hasAnyCredential) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = AirCodeSpace.x3)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(AirCodeCorners.card))
-                        .background(ext.subtleSurface)
-                        .border(1.dp, ext.hairlineBorder, RoundedCornerShape(AirCodeCorners.card))
-                        .clickable(role = Role.Button, onClick = onOpenSettings)
-                        .padding(horizontal = AirCodeSpace.x3, vertical = AirCodeSpace.x3)
-                        .testTag("setup_api_key_banner"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AirText("Connect a model provider", modifier = Modifier.weight(1f), color = ext.textPrimary, fontWeight = FontWeight.Medium)
-                    AirText("Set up", color = ext.accentBlue, fontWeight = FontWeight.SemiBold)
-                }
-            }
-
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(vertical = AirCodeSpace.x4),
