@@ -5,11 +5,26 @@
  * 2) Provides Android-safe pure-JS `find` and `grep` tools when native fd/rg
  *    binaries are unavailable under Android W^X / SELinux restrictions.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { Type } from "typebox";
 
 const IGNORED_DIRS = new Set([".git", "node_modules", ".gradle", "build", ".idea"]);
+const PLAN_TOOLS = ["read", "grep", "find", "ls"];
+
+function isWithinWorkspace(root, candidate) {
+  const relative = path.relative(root, candidate);
+  return relative === "" || (relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative));
+}
+
+function resolveWorkspacePath(cwd, requestedPath = ".") {
+  const root = realpathSync(cwd);
+  const lexicalPath = path.resolve(root, requestedPath || ".");
+  if (!isWithinWorkspace(root, lexicalPath)) throw new Error("Path is outside the active project workspace.");
+  const canonicalPath = realpathSync(lexicalPath);
+  if (!isWithinWorkspace(root, canonicalPath)) throw new Error("Path resolves outside the active project workspace (symlink blocked).");
+  return { root, target: canonicalPath };
+}
 
 function walkFiles(rootDir, currentDir, results, limit) {
   if (results.length >= limit) return;
@@ -45,9 +60,18 @@ export function createAirCodeExtension(getPolicy) {
   return function airCodeExtension(pi) {
     pi.on("tool_call", async (event, ctx) => {
       const policy = getPolicy();
-      if (policy === "auto_all") {
+      if (policy === "plan") {
+        if (!PLAN_TOOLS.includes(event.toolName)) {
+          return { block: true, reason: "Plan mode only allows read, grep, find, and ls." };
+        }
+        try {
+          resolveWorkspacePath(ctx.cwd, event.input?.path ?? ".");
+        } catch (error) {
+          return { block: true, reason: error.message };
+        }
         return undefined;
       }
+      if (policy === "auto_all") return undefined;
 
       const isBash = event.toolName === "bash";
       const isMutation = event.toolName === "write" || event.toolName === "edit";
@@ -82,6 +106,12 @@ export function createAirCodeExtension(getPolicy) {
       return undefined;
     });
 
+    let originalToolSet = null;
+    pi.on("before_agent_start", () => {
+      if (originalToolSet === null) originalToolSet = pi.getAllTools();
+      pi.setActiveTools(getPolicy() === "plan" ? PLAN_TOOLS : originalToolSet);
+    });
+
     pi.registerTool({
       name: "find",
       label: "Find Files",
@@ -92,10 +122,17 @@ export function createAirCodeExtension(getPolicy) {
         limit: Type.Optional(Type.Number({ description: "Max results (default 200)" })),
       }),
       async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-        const targetDir = params.path ? path.resolve(ctx.cwd, params.path) : ctx.cwd;
-        const limit = Math.min(params.limit ?? 200, 1000);
+        let targetDir;
+        let workspaceRoot;
+        try {
+          ({ root: workspaceRoot, target: targetDir } = resolveWorkspacePath(ctx.cwd, params.path ?? "."));
+          if (!statSync(targetDir).isDirectory()) throw new Error("Find path is not a directory.");
+        } catch (error) {
+          return { content: [{ type: "text", text: "Find path error: " + error.message }], details: { error: true } };
+        }
+        const limit = Math.min(Math.max(params.limit ?? 200, 1), 1000);
         const allFiles = [];
-        walkFiles(targetDir, targetDir, allFiles, 5000);
+        walkFiles(workspaceRoot, targetDir, allFiles, 5000);
         const regex = globToRegex(params.pattern || "**/*");
         const matched = allFiles.filter((rel) => regex.test(rel) || regex.test(path.basename(rel))).slice(0, limit);
         const text = matched.length > 0 ? matched.join("\n") : "No files matched.";
@@ -115,8 +152,14 @@ export function createAirCodeExtension(getPolicy) {
         limit: Type.Optional(Type.Number({ description: "Max matches (default 100)" })),
       }),
       async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-        const target = params.path ? path.resolve(ctx.cwd, params.path) : ctx.cwd;
-        const limit = Math.min(params.limit ?? 100, 500);
+        let target;
+        let workspaceRoot;
+        try {
+          ({ root: workspaceRoot, target } = resolveWorkspacePath(ctx.cwd, params.path ?? "."));
+        } catch (error) {
+          return { content: [{ type: "text", text: "Search path error: " + error.message }], details: { error: true } };
+        }
+        const limit = Math.min(Math.max(params.limit ?? 100, 1), 500);
         const flags = params.ignoreCase ? "i" : "";
         const source = params.literal
           ? params.pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -143,8 +186,10 @@ export function createAirCodeExtension(getPolicy) {
           if (hits.length >= limit) break;
           const full = statSync(target).isFile() ? target : path.join(baseDir, rel);
           try {
-            const stat = statSync(full);
-            if (stat.size > 512 * 1024) continue;
+            const canonicalFile = realpathSync(full);
+            if (!isWithinWorkspace(workspaceRoot, canonicalFile)) continue;
+            const stat = statSync(canonicalFile);
+            if (!stat.isFile() || stat.size > 512 * 1024) continue;
             const lines = readFileSync(full, "utf8").split(/\r?\n/);
             for (let i = 0; i < lines.length && hits.length < limit; i++) {
               if (regex.test(lines[i])) {
