@@ -108,7 +108,7 @@ export function createAirCodeExtension(getPolicy) {
 
     let originalToolSet = null;
     pi.on("before_agent_start", () => {
-      if (originalToolSet === null) originalToolSet = pi.getAllTools();
+      if (originalToolSet === null) originalToolSet = pi.getAllTools().map((tool) => tool.name);
       pi.setActiveTools(getPolicy() === "plan" ? PLAN_TOOLS : originalToolSet);
     });
 
