@@ -17,6 +17,12 @@ enum class ThemeMode(val label: String) {
     DARK("Dark")
 }
 
+enum class ComposerMode(val label: String) {
+    ASK("Ask"),
+    AUTO_EDIT("Auto-edit"),
+    PLAN("Plan")
+}
+
 enum class ApprovalPolicy(val wireValue: String, val label: String, val description: String) {
     ASK_BASH("ask_bash", "Approve shell commands", "Prompt before running bash commands; allow file reads/edits automatically"),
     ASK_ALL("ask_all", "Approve shell & file edits", "Prompt before every bash execution, file write, or file edit"),
@@ -31,6 +37,7 @@ data class AppSettings(
     val editorLineNumbers: Boolean = true,
     val notificationsEnabled: Boolean = true,
     val approvalPolicy: ApprovalPolicy = ApprovalPolicy.ASK_BASH,
+    val composerMode: ComposerMode = ComposerMode.ASK,
     val selectedProviderId: String = "anthropic",
     val selectedModelId: String = "claude-sonnet-4-20250514",
     val activeProjectId: String? = null
@@ -45,6 +52,7 @@ class SettingsRepository(private val context: Context) {
         val LINE_NUMBERS = booleanPreferencesKey("editor_line_numbers")
         val NOTIFICATIONS = booleanPreferencesKey("notifications_enabled")
         val APPROVAL_POLICY = stringPreferencesKey("approval_policy")
+        val COMPOSER_MODE = stringPreferencesKey("composer_mode")
         val PROVIDER_ID = stringPreferencesKey("selected_provider_id")
         val MODEL_ID = stringPreferencesKey("selected_model_id")
         val ACTIVE_PROJECT_ID = stringPreferencesKey("active_project_id")
@@ -59,6 +67,7 @@ class SettingsRepository(private val context: Context) {
             editorLineNumbers = prefs[Keys.LINE_NUMBERS] ?: true,
             notificationsEnabled = prefs[Keys.NOTIFICATIONS] ?: true,
             approvalPolicy = prefs[Keys.APPROVAL_POLICY]?.let { runCatching { ApprovalPolicy.valueOf(it) }.getOrNull() } ?: ApprovalPolicy.ASK_BASH,
+            composerMode = prefs[Keys.COMPOSER_MODE]?.let { runCatching { ComposerMode.valueOf(it) }.getOrNull() } ?: ComposerMode.ASK,
             selectedProviderId = prefs[Keys.PROVIDER_ID] ?: "anthropic",
             selectedModelId = prefs[Keys.MODEL_ID] ?: "claude-sonnet-4-20250514",
             activeProjectId = prefs[Keys.ACTIVE_PROJECT_ID]
@@ -87,6 +96,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun updateNotificationsEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.NOTIFICATIONS] = enabled }
+    }
+
+    suspend fun updateComposerMode(mode: ComposerMode) {
+        context.settingsDataStore.edit { it[Keys.COMPOSER_MODE] = mode.name }
     }
 
     suspend fun updateApprovalPolicy(policy: ApprovalPolicy) {
