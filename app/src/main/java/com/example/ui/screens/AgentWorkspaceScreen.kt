@@ -622,6 +622,30 @@ fun AgentWorkspaceScreen(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).size(40.dp)
                 ) {
                     AirIcon(Icons.Rounded.KeyboardArrowDown, "Latest", Modifier.size(18.dp), ext.textPrimary)
+                }
+            }
+
+        if (showRenameDialog) {
+            Dialog(onDismissRequest = { showRenameDialog = false }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ext.raisedSurface, RoundedCornerShape(24.dp))
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AirText("Rename conversation", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
+                    BasicTextField(
+                        value = renameTitle,
+                        onValueChange = { renameTitle = it },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = ext.textPrimary, fontSize = 16.sp),
+                        cursorBrush = SolidColor(ext.accentBlue),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ext.insetSurface, RoundedCornerShape(12.dp))
+                            .padding(14.dp)
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
                         AirButton("Cancel", onClick = { showRenameDialog = false }, style = AirButtonStyle.QUIET)
                         AirButton(
