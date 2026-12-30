@@ -462,25 +462,24 @@ fun AirSlimComposer(
                 .padding(horizontal = 12.dp, vertical = if (expanded) 12.dp else 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = !expanded,
-                maxLines = if (expanded) 6 else 1,
-                textStyle = TextStyle(color = colors.text, fontSize = 15.sp, lineHeight = 22.sp),
-                cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier.fillMaxWidth()
-                    .heightIn(min = if (expanded) 48.dp else 44.dp, max = if (expanded) 126.dp else 44.dp)
-                    .onFocusChanged { focused = it.isFocused }
-                    .verticalScroll(rememberScrollState()),
-                decorationBox = { inner ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isEmpty()) BasicText(placeholder, style = TextStyle(color = colors.textSecondary, fontSize = 15.sp, lineHeight = 22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        inner()
-                    }
-                }
-            )
             if (expanded) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = false,
+                    maxLines = 6,
+                    textStyle = TextStyle(color = colors.text, fontSize = 15.sp, lineHeight = 22.sp),
+                    cursorBrush = SolidColor(colors.accent),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 126.dp)
+                        .onFocusChanged { focused = it.isFocused }
+                        .verticalScroll(rememberScrollState()),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (value.isEmpty()) BasicText(placeholder, style = TextStyle(color = colors.textSecondary, fontSize = 15.sp, lineHeight = 22.sp))
+                            inner()
+                        }
+                    }
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -509,8 +508,26 @@ fun AirSlimComposer(
                     }
                 }
             } else {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.weight(1f))
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        singleLine = true,
+                        maxLines = 1,
+                        textStyle = TextStyle(color = colors.text, fontSize = 15.sp, lineHeight = 22.sp),
+                        cursorBrush = SolidColor(colors.accent),
+                        modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+                        decorationBox = { inner ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (value.isEmpty()) BasicText(placeholder, style = TextStyle(color = colors.textSecondary, fontSize = 15.sp, lineHeight = 22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                inner()
+                            }
+                        }
+                    )
                     Box(Modifier.size(36.dp).clip(CircleShape).background(if (canSend) colors.accent else colors.fill).clickable(enabled = canSend) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSend()
