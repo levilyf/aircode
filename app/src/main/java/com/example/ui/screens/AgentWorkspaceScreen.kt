@@ -574,7 +574,7 @@ fun AgentWorkspaceScreen(
 
                         TimelineRole.ASSISTANT -> AssistantMessageBlock(
                             entry = item,
-                            canRetry = canRetry,
+                            canRetry = canRetry && timeline.lastOrNull { it.role == TimelineRole.ASSISTANT }?.id == item.id,
                             onRetry = retryLastPrompt
                         )
 
@@ -870,7 +870,7 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
     }.distinct()
     val summary = when {
         labels.isEmpty() -> "tool activity"
-        labels.size == 1 -> labels.first()
+        entries.size == 1 -> labels.first()
         else -> "${labels.first()} and ${entries.size - 1} more"
     }
 
