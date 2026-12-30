@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicTextField
@@ -106,6 +110,7 @@ fun HomeScreen(
     composerMode: ComposerMode,
     onUpdateComposerMode: (ComposerMode) -> Unit,
     onListProjectFiles: suspend (String) -> List<String>,
+    onImportFile: (ProjectEntity, Uri) -> Unit,
     onSelectWorkspaceFilter: (String?) -> Unit,
     onSelectFilter: (TaskFilter) -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -128,6 +133,7 @@ fun HomeScreen(
     var taskToDelete by remember { mutableStateOf<AgentTaskEntity?>(null) }
     var renameTitle by remember { mutableStateOf("") }
     var composerText by rememberSaveable { mutableStateOf("") }
+    var homeAttachment by rememberSaveable { mutableStateOf<String?>(null) }
     var projectFilePaths by remember(selectedWorkspaceId) { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(selectedWorkspaceId) {
         projectFilePaths = selectedWorkspaceId?.let { id -> projectMap[id]?.rootPath?.let { root -> runCatching { onListProjectFiles(root) }.getOrDefault(emptyList()) } }.orEmpty()
@@ -141,6 +147,14 @@ fun HomeScreen(
     }
     val query = searchQuery
     var sort by rememberSaveable { mutableStateOf(HomeSort.UPDATED) }
+    val selectedProject = selectedWorkspaceId?.let { projectMap[it] }
+    val homeAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val project = selectedProject
+        if (uri != null && project != null) {
+            onImportFile(project, uri)
+            homeAttachment = uri.lastPathSegment?.substringAfterLast('/') ?: "Attached file"
+        }
+    }
     val workspaceName = selectedWorkspaceId?.let { projectMap[it]?.name } ?: "All workspaces"
 
     // One flat list, pinned first. Search matches titles only.
@@ -338,19 +352,26 @@ fun HomeScreen(
                 onModelClick = onOpenSettings,
                 onAction = { action ->
                     when (action) {
-                        AirComposerAction.ATTACH_FILE -> onOpenNewTask(composerText)
+                        AirComposerAction.ATTACH_FILE -> if (selectedProject != null) homeAttachmentPicker.launch(arrayOf("*/*")) else onOpenNewTask(composerText)
                         AirComposerAction.MENTION_FILE -> composerText += "@"
                         AirComposerAction.SLASH_COMMAND -> composerText = "/"
                     }
                 },
                 onSend = {
-                    if (composerText.isNotBlank()) {
-                        onOpenNewTask(composerText)
+                    if (composerText.isNotBlank() || homeAttachment != null) {
+                        val prompt = buildString {
+                            append(composerText)
+                            homeAttachment?.let { append("\n@").append(it) }
+                        }
+                        onOpenNewTask(prompt)
                         composerText = ""
+                        homeAttachment = null
                     }
                 },
                 onStop = {},
                 placeholder = "Start a new conversation...",
+                attachmentLabels = listOfNotNull(homeAttachment),
+                onRemoveAttachment = { homeAttachment = null },
                 suggestions = composerSuggestions,
                 onSuggestionClick = { suggestion ->
                     when (suggestion.value) {
