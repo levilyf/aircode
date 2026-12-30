@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -244,19 +245,25 @@ fun NewTaskScreen(
             }
         }
 
-        Box(
+        BoxWithConstraints(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
+            AnimatedVisibility(
+                visible = maxHeight >= 160.dp,
+                enter = fadeIn() + slideInVertically { it / 5 },
+                exit = fadeOut() + slideOutVertically { it / 5 }
             ) {
-                AirCodeMark(size = 48.dp)
-                Spacer(Modifier.height(16.dp))
-                AirText(greeting(), style = NewTaskTypography.headlineMedium, color = ext.textPrimary)
-                Spacer(Modifier.height(4.dp))
-                AirText(subtitle, style = NewTaskTypography.bodyLarge, color = ext.textSecondary, textAlign = TextAlign.Center)
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    AirCodeMark(size = 48.dp)
+                    Spacer(Modifier.height(16.dp))
+                    AirText(greeting(), style = NewTaskTypography.headlineMedium, color = ext.textPrimary)
+                    Spacer(Modifier.height(4.dp))
+                    AirText(subtitle, style = NewTaskTypography.bodyLarge, color = ext.textSecondary, textAlign = TextAlign.Center)
+                }
             }
         }
 
