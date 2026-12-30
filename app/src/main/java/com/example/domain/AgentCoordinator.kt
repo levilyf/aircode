@@ -238,21 +238,39 @@ class AgentCoordinator(
                 }
             }
             is AgentStreamEvent.ApprovalNeeded -> {
-                val task = taskDao.getById(event.request.taskId)
-                taskDao.updateStatus(
-                    event.request.taskId,
-                    TaskStatus.WAITING_APPROVAL,
-                    "Waiting approval: ${event.request.title}",
-                    unread = true
-                )
                 val settings = settingsRepository.settingsFlow.first()
-                if (settings.notificationsEnabled) {
-                    AgentNotificationHelper.postTaskAlert(
-                        context = context,
-                        title = "Approval required",
-                        body = "${task?.title ?: "Agent"}: ${event.request.message.take(80)}",
-                        taskId = event.request.taskId
+                if (settings.composerMode == ComposerMode.PLAN) {
+                    // Plan mode uses ASK_ALL at the runtime boundary. Reject every
+                    // gated write/edit/bash request so the engine can only inspect
+                    // the workspace and produce a plan.
+                    agentRuntime.respondToApproval(event.request.id, approved = false)
+                    appendEntry(
+                        event.request.taskId,
+                        TimelineRole.SYSTEM,
+                        "Plan mode blocked a tool requiring permission: ${event.request.title}"
                     )
+                    taskDao.updateStatus(
+                        event.request.taskId,
+                        TaskStatus.RUNNING,
+                        "Plan mode: blocked a change or command",
+                        unread = false
+                    )
+                } else {
+                    val task = taskDao.getById(event.request.taskId)
+                    taskDao.updateStatus(
+                        event.request.taskId,
+                        TaskStatus.WAITING_APPROVAL,
+                        "Waiting approval: ${event.request.title}",
+                        unread = true
+                    )
+                    if (settings.notificationsEnabled) {
+                        AgentNotificationHelper.postTaskAlert(
+                            context = context,
+                            title = "Approval required",
+                            body = "${task?.title ?: "Agent"}: ${event.request.message.take(80)}",
+                            taskId = event.request.taskId
+                        )
+                    }
                 }
             }
             is AgentStreamEvent.AgentEnd -> {
@@ -547,7 +565,11 @@ class AgentCoordinator(
         val creds = keystoreVault.getAllCredentials()
         agentRuntime.syncCredentials(creds)
         val settings = settingsRepository.settingsFlow.first()
-        agentRuntime.setApprovalPolicy(settings.approvalPolicy)
+        val effectivePolicy = when (settings.composerMode) {
+            ComposerMode.ASK, ComposerMode.PLAN -> ApprovalPolicy.ASK_ALL
+            ComposerMode.AUTO_EDIT -> ApprovalPolicy.ASK_BASH
+        }
+        agentRuntime.setApprovalPolicy(effectivePolicy)
 
         val cred = creds[task.providerId]
         if (cred == null || (cred.apiKey.isBlank() && task.providerId != "openai-compatible")) {
