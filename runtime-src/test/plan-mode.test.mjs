@@ -72,10 +72,10 @@ test("Android inspection adapter contains no shell or filesystem mutation APIs",
   assert.doesNotMatch(source, /node:child_process|spawnSync|execSync|writeFileSync|appendFileSync|mkdirSync|renameSync|unlinkSync|rmSync/);
   const loader = readFileSync(new URL("../node_modules/@mariozechner/pi-coding-agent/dist/core/extensions/loader.js", import.meta.url), "utf8");
   assert.match(loader, /reserved by Air Code and cannot be overridden by an extension/);
-  assert.match(loader, /extension\\.path !== "<inline:1>"/);
+  assert.match(loader, /extension\.path !== "<inline:1>"/);
   const resourceLoader = readFileSync(new URL("../node_modules/@mariozechner/pi-coding-agent/dist/core/resource-loader.js", import.meta.url), "utf8");
-  assert.match(resourceLoader, /<inline:\\$\\{index \\+ 1\\}>/);
+  assert.match(resourceLoader, /<inline:\$\{index \+ 1\}>/);
   const ls = readFileSync(new URL("../node_modules/@mariozechner/pi-coding-agent/dist/core/tools/ls.js", import.meta.url), "utf8");
   assert.match(ls, /lstatSync/);
-  assert.match(ls, /stat:\\s*lstatSync/);
+  assert.match(ls, /stat:\s*lstatSync/);
 });
