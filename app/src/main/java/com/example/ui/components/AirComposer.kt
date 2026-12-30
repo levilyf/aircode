@@ -1,0 +1,291 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.data.security.ComposerMode
+import com.example.ui.theme.LocalAirCodeColors
+
+enum class AirComposerAction(val label: String) {
+    ATTACH_FILE("Attach file"),
+    MENTION_FILE("Mention project file"),
+    SLASH_COMMAND("Slash commands")
+}
+
+data class AirComposerSuggestion(
+    val value: String,
+    val description: String
+)
+
+data class AirComposerQueueItem(
+    val id: String,
+    val text: String
+)
+
+@Composable
+fun AirComposer(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modelLabel: String,
+    mode: ComposerMode,
+    onModeChange: (ComposerMode) -> Unit,
+    onModelClick: () -> Unit,
+    onAction: (AirComposerAction) -> Unit,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "Ask anything or describe a task...",
+    running: Boolean = false,
+    statusText: String = "Working",
+    attachmentLabels: List<String> = emptyList(),
+    onRemoveAttachment: (Int) -> Unit = {},
+    suggestions: List<AirComposerSuggestion> = emptyList(),
+    onSuggestionClick: (AirComposerSuggestion) -> Unit = {},
+    queuedMessages: List<AirComposerQueueItem> = emptyList(),
+    onEditQueued: (AirComposerQueueItem) -> Unit = {},
+    onDeleteQueued: (AirComposerQueueItem) -> Unit = {}
+) {
+    val colors = LocalAirCodeColors.current
+    var showActions by remember { mutableStateOf(false) }
+    var showModes by remember { mutableStateOf(false) }
+    val canSend = value.isNotBlank() || attachmentLabels.isNotEmpty()
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        queuedMessages.forEach { item ->
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(colors.subtleSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(12.dp))
+                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText("Queued", style = TextStyle(color = colors.accentBlue, fontSize = 10.sp, fontWeight = FontWeight.SemiBold))
+                    BasicText(item.text, style = TextStyle(color = colors.textPrimary, fontSize = 12.sp, lineHeight = 16.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                BasicText("Edit", modifier = Modifier.clickable { onEditQueued(item) }.padding(8.dp), style = TextStyle(color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium))
+                BasicText("×", modifier = Modifier.clickable { onDeleteQueued(item) }.padding(8.dp), style = TextStyle(color = colors.textSecondary, fontSize = 18.sp))
+            }
+        }
+
+        if (running) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(colors.subtleSurface).padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(colors.accentBlue))
+                Spacer(Modifier.width(8.dp))
+                BasicText(statusText, style = TextStyle(color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium))
+            }
+        }
+
+        if (suggestions.isNotEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(colors.insetSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(14.dp))
+                    .padding(vertical = 4.dp)
+            ) {
+                suggestions.take(8).forEach { suggestion ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clickable { onSuggestionClick(suggestion) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        BasicText(suggestion.value, style = TextStyle(color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                        BasicText(suggestion.description, style = TextStyle(color = colors.textSecondary, fontSize = 11.sp))
+                    }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                .background(colors.raisedSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(22.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (attachmentLabels.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    attachmentLabels.forEachIndexed { index, label ->
+                        Row(
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(colors.accentBlueTint)
+                                .padding(start = 9.dp, end = 3.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BasicText(label, modifier = Modifier.widthIn(max = 150.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = colors.textPrimary, fontSize = 11.sp))
+                            BasicText("×", modifier = Modifier.clickable { onRemoveAttachment(index) }.padding(horizontal = 7.dp), style = TextStyle(color = colors.textSecondary, fontSize = 16.sp))
+                        }
+                    }
+                }
+            }
+
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                textStyle = TextStyle(color = colors.textPrimary, fontSize = 14.sp, lineHeight = 21.sp),
+                cursorBrush = SolidColor(colors.accentBlue),
+                keyboardOptions = KeyboardOptions.Default,
+                maxLines = 6,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 126.dp)
+                    .verticalScroll(rememberScrollState()),
+                decorationBox = { inner ->
+                    Box {
+                        if (value.isEmpty()) {
+                            BasicText(placeholder, style = TextStyle(color = colors.textSecondary, fontSize = 14.sp, lineHeight = 21.sp))
+                        }
+                        inner()
+                    }
+                }
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ComposerIconButton("Add", onClick = { showActions = true }) {
+                    Image(painter = rememberVectorPainter(Icons.Rounded.Add), contentDescription = null, colorFilter = ColorFilter.tint(colors.textSecondary))
+                }
+                Box(
+                    modifier = Modifier.weight(1f).clip(CircleShape).clickable(onClick = onModelClick)
+                        .background(colors.subtleSurface).padding(horizontal = 10.dp, vertical = 9.dp)
+                ) {
+                    BasicText(modelLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium))
+                }
+                Box(
+                    modifier = Modifier.clip(CircleShape).clickable { showModes = true }
+                        .background(colors.subtleSurface).padding(horizontal = 10.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BasicText(mode.label, style = TextStyle(color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium))
+                }
+                Box(
+                    modifier = Modifier.size(42.dp).clip(CircleShape)
+                        .background(if (running && value.isBlank() && attachmentLabels.isEmpty()) colors.statusDanger else if (canSend) colors.accentBlue else colors.subtleSurface)
+                        .clickable(enabled = if (running && value.isBlank() && attachmentLabels.isEmpty()) true else canSend) {
+                            if (running && value.isBlank() && attachmentLabels.isEmpty()) onStop() else onSend()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = rememberVectorPainter(if (running && value.isBlank() && attachmentLabels.isEmpty()) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward),
+                        contentDescription = if (running && value.isBlank() && attachmentLabels.isEmpty()) "Stop" else "Send",
+                        modifier = Modifier.size(19.dp),
+                        colorFilter = ColorFilter.tint(if (running && value.isBlank() && attachmentLabels.isEmpty()) Color.White else if (canSend) Color.White else colors.textSecondary)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showActions) {
+        ComposerSheet("Add to message", onDismiss = { showActions = false }) {
+            AirComposerAction.entries.forEach { action ->
+                ComposerSheetItem(action.label) {
+                    showActions = false
+                    onAction(action)
+                }
+            }
+        }
+    }
+    if (showModes) {
+        ComposerSheet("Agent mode", onDismiss = { showModes = false }) {
+            ComposerMode.entries.forEach { option ->
+                ComposerSheetItem(option.label, selected = option == mode) {
+                    showModes = false
+                    onModeChange(option)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComposerIconButton(label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { content() }
+}
+
+@Composable
+private fun ComposerSheet(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    val colors = LocalAirCodeColors.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).padding(horizontal = 12.dp)
+                .clip(RoundedCornerShape(22.dp)).background(colors.raisedSurface)
+                .border(1.dp, colors.hairlineBorder, RoundedCornerShape(22.dp)).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            BasicText(title, style = TextStyle(color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold))
+            Spacer(Modifier.size(4.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ComposerSheetItem(label: String, selected: Boolean = false, onClick: () -> Unit) {
+    val colors = LocalAirCodeColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BasicText(label, modifier = Modifier.weight(1f), style = TextStyle(color = colors.textPrimary, fontSize = 14.sp))
+        if (selected) BasicText("Selected", style = TextStyle(color = colors.accentBlue, fontSize = 11.sp))
+    }
+}
