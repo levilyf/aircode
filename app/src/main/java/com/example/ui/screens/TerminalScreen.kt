@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.AirText
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -79,30 +80,6 @@ import com.example.workspace.TerminalState
 
 private object TerminalTypography {
     val titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-}
-
-@Composable
-private fun AirText(
-    text: String,
-    modifier: Modifier = Modifier,
-    style: TextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    color: Color = Color.Unspecified,
-    fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
-    fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
-    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
-    maxLines: Int = Int.MAX_VALUE
-) {
-    BasicText(
-        text = text,
-        modifier = modifier,
-        style = style.copy(
-            color = if (color == Color.Unspecified) style.color else color,
-            fontFamily = fontFamily ?: style.fontFamily,
-            fontSize = if (fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) style.fontSize else fontSize,
-            lineHeight = if (lineHeight == androidx.compose.ui.unit.TextUnit.Unspecified) style.lineHeight else lineHeight
-        ),
-        maxLines = maxLines
-    )
 }
 
 @Composable
