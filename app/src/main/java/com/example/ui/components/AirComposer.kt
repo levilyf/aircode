@@ -190,7 +190,7 @@ fun AirComposer(
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
                 .background(colors.raisedSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(22.dp))
                 .clickable(enabled = entryOnly, onClick = onEntryClick)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -231,7 +231,7 @@ fun AirComposer(
                         },
                         readOnly = false
                     )
-                    AirAnchoredPopup(showModels, { showModels = false }, "Select model", maxHeight = 480.dp) {
+                    AirAnchoredPopup(showModels, { showModels = false }, "Select model", maxHeight = 480.dp, width = 300.dp) {
                         androidx.compose.foundation.text.BasicTextField(
                             value = modelQuery,
                             onValueChange = { modelQuery = it },
@@ -302,7 +302,7 @@ fun AirComposer(
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
-                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 14.sp, lineHeight = 21.sp),
+                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 15.sp, lineHeight = 22.sp),
                     cursorBrush = SolidColor(colors.accentBlue),
                     keyboardOptions = KeyboardOptions.Default,
                     maxLines = 6,
@@ -387,19 +387,21 @@ private fun SelectorChip(
     readOnly: Boolean
 ) {
     val colors = LocalAirCodeColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CircleShape)
-            .background(colors.subtleSurface)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (icon != null) {
-            Image(painter = rememberVectorPainter(icon), contentDescription = null, modifier = Modifier.size(16.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
-            Spacer(Modifier.width(6.dp))
+    Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(32.dp).clip(CircleShape)
+                .background(colors.fill)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (icon != null) {
+                Image(painter = rememberVectorPainter(icon), contentDescription = null, modifier = Modifier.size(16.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
+            }
+            BasicText(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = colors.text, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium))
+            if (!readOnly) Image(painter = rememberVectorPainter(Icons.Outlined.KeyboardArrowDown), contentDescription = null, modifier = Modifier.size(16.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
         }
-        BasicText(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium))
-        if (!readOnly) Image(painter = rememberVectorPainter(Icons.Outlined.KeyboardArrowDown), contentDescription = null, modifier = Modifier.size(16.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
     }
 }
 
