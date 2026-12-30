@@ -157,6 +157,31 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
 }
 
 @Composable
+private fun AgentEntryHeader(
+    visible: Boolean,
+    subtitle: String,
+    textColor: Color,
+    secondaryColor: Color
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn() + slideInVertically { it / 5 },
+        exit = fadeOut() + slideOutVertically { it / 5 }
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            AirCodeMark(size = 48.dp)
+            Spacer(Modifier.height(16.dp))
+            AirText(greeting(), style = NewTaskTypography.headlineMedium, color = textColor)
+            Spacer(Modifier.height(4.dp))
+            AirText(subtitle, style = NewTaskTypography.bodyLarge, color = secondaryColor, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
 fun NewTaskScreen(
     initialPrompt: String,
     initialProjectId: String?,
@@ -256,22 +281,12 @@ fun NewTaskScreen(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            this@BoxWithConstraints.AnimatedVisibility(
+            AgentEntryHeader(
                 visible = maxHeight >= 160.dp,
-                enter = fadeIn() + slideInVertically { it / 5 },
-                exit = fadeOut() + slideOutVertically { it / 5 }
-            ) {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    AirCodeMark(size = 48.dp)
-                    Spacer(Modifier.height(16.dp))
-                    AirText(greeting(), style = NewTaskTypography.headlineMedium, color = ext.textPrimary)
-                    Spacer(Modifier.height(4.dp))
-                    AirText(subtitle, style = NewTaskTypography.bodyLarge, color = ext.textSecondary, textAlign = TextAlign.Center)
-                }
-            }
+                subtitle = subtitle,
+                textColor = ext.textPrimary,
+                secondaryColor = ext.textSecondary
+            )
         }
 
         AirComposer(
