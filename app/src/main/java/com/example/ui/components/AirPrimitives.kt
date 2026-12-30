@@ -2,6 +2,28 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +61,138 @@ import com.example.ui.theme.LocalAirCodeColors
  * Built from Compose Foundation rather than Material components so visual
  * behaviour, dimensions and states remain owned by Air Design.
  */
+
+
+@Composable
+fun AirText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    color: Color = Color.Unspecified,
+    fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
+    fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    fontWeight: FontWeight = FontWeight.Normal,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: androidx.compose.ui.text.style.TextOverflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+    textAlign: androidx.compose.ui.text.style.TextAlign? = null
+) {
+    val themeColor = LocalAirCodeColors.current.textPrimary
+    val resolved = style.copy(
+        color = when {
+            color != Color.Unspecified -> color
+            style.color != Color.Unspecified -> style.color
+            else -> themeColor
+        },
+        fontFamily = fontFamily ?: style.fontFamily,
+        fontSize = if (fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) style.fontSize else fontSize,
+        fontWeight = if (fontWeight == FontWeight.Normal) style.fontWeight else fontWeight,
+        lineHeight = if (lineHeight == androidx.compose.ui.unit.TextUnit.Unspecified) style.lineHeight else lineHeight,
+        textAlign = textAlign ?: style.textAlign
+    )
+    BasicText(text = text, modifier = modifier, style = resolved, maxLines = maxLines, overflow = overflow)
+}
+
+private class AirPopupPositionProvider(
+    private val gapPx: Int,
+    private val alignEnd: Boolean
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset {
+        val rawX = if (alignEnd) anchorBounds.right - popupContentSize.width else anchorBounds.left
+        val x = rawX.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+        val above = anchorBounds.top - popupContentSize.height - gapPx
+        val below = anchorBounds.bottom + gapPx
+        val y = if (above >= 0) above else below.coerceAtMost((windowSize.height - popupContentSize.height).coerceAtLeast(0))
+        return IntOffset(x, y)
+    }
+}
+
+@Composable
+fun AirAnchoredPopup(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    title: String,
+    modifier: Modifier = Modifier,
+    alignEnd: Boolean = false,
+    maxHeight: androidx.compose.ui.unit.Dp = 460.dp,
+    content: @Composable () -> Unit
+) {
+    if (!expanded) return
+    val colors = LocalAirCodeColors.current
+    val scale by animateFloatAsState(1f, animationSpec = tween(150), label = "air-popup-scale")
+    val alpha by animateFloatAsState(1f, animationSpec = tween(150), label = "air-popup-alpha")
+    Popup(
+        popupPositionProvider = AirPopupPositionProvider(8, alignEnd),
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true, usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = modifier
+                .widthIn(min = 224.dp, max = 520.dp)
+                .heightIn(max = maxHeight)
+                .graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
+                .shadow(16.dp, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.raisedSurface)
+                .border(1.dp, colors.hairlineBorder, RoundedCornerShape(20.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Column {
+                Box(
+                    Modifier.align(Alignment.CenterHorizontally).size(width = 34.dp, height = 4.dp)
+                        .clip(CircleShape).background(colors.hairlineBorder)
+                )
+                BasicText(title, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp), style = TextStyle(color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { content() }
+            }
+        }
+    }
+}
+
+@Composable
+fun AirPopupItem(
+    label: String,
+    selected: Boolean = false,
+    description: String? = null,
+    icon: ImageVector? = null,
+    destructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    val colors = LocalAirCodeColors.current
+    val haptic = LocalHapticFeedback.current
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Image(
+                painter = rememberVectorPainter(icon),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                colorFilter = ColorFilter.tint(if (destructive) colors.statusDanger else colors.textSecondary)
+            )
+            androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(label, style = TextStyle(color = if (destructive) colors.statusDanger else colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+            if (description != null) BasicText(description, style = TextStyle(color = colors.textSecondary, fontSize = 11.sp, lineHeight = 15.sp))
+        }
+        if (selected) {
+            Image(painter = rememberVectorPainter(Icons.Outlined.Check), contentDescription = "Selected", modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(colors.accentBlue))
+        }
+    }
+}
 
 enum class AirButtonStyle {
     PRIMARY,
