@@ -56,6 +56,7 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Layers
@@ -121,6 +122,9 @@ import com.example.data.local.TaskStatus
 import com.example.data.local.TimelineRole
 import com.example.runtime.AgentApprovalRequest
 import com.example.ui.components.AirComposer
+import com.example.ui.components.AirAnchoredPopup
+import com.example.ui.components.AirPopupItem
+import com.example.ui.components.AirComposerModelOption
 import com.example.ui.components.AirComposerAction
 import com.example.ui.components.AirComposerSuggestion
 import com.example.ui.components.AirComposerQueueItem
@@ -286,8 +290,6 @@ fun AgentWorkspaceScreen(
     val queuedMessages = remember(task?.id) { mutableStateListOf<AirComposerQueueItem>() }
     var queueDispatching by rememberSaveable(task?.id) { mutableStateOf(false) }
     var queueAwaitingRun by rememberSaveable(task?.id) { mutableStateOf(false) }
-    var showModelPicker by remember { mutableStateOf(false) }
-    var modelSearch by rememberSaveable { mutableStateOf("") }
     var attachedContext by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
     var attachedContextName by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -332,14 +334,25 @@ fun AgentWorkspaceScreen(
     var follow by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
 
+    val modelOptions = remember(availableModels, credentials) {
+        ModelProvidersCatalog.providers.flatMap { provider ->
+            val saved = credentials[provider.id]
+            val configured = saved != null && (saved.apiKey.isNotBlank() || (provider.id == "openai-compatible" && saved.baseUrl.isNotBlank()))
+            if (!configured) emptyList() else {
+                (availableModels.filter { it.provider == provider.id }.map { it.id } + provider.defaultModels).distinct().map { id ->
+                    val fullName = availableModels.firstOrNull { it.provider == provider.id && it.id == id }?.name?.takeIf { it.isNotBlank() } ?: id
+                    AirComposerModelOption(provider.id, provider.displayName, id, fullName)
+                }
+            }
+        }
+    }
     val isRunning = task?.status == TaskStatus.RUNNING || task?.status == TaskStatus.WAITING_APPROVAL
 
     fun submitComposer() {
         val command = composerText.trim()
         if (command == "/model") {
             composerText = ""
-            modelSearch = ""
-            showModelPicker = true
+            onOpenModelSettings()
             return
         }
         if (command == "/clear") {
@@ -385,76 +398,6 @@ fun AgentWorkspaceScreen(
             val next = queuedMessages.removeAt(0)
             queueDispatching = true
             onSendFollowUp(next.text)
-        }
-    }
-
-    if (showModelPicker) {
-        Dialog(onDismissRequest = { showModelPicker = false }) {
-            AirWorkspaceSurface(
-                color = ext.raisedSurface,
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.dp, ext.hairlineBorder),
-                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp)
-            ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AirText("Select model", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
-                    AirText("Current provider: ${ModelProvidersCatalog.findProvider(selectedProviderId).displayName}", style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary)
-                    AirWorkspaceSurface(color = ext.subtleSurface, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ext.hairlineBorder)) {
-                        BasicTextField(
-                            value = modelSearch,
-                            onValueChange = { modelSearch = it },
-                            singleLine = true,
-                            textStyle = AgentWorkspaceTypography.bodyLarge.copy(color = ext.textPrimary),
-                            cursorBrush = SolidColor(ext.accentBlue),
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            decorationBox = { inner -> Box { if (modelSearch.isBlank()) AirText("Search providers or models", color = ext.textSecondary); inner() } }
-                        )
-                    }
-                    AirText("Configure providers and models", style = AgentWorkspaceTypography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable { showModelPicker = false; onOpenModelSettings() }.padding(vertical = 6.dp))
-                    val query = modelSearch.trim()
-                    val matchingProviders = ModelProvidersCatalog.providers.filter { provider ->
-                        val saved = credentials[provider.id]
-                        val hasKey = saved != null && (saved.apiKey.isNotBlank() || (provider.id == "openai-compatible" && saved.baseUrl.isNotBlank()))
-                        val options = (availableModels.filter { it.provider == provider.id }.map { it.id } + provider.defaultModels).distinct()
-                        hasKey && (query.isBlank() || provider.displayName.contains(query, true) || options.any { id ->
-                            id.contains(query, true) || (availableModels.firstOrNull { it.provider == provider.id && it.id == id }?.name ?: "").contains(query, true)
-                        })
-                    }
-                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                        matchingProviders.forEach { provider ->
-                            val options = (availableModels.filter { it.provider == provider.id }.map { it.id } + provider.defaultModels).distinct()
-                            options.forEach { id ->
-                                val name = availableModels.firstOrNull { it.provider == provider.id && it.id == id }?.name?.takeIf { it.isNotBlank() } ?: id
-                                if (query.isBlank() || provider.displayName.contains(query, true) || id.contains(query, true) || name.contains(query, true)) {
-                                    AirWorkspaceSurface(
-                                        onClick = { onSelectModel(provider.id, id); showModelPicker = false },
-                                        color = if (provider.id == selectedProviderId && id == selectedModelId) ext.accentBlueTint else Color.Transparent,
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            AirText("${provider.displayName} · $name", style = AgentWorkspaceTypography.bodyMedium, color = ext.textPrimary, modifier = Modifier.weight(1f))
-                                            if (provider.id == selectedProviderId && id == selectedModelId) AirText("Selected", style = AgentWorkspaceTypography.labelSmall, color = ext.accentBlue)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (matchingProviders.isEmpty()) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                AirIcon(Icons.Outlined.Code, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(26.dp))
-                                AirText(if (query.isBlank()) "No providers with saved credentials." else "No matching providers or models.", style = AgentWorkspaceTypography.bodySmall, color = ext.textSecondary)
-                                AirButton("Configure providers and models", onClick = onOpenModelSettings, style = AirButtonStyle.QUIET)
-                            }
-                        }
-                    }
-                    AirButton("Close", onClick = { showModelPicker = false }, style = AirButtonStyle.QUIET, modifier = Modifier.align(Alignment.End))
-                }
-            }
         }
     }
 
