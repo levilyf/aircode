@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import com.example.ui.components.AirText
+import com.example.ui.components.AirLoadingIndicator
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,7 +49,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FilterList
@@ -405,9 +405,9 @@ private fun HomeDataStateContent(
         verticalArrangement = Arrangement.Center
     ) {
         if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
+            AirLoadingIndicator(
                 color = colors.accentBlue,
+                size = 24.dp,
                 strokeWidth = 2.dp
             )
             Spacer(Modifier.height(16.dp))
