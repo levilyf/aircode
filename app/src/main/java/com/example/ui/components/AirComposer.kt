@@ -323,7 +323,9 @@ fun AirComposer(
                 ) {
                     Box {
                         ComposerIconButton("Add", onClick = { showActions = true }) {
-                            Image(painter = rememberVectorPainter(Icons.Rounded.Add), contentDescription = "Add", colorFilter = ColorFilter.tint(colors.textSecondary))
+                            Box(Modifier.size(36.dp).clip(CircleShape).background(colors.fill), contentAlignment = Alignment.Center) {
+                                Image(painter = rememberVectorPainter(Icons.Rounded.Add), contentDescription = "Add", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(colors.text))
+                            }
                         }
                         AirAnchoredPopup(showActions, { showActions = false }, "Add to message", maxHeight = 300.dp) {
                             AirComposerAction.entries.forEach { action ->
@@ -333,11 +335,11 @@ fun AirComposer(
                     }
                     Spacer(Modifier.weight(1f))
                     Box {
-                        Box(
-                            modifier = Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable { confirmAuto = false; showModes = true }
-                                .background(colors.fill).padding(horizontal = 12.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) { BasicText(mode.label, style = TextStyle(color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)) }
+                        Box(Modifier.size(48.dp).clip(CircleShape).clickable { confirmAuto = false; showModes = true }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(colors.fill).padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                BasicText(mode.label, style = TextStyle(color = colors.text, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium))
+                            }
+                        }
                         AirAnchoredPopup(showModes, { showModes = false; confirmAuto = false }, if (confirmAuto) "Confirm Auto mode" else "Agent mode", maxHeight = 360.dp) {
                             if (confirmAuto) {
                                 BasicText("Auto mode can run tools without asking for approval.", modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = TextStyle(color = colors.textSecondary, fontSize = 12.sp, lineHeight = 17.sp))
