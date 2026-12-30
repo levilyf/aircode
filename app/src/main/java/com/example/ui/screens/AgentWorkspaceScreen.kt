@@ -137,8 +137,8 @@ import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
 import com.example.workspace.WorkspaceDiffReport
 import com.mikepenz.markdown.compose.components.markdownComponents
-import com.mikepenz.markdown.compose.elements.highlightedCodeBlock
-import com.mikepenz.markdown.compose.elements.highlightedCodeFence
+import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeBlock
+import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeFence
 import com.mikepenz.markdown.compose.Markdown
 import com.mikepenz.markdown.model.DefaultMarkdownColors
 import com.mikepenz.markdown.model.DefaultMarkdownTypography
@@ -1080,7 +1080,7 @@ private fun AssistantMessageBlock(
         DefaultMarkdownColors(
             text = ext.textPrimary,
             codeBackground = ext.insetSurface,
-            inlineCodeBackground = ext.subtleSurface,
+            inlineCodeBackground = ext.accentBlueTint,
             dividerColor = ext.hairlineBorder,
             tableBackground = ext.subtleSurface
         )
@@ -1108,8 +1108,20 @@ private fun AssistantMessageBlock(
     }
     val codeComponents = remember {
         markdownComponents(
-            codeBlock = highlightedCodeBlock,
-            codeFence = highlightedCodeFence
+            codeBlock = {
+                MarkdownHighlightedCodeBlock(
+                    content = it.content,
+                    node = it.node,
+                    showHeader = true
+                )
+            },
+            codeFence = {
+                MarkdownHighlightedCodeFence(
+                    content = it.content,
+                    node = it.node,
+                    showHeader = true
+                )
+            }
         )
     }
     var showThinking by remember { mutableStateOf(false) }
