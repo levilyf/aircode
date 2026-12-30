@@ -262,8 +262,7 @@ fun NewTaskScreen(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).padding(bottom = 8.dp)
         ) {
             SelectorButton(
                 icon = Icons.Outlined.Folder,
@@ -271,13 +270,6 @@ fun NewTaskScreen(
                 tag = "new_task_project_selector",
                 modifier = Modifier.weight(1f, fill = false),
                 onClick = { showProjects = true }
-            )
-            SelectorButton(
-                icon = Icons.Outlined.Memory,
-                label = if (modelName.isBlank()) "No model" else modelName,
-                tag = "new_task_model_selector",
-                modifier = Modifier.weight(1f, fill = false),
-                onClick = { showModels = true }
             )
         }
 
