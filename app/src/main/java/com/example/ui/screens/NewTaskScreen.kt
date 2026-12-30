@@ -177,6 +177,7 @@ fun NewTaskScreen(
     credentials: Map<String, ProviderCredential>,
     composerMode: ComposerMode,
     onUpdateComposerMode: (ComposerMode) -> Unit,
+    onApprovePlan: () -> Unit = {},
     onListProjectFiles: suspend (String) -> List<String>,
     onOpenModelSettings: () -> Unit,
     onSelectModel: (String, String) -> Unit,
@@ -279,6 +280,7 @@ fun NewTaskScreen(
             modelLabel = if (modelName.isBlank()) "No model" else modelName,
             mode = composerMode,
             onModeChange = onUpdateComposerMode,
+            onApprovePlan = onApprovePlan,
             onModelClick = { showModels = true },
             onAction = { action ->
                 when (action) {
