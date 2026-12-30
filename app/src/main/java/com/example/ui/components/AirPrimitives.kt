@@ -1,11 +1,14 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.foundation.Image
@@ -14,7 +17,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
@@ -71,6 +78,31 @@ import com.example.ui.theme.LocalAirCodeColors
 
 
 @Composable
+@Composable
+fun AirLoadingIndicator(
+    modifier: Modifier = Modifier,
+    color: Color,
+    size: androidx.compose.ui.unit.Dp = 24.dp,
+    strokeWidth: androidx.compose.ui.unit.Dp = 2.dp
+) {
+    val transition = rememberInfiniteTransition(label = "air-loading")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        label = "air-loading-rotation"
+    )
+    Canvas(modifier.size(size).graphicsLayer { rotationZ = rotation }) {
+        drawArc(
+            color = color,
+            startAngle = 35f,
+            sweepAngle = 285f,
+            useCenter = false,
+            style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+        )
+    }
+}
+
 fun AirText(
     text: String,
     modifier: Modifier = Modifier,
