@@ -201,7 +201,7 @@ fun AirComposer(
                         icon = Icons.Outlined.Folder,
                         label = projectLabel,
                         onClick = if (onProjectClick != null) ({ showProjects = true }) else null,
-                        readOnly = onProjectClick == null || entryOnly
+                        readOnly = onProjectClick == null
                     )
                     AirAnchoredPopup(showProjects, { showProjects = false }, "Select project", maxHeight = 380.dp) {
                         AirPopupItem(projectNoneLabel, selected = selectedProjectId == null) {
