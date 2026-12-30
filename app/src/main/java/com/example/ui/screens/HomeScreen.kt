@@ -109,6 +109,7 @@ fun HomeScreen(
     modelLabel: String,
     composerMode: ComposerMode,
     onUpdateComposerMode: (ComposerMode) -> Unit,
+    onApprovePlan: () -> Unit = {},
     onListProjectFiles: suspend (String) -> List<String>,
     onImportFile: (ProjectEntity, Uri) -> Unit,
     onSelectWorkspaceFilter: (String?) -> Unit,
@@ -349,6 +350,7 @@ fun HomeScreen(
                 modelLabel = modelLabel,
                 mode = composerMode,
                 onModeChange = onUpdateComposerMode,
+                onApprovePlan = onApprovePlan,
                 onModelClick = onOpenSettings,
                 onAction = { action ->
                     when (action) {
