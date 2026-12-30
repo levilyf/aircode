@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   export:
-    if: !startsWith(github.event.head_commit.message, 'chore: export runtime source')
+    if: ${{ !startsWith(github.event.head_commit.message, 'chore: export runtime source') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
