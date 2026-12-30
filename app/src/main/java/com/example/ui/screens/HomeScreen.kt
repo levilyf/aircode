@@ -48,6 +48,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FilterList
@@ -126,6 +127,9 @@ fun HomeScreen(
     onOpenProjects: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenSettings: () -> Unit,
+    isLoading: Boolean = false,
+    loadError: String? = null,
+    onRetryLoad: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
@@ -211,77 +215,92 @@ fun HomeScreen(
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(vertical = AirCodeSpace.x4),
-                verticalArrangement = Arrangement.spacedBy(AirCodeSpace.x1)
-            ) {
-                if (shown.isEmpty()) {
-                    item(key = "empty") {
-                        Column(
-                            modifier = Modifier.fillParentMaxSize().padding(horizontal = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            AirCodeMark(size = 48.dp)
-                            Spacer(Modifier.height(24.dp))
-                            AirText(
-                                if (query.isNotBlank()) "No conversations found" else "No conversations yet",
-                                color = ext.textPrimary,
-                                style = AirCodeType.heading,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            AirText(
-                                if (query.isNotBlank()) "Try a different search." else "Start a conversation to get things moving.",
-                                style = AirCodeType.secondary.copy(color = ext.textSecondary),
-                                textAlign = TextAlign.Center
-                            )
+            if (isLoading) {
+                HomeDataStateContent(
+                    message = "Loading conversations…",
+                    loading = true,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
+            } else if (loadError != null) {
+                HomeDataStateContent(
+                    message = loadError,
+                    loading = false,
+                    onRetry = onRetryLoad,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = AirCodeSpace.x4),
+                    verticalArrangement = Arrangement.spacedBy(AirCodeSpace.x1)
+                ) {
+                    if (shown.isEmpty()) {
+                        item(key = "empty") {
+                            Column(
+                                modifier = Modifier.fillParentMaxSize().padding(horizontal = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                AirCodeMark(size = 48.dp)
+                                Spacer(Modifier.height(24.dp))
+                                AirText(
+                                    if (query.isNotBlank()) "No conversations found" else "No conversations yet",
+                                    color = ext.textPrimary,
+                                    style = AirCodeType.heading,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                AirText(
+                                    if (query.isNotBlank()) "Try a different search." else "Start a conversation to get things moving.",
+                                    style = AirCodeType.secondary.copy(color = ext.textSecondary),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
-                }
-                if (pinned.isNotEmpty()) {
-                    item(key = "section_pinned") {
-                        HomeSectionLabel("Pinned")
+                    if (pinned.isNotEmpty()) {
+                        item(key = "section_pinned") {
+                            HomeSectionLabel("Pinned")
+                        }
+                        items(pinned, key = { it.id }) { task ->
+                            ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
+                                { onOpenTask(task.id) }, { onTogglePin(task) },
+                                { taskToRename = task; renameTitle = task.title },
+                                { onArchiveTask(task) }, { taskToDelete = task })
+                        }
                     }
-                    items(pinned, key = { it.id }) { task ->
-                        ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
-                            { onOpenTask(task.id) }, { onTogglePin(task) },
-                            { taskToRename = task; renameTitle = task.title },
-                            { onArchiveTask(task) }, { taskToDelete = task })
+                    if (needsApproval.isNotEmpty()) {
+                        item(key = "section_needs_approval") {
+                            HomeSectionLabel("Needs you")
+                        }
+                        items(needsApproval, key = { it.id }) { task ->
+                            ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
+                                { onOpenTask(task.id) }, { onTogglePin(task) },
+                                { taskToRename = task; renameTitle = task.title },
+                                { onArchiveTask(task) }, { taskToDelete = task })
+                        }
                     }
-                }
-                if (needsApproval.isNotEmpty()) {
-                    item(key = "section_needs_approval") {
-                        HomeSectionLabel("Needs you")
+                    if (running.isNotEmpty()) {
+                        item(key = "section_running") {
+                            HomeSectionLabel("Running")
+                        }
+                        items(running, key = { it.id }) { task ->
+                            ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
+                                { onOpenTask(task.id) }, { onTogglePin(task) },
+                                { taskToRename = task; renameTitle = task.title },
+                                { onArchiveTask(task) }, { taskToDelete = task })
+                        }
                     }
-                    items(needsApproval, key = { it.id }) { task ->
-                        ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
-                            { onOpenTask(task.id) }, { onTogglePin(task) },
-                            { taskToRename = task; renameTitle = task.title },
-                            { onArchiveTask(task) }, { taskToDelete = task })
-                    }
-                }
-                if (running.isNotEmpty()) {
-                    item(key = "section_running") {
-                        HomeSectionLabel("Running")
-                    }
-                    items(running, key = { it.id }) { task ->
-                        ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
-                            { onOpenTask(task.id) }, { onTogglePin(task) },
-                            { taskToRename = task; renameTitle = task.title },
-                            { onArchiveTask(task) }, { taskToDelete = task })
-                    }
-                }
-                if (finished.isNotEmpty()) {
-                    item(key = "section_finished") {
-                        HomeSectionLabel("Finished")
-                    }
-                    items(finished, key = { it.id }) { task ->
-                        ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
-                            { onOpenTask(task.id) }, { onTogglePin(task) },
-                            { taskToRename = task; renameTitle = task.title },
-                            { onArchiveTask(task) }, { taskToDelete = task })
+                    if (finished.isNotEmpty()) {
+                        item(key = "section_finished") {
+                            HomeSectionLabel("Finished")
+                        }
+                        items(finished, key = { it.id }) { task ->
+                            ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
+                                { onOpenTask(task.id) }, { onTogglePin(task) },
+                                { taskToRename = task; renameTitle = task.title },
+                                { onArchiveTask(task) }, { taskToDelete = task })
+                        }
                     }
                 }
             }
@@ -371,6 +390,40 @@ fun HomeScreen(
 }
 
 
+
+@Composable
+private fun HomeDataStateContent(
+    message: String,
+    loading: Boolean,
+    modifier: Modifier = Modifier,
+    onRetry: () -> Unit = {}
+) {
+    val colors = LocalAirCodeColors.current
+    Column(
+        modifier = modifier.padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(24.dp),
+                color = colors.accentBlue,
+                strokeWidth = 2.dp
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+        AirText(
+            message,
+            color = colors.textSecondary,
+            style = AirCodeType.body,
+            textAlign = TextAlign.Center
+        )
+        if (!loading) {
+            Spacer(Modifier.height(12.dp))
+            AirButton(label = "Retry", onClick = onRetry, style = AirButtonStyle.QUIET)
+        }
+    }
+}
 
 @Composable
 private fun AirSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
