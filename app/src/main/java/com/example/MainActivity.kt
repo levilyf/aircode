@@ -342,7 +342,7 @@ fun AirCodeAppRoot(
                         diffReport = project?.let { workspaceDiffs[it.id] },
                         onBack = { navController.popBackStack() },
                         onSendFollowUp = { msg -> vm.sendFollowUp(route.taskId, msg) },
-                        onUpdateApprovalPolicy = vm::updateApprovalPolicy,
+                        onUpdateComposerMode = vm::updateComposerMode,
                         onAttachmentError = vm::showUiNotice,
                         onStopRun = { vm.stopTask(route.taskId) },
                         onApprove = vm::respondToApproval,
