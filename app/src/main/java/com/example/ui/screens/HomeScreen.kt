@@ -6,6 +6,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
@@ -16,6 +21,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -421,6 +427,30 @@ private fun HomeSectionLabel(label: String) {
 }
 
 @Composable
+private fun RunningIndicator() {
+    val colors = LocalAirCodeColors.current
+    val transition = rememberInfiniteTransition(label = "home-running-indicator")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(animation = tween(900, easing = LinearEasing)),
+        label = "rotation"
+    )
+    androidx.compose.foundation.Canvas(Modifier.size(14.dp).rotate(rotation)) {
+        drawArc(
+            colors.accent,
+            -90f,
+            260f,
+            false,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = 2.dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+        )
+    }
+}
+
+@Composable
 private fun ConversationRow(
     task: AgentTaskEntity,
     projectName: String,
@@ -467,9 +497,7 @@ private fun ConversationRow(
             }
             Spacer(Modifier.width(8.dp))
             when (task.status) {
-                TaskStatus.RUNNING -> androidx.compose.foundation.Canvas(Modifier.size(14.dp)) {
-                    drawArc(ext.accent, -90f, 260f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
-                }
+                TaskStatus.RUNNING -> RunningIndicator()
                 TaskStatus.WAITING_APPROVAL -> Box(Modifier.size(8.dp).clip(CircleShape).background(ext.accent))
                 else -> AirText(
                     formatRelativeTime(task.updatedAt),
