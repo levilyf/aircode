@@ -495,6 +495,7 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
             val policy = when (mode) {
                 ComposerMode.ASK, ComposerMode.PLAN -> ApprovalPolicy.ASK_ALL
                 ComposerMode.AUTO_EDIT -> ApprovalPolicy.ASK_BASH
+                ComposerMode.AUTO -> ApprovalPolicy.AUTO_ALL
             }
             agentRuntime.setApprovalPolicy(policy)
         }
@@ -503,6 +504,13 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     fun updateApprovalPolicy(policy: ApprovalPolicy) {
         viewModelScope.launch {
             settingsRepo.updateApprovalPolicy(policy)
+            settingsRepo.updateComposerMode(
+                when (policy) {
+                    ApprovalPolicy.ASK_ALL -> ComposerMode.ASK
+                    ApprovalPolicy.ASK_BASH -> ComposerMode.AUTO_EDIT
+                    ApprovalPolicy.AUTO_ALL -> ComposerMode.AUTO
+                }
+            )
             agentRuntime.setApprovalPolicy(policy)
         }
     }
