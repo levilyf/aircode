@@ -45,6 +45,9 @@ jobs:
           python3 scripts/test_runtime_bundle.py "$original_zip" app/src/main/assets/aircode-runtime.zip runtime-src
           echo "Audited runtime source packed; original bundle contents preserved."
 
+      - name: Test Plan mode tool restrictions
+        run: node --test runtime-src/test/plan-mode.test.mjs
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
