@@ -759,87 +759,65 @@ fun AgentWorkspaceScreen(
             }
         }
 
-        AirWorkspaceSurface(
-            shape = RoundedCornerShape(24.dp),
-            color = ext.raisedSurface,
-            border = BorderStroke(1.dp, ext.hairlineBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 920.dp)
-                .align(Alignment.CenterHorizontally)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val slashSuggestions = if (composerText.startsWith("/") && !composerText.contains(' ')) {
-                    listOf("/model", "/clear").filter { it.startsWith(composerText, ignoreCase = true) }
-                        .map { AirComposerSuggestion(it, if (it == "/model") "Choose the model for this chat" else "Start a new conversation") }
-                } else emptyList()
-                val composerSuggestions = if (slashSuggestions.isNotEmpty()) {
-                    slashSuggestions
-                } else if (mentionIsActive && project != null) {
-                    fileSuggestions.map { AirComposerSuggestion(it, "Project file") }
-                } else emptyList()
+        val slashSuggestions = if (composerText.startsWith("/") && !composerText.contains(' ')) {
+            listOf("/model", "/clear").filter { it.startsWith(composerText, ignoreCase = true) }
+                .map { AirComposerSuggestion(it, if (it == "/model") "Choose the model for this chat" else "Start a new conversation") }
+        } else emptyList()
+        val composerSuggestions = if (slashSuggestions.isNotEmpty()) {
+            slashSuggestions
+        } else if (mentionIsActive && project != null) {
+            fileSuggestions.map { AirComposerSuggestion(it, "Project file") }
+        } else emptyList()
+        val modelName = availableModels.firstOrNull { it.provider == selectedProviderId && it.id == selectedModelId }
+            ?.name?.takeIf { it.isNotBlank() } ?: selectedModelId
+        AirComposer(
+            value = composerText,
+            onValueChange = { composerText = it },
+            modelLabel = modelName.substringAfterLast("/").take(28),
+            mode = composerMode,
+            onModeChange = onUpdateComposerMode,
+            onApprovePlan = onApprovePlan,
+            onModelClick = onOpenModelSettings,
+            onAction = { action ->
+                when (action) {
+                    AirComposerAction.ATTACH_FILE -> attachmentPicker.launch(arrayOf("text/*", "application/json", "application/xml", "application/javascript", "application/x-yaml"))
+                    AirComposerAction.MENTION_FILE -> composerText += "@"
+                    AirComposerAction.SLASH_COMMAND -> composerText = "/"
+                }
+            },
+            onSend = { submitComposer() },
+            onStop = { queuedMessages.clear(); onStopRun() },
+            running = isRunning,
+            statusText = task?.currentActivitySummary?.takeIf { it.isNotBlank() } ?: "Working",
+            attachmentLabels = listOfNotNull(attachedContextName),
+            onRemoveAttachment = { attachedContext = null; attachedContextName = null },
+            suggestions = composerSuggestions,
+            onSuggestionClick = { suggestion ->
+                if (suggestion.value == "/model") {
+                    composerText = ""
+                    onOpenModelSettings()
+                } else if (suggestion.value == "/clear") {
+                    composerText = ""
+                    attachedContext = null
+                    attachedContextName = null
+                    onStartNewConversation()
+                } else {
+                    insertProjectFile(suggestion.value)
+                }
+            },
+            projectLabel = project?.name ?: "No project",
+            modelOptions = modelOptions,
+            selectedProviderId = selectedProviderId,
+            selectedModelId = selectedModelId,
+            onSelectModel = onSelectModel,
+            onOpenModelSettings = onOpenModelSettings,
+            queuedMessages = queuedMessages,
+            onEditQueued = { item -> composerText = item.text; queuedMessages.remove(item) },
+            onDeleteQueued = { item -> queuedMessages.remove(item) },
+            modifier = Modifier.fillMaxWidth().widthIn(max = 920.dp).align(Alignment.CenterHorizontally)
+                .padding(horizontal = 16.dp, vertical = 8.dp).testTag("workspace_composer_input")
+        )
 
-                val modelName = availableModels.firstOrNull { it.provider == selectedProviderId && it.id == selectedModelId }
-                    ?.name?.takeIf { it.isNotBlank() } ?: selectedModelId
-                AirComposer(
-                    value = composerText,
-                    onValueChange = { composerText = it },
-                    modelLabel = modelName.substringAfterLast("/").take(28),
-                    mode = composerMode,
-                    onModeChange = onUpdateComposerMode,
-                    onApprovePlan = onApprovePlan,
-                    onModelClick = onOpenModelSettings,
-                    onAction = { action ->
-                        when (action) {
-                            AirComposerAction.ATTACH_FILE -> attachmentPicker.launch(arrayOf("text/*", "application/json", "application/xml", "application/javascript", "application/x-yaml"))
-                            AirComposerAction.MENTION_FILE -> composerText += "@"
-                            AirComposerAction.SLASH_COMMAND -> composerText = "/"
-                        }
-                    },
-                    onSend = { submitComposer() },
-                    onStop = { queuedMessages.clear(); onStopRun() },
-                    running = isRunning,
-                    statusText = task?.currentActivitySummary?.takeIf { it.isNotBlank() } ?: "Working",
-                    attachmentLabels = listOfNotNull(attachedContextName),
-                    onRemoveAttachment = { attachedContext = null; attachedContextName = null },
-                    suggestions = composerSuggestions,
-                    onSuggestionClick = { suggestion ->
-                        if (suggestion.value == "/model") {
-                            composerText = ""
-                            onOpenModelSettings()
-                        } else if (suggestion.value == "/clear") {
-                            composerText = ""
-                            attachedContext = null
-                            attachedContextName = null
-                            onStartNewConversation()
-                        } else {
-                            insertProjectFile(suggestion.value)
-                        }
-                    },
-                    projectLabel = project?.name ?: "No project",
-                    modelOptions = modelOptions,
-                    selectedProviderId = selectedProviderId,
-                    selectedModelId = selectedModelId,
-                    onSelectModel = onSelectModel,
-                    onOpenModelSettings = onOpenModelSettings,
-                    queuedMessages = queuedMessages,
-                    onEditQueued = { item ->
-                        composerText = item.text
-                        queuedMessages.remove(item)
-                    },
-                    onDeleteQueued = { item -> queuedMessages.remove(item) },
-                    modifier = Modifier.fillMaxWidth().testTag("workspace_composer_input")
-                )
-
-
-            }
-        }
     }
 }
 
