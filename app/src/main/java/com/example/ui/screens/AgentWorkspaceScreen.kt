@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.AirText
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.animation.AnimatedVisibility
@@ -152,27 +153,6 @@ private object AgentWorkspaceTypography {
     val bodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 22.sp)
     val bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
     val labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
-}
-
-@Composable
-private fun AirText(
-    text: String,
-    modifier: Modifier = Modifier,
-    style: TextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    color: Color = Color.Unspecified,
-    fontFamily: FontFamily? = null,
-    fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
-    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
-    maxLines: Int = Int.MAX_VALUE,
-    overflow: TextOverflow = TextOverflow.Clip
-) {
-    val resolved = style.copy(
-        color = if (color == Color.Unspecified) style.color else color,
-        fontFamily = fontFamily ?: style.fontFamily,
-        fontSize = if (fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) style.fontSize else fontSize,
-        lineHeight = if (lineHeight == androidx.compose.ui.unit.TextUnit.Unspecified) style.lineHeight else lineHeight
-    )
-    BasicText(text = text, modifier = modifier, style = resolved, maxLines = maxLines, overflow = overflow)
 }
 
 @Composable
