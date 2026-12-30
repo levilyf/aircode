@@ -568,6 +568,7 @@ class AgentCoordinator(
         val effectivePolicy = when (settings.composerMode) {
             ComposerMode.ASK, ComposerMode.PLAN -> ApprovalPolicy.ASK_ALL
             ComposerMode.AUTO_EDIT -> ApprovalPolicy.ASK_BASH
+            ComposerMode.AUTO -> ApprovalPolicy.AUTO_ALL
         }
         agentRuntime.setApprovalPolicy(effectivePolicy)
 
