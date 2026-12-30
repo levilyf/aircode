@@ -254,6 +254,7 @@ fun AgentWorkspaceScreen(
     onBack: () -> Unit,
     onSendFollowUp: (String) -> Unit,
     onUpdateComposerMode: (ComposerMode) -> Unit,
+    onApprovePlan: () -> Unit = {},
     onAttachmentError: (String) -> Unit,
     onStopRun: () -> Unit,
     onApprove: (String, Boolean) -> Unit,
@@ -905,6 +906,7 @@ fun AgentWorkspaceScreen(
                     modelLabel = modelName,
                     mode = composerMode,
                     onModeChange = onUpdateComposerMode,
+                    onApprovePlan = onApprovePlan,
                     onModelClick = { modelSearch = ""; showModelPicker = true },
                     onAction = { action ->
                         when (action) {
