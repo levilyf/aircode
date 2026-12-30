@@ -150,7 +150,7 @@ fun AirAnchoredPopup(
     val scale by animateFloatAsState(if (entered) 1f else 0.96f, animationSpec = tween(150), label = "air-popup-scale")
     val alpha by animateFloatAsState(if (entered) 1f else 0f, animationSpec = tween(150), label = "air-popup-alpha")
     Popup(
-        popupPositionProvider = androidx.compose.runtime.remember(density, alignEnd) {
+        popupPositionProvider = androidx.compose.runtime.remember(density, alignEnd, imeBottomPx) {
             AirPopupPositionProvider(with(density) { 8.dp.roundToPx() }, alignEnd, imeBottomPx)
         },
         onDismissRequest = onDismiss,
