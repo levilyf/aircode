@@ -574,7 +574,7 @@ fun AgentWorkspaceScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 Box(
-                                    Modifier.size(28.dp).clip(CircleShape).clickable { clipboard.setText(AnnotatedString(item.content)) },
+                                    Modifier.size(48.dp).clip(CircleShape).clickable { clipboard.setText(AnnotatedString(item.content)) },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     AirIcon(Icons.Outlined.ContentCopy, "Copy error details", Modifier.size(14.dp), ext.diffDeletedText)
@@ -618,9 +618,9 @@ fun AgentWorkspaceScreen(
                     shape = CircleShape,
                     color = ext.raisedSurface,
                     border = BorderStroke(1.dp, ext.hairlineBorder),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).size(40.dp)
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).size(48.dp)
                 ) {
-                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         AirIcon(Icons.Rounded.KeyboardArrowDown, "Latest", Modifier.size(18.dp), ext.textPrimary)
                     }
                 }
@@ -1145,7 +1145,7 @@ private fun AssistantMessageBlock(entry: ChatTimelineEntity) {
 
                 if (entry.isCompleted) {
                     Box(
-                        Modifier.padding(top = 4.dp).size(28.dp).clip(CircleShape).clickable { clipboard.setText(AnnotatedString(entry.content)) },
+                        Modifier.padding(top = 4.dp).size(48.dp).clip(CircleShape).clickable { clipboard.setText(AnnotatedString(entry.content)) },
                         contentAlignment = Alignment.Center
                     ) {
                         AirIcon(Icons.Outlined.ContentCopy, "Copy response", Modifier.size(14.dp), ext.textSecondary)
