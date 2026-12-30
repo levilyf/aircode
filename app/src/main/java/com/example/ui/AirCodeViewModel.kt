@@ -11,6 +11,7 @@ import com.example.data.local.ProjectEntity
 import com.example.data.local.TaskStatus
 import com.example.data.security.AppSettings
 import com.example.data.security.ApprovalPolicy
+import com.example.data.security.ComposerMode
 import com.example.data.security.ProviderCredential
 import com.example.data.security.ThemeMode
 import com.example.runtime.AgentApprovalRequest
@@ -488,6 +489,17 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     fun updateWordWrap(enabled: Boolean) = viewModelScope.launch { settingsRepo.updateWordWrap(enabled) }
     fun updateLineNumbers(enabled: Boolean) = viewModelScope.launch { settingsRepo.updateLineNumbers(enabled) }
     fun updateNotificationsEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepo.updateNotificationsEnabled(enabled) }
+    fun updateComposerMode(mode: ComposerMode) {
+        viewModelScope.launch {
+            settingsRepo.updateComposerMode(mode)
+            val policy = when (mode) {
+                ComposerMode.ASK, ComposerMode.PLAN -> ApprovalPolicy.ASK_ALL
+                ComposerMode.AUTO_EDIT -> ApprovalPolicy.ASK_BASH
+            }
+            agentRuntime.setApprovalPolicy(policy)
+        }
+    }
+
     fun updateApprovalPolicy(policy: ApprovalPolicy) {
         viewModelScope.launch {
             settingsRepo.updateApprovalPolicy(policy)
