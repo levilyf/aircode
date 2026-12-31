@@ -173,7 +173,7 @@ fun AirComposer(
             }
         }
 
-        if (running) {
+        if (running && !isCompactComposer) {
             Row(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                     .background(colors.subtleSurface).padding(horizontal = 12.dp, vertical = 7.dp),
