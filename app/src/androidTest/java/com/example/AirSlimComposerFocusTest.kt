@@ -3,6 +3,7 @@ package com.example
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertExists
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.assertCountEquals
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.data.security.ComposerMode
@@ -137,6 +139,73 @@ class AirSlimComposerFocusTest {
         composeRule.onAllNodesWithTag("air_slim_composer_field").assertCountEquals(1)
         composeRule.onNodeWithTag("air_slim_composer_field").assertIsNotFocused()
         composeRule.onNodeWithTag("air_slim_expanded_controls").assertExists()
+    }
+
+    @Test
+    fun emptyComposerCollapsesAfterFocusLeaves() {
+        var clearFocusAction: (() -> Unit)? = null
+        composeRule.setContent {
+            val focusManager = LocalFocusManager.current
+            SideEffect { clearFocusAction = { focusManager.clearFocus() } }
+            AirCodeTheme(themeMode = ThemeMode.DARK) {
+                AirSlimComposer(
+                    value = "",
+                    onValueChange = {},
+                    onSend = {},
+                    onStop = {},
+                    projectLabel = "No project",
+                    modelLabel = "No model",
+                    onProjectClick = {},
+                    onModelClick = {},
+                    modeLabel = "Ask",
+                    onModeClick = {},
+                    onAddClick = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("air_slim_composer_field").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("air_slim_expanded_controls").assertExists()
+        composeRule.runOnIdle { clearFocusAction?.invoke() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("air_slim_expanded_controls").assertDoesNotExist()
+    }
+
+    @Test
+    fun composerDoesNotCollapseWhileMenuIsOpen() {
+        var setMenuOpen: ((Boolean) -> Unit)? = null
+        composeRule.setContent {
+            var menuOpen by remember { mutableStateOf(false) }
+            SideEffect { setMenuOpen = { menuOpen = it } }
+            AirCodeTheme(themeMode = ThemeMode.DARK) {
+                AirSlimComposer(
+                    value = "",
+                    onValueChange = {},
+                    onSend = {},
+                    onStop = {},
+                    projectLabel = "No project",
+                    modelLabel = "No model",
+                    onProjectClick = {},
+                    onModelClick = {},
+                    modeLabel = "Ask",
+                    onModeClick = {},
+                    onAddClick = {},
+                    menusOpen = menuOpen
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("air_slim_composer_field").performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { setMenuOpen?.invoke(true) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { composeRule.activity.currentFocus?.clearFocus() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("air_slim_expanded_controls").assertExists()
+        composeRule.runOnIdle { setMenuOpen?.invoke(false) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("air_slim_expanded_controls").assertDoesNotExist()
     }
 
 }
