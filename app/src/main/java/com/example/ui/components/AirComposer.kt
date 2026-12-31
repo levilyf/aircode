@@ -117,49 +117,6 @@ fun AirComposer(
     selectedModelId: String = "",
     onSelectModel: (String, String) -> Unit = { _, _ -> },
     onOpenModelSettings: () -> Unit = onModelClick,
-    entryOnly: Boolean = false,
-    onEntryClick: () -> Unit = {},
-    alwaysExpanded: Boolean = false,
-    autoFocus: Boolean = false
-) {
-fun AirComposer(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modelLabel: String,
-    mode: ComposerMode,
-    onModeChange: (ComposerMode) -> Unit,
-    onApprovePlan: () -> Unit = {},
-    onModelClick: () -> Unit,
-    onAction: (AirComposerAction) -> Unit,
-    onSend: () -> Unit,
-    onStop: () -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: String = "Ask anything or describe a task...",
-    running: Boolean = false,
-    statusText: String = "Working",
-    attachmentLabels: List<String> = emptyList(),
-    onRemoveAttachment: (Int) -> Unit = {},
-    suggestions: List<AirComposerSuggestion> = emptyList(),
-    onSuggestionClick: (AirComposerSuggestion) -> Unit = {},
-    queuedMessages: List<AirComposerQueueItem> = emptyList(),
-    onEditQueued: (AirComposerQueueItem) -> Unit = {},
-    onDeleteQueued: (AirComposerQueueItem) -> Unit = {},
-    projectLabel: String = "No project",
-    onProjectClick: (() -> Unit)? = null,
-    projectOptions: List<AirComposerProjectOption> = emptyList(),
-    projectNoneLabel: String = "No project",
-    selectedProjectId: String? = null,
-    onSelectProject: (String?) -> Unit = {},
-    onCreateProject: () -> Unit = {},
-    onCloneProject: () -> Unit = {},
-    modelOptions: List<AirComposerModelOption> = emptyList(),
-    selectedProviderId: String = "",
-    selectedModelId: String = "",
-    onSelectModel: (String, String) -> Unit = { _, _ -> },
-    onOpenModelSettings: () -> Unit = onModelClick,
-    entryOnly: Boolean = false,
-    onEntryClick: () -> Unit = {},
-    alwaysExpanded: Boolean = false,
     autoFocus: Boolean = false
 ) {
     val colors = LocalAirCodeColors.current
@@ -237,12 +194,13 @@ fun AirComposer(
             }
         }
 
-        Row(
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+          Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(Modifier.weight(1f)) {
+          ) {
+            Box(Modifier.width(maxWidth * 0.48f)) {
                 SelectorChip(
                     icon = Icons.Outlined.Folder,
                     label = projectLabel,
@@ -262,13 +220,12 @@ fun AirComposer(
                     AirPopupItem("Clone from GitHub") { showProjects = false; onCloneProject() }
                 }
             }
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.width(maxWidth * 0.48f)) {
                 SelectorChip(
                     icon = null,
                     label = modelLabel.ifBlank { "No model" },
                     onClick = {
-                        if (entryOnly) onEntryClick()
-                        else if (modelOptions.isNotEmpty()) {
+                        if (modelOptions.isNotEmpty()) {
                             modelQuery = ""
                             showModels = true
                         } else onModelClick()
@@ -308,6 +265,7 @@ fun AirComposer(
                     AirPopupItem("Configure providers and models") { showModels = false; onOpenModelSettings() }
                 }
             }
+          }
         }
 
         Column(
@@ -359,12 +317,10 @@ fun AirComposer(
                     textStyle = TextStyle(color = colors.textPrimary, fontSize = 15.sp, lineHeight = 22.sp),
                     cursorBrush = SolidColor(colors.accentBlue),
                     keyboardOptions = KeyboardOptions.Default,
-                    readOnly = entryOnly,
                     singleLine = false,
                     maxLines = 5,
                     modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 110.dp)
                         .focusRequester(focusRequester).testTag("air_composer_field")
-                        .clickable(enabled = entryOnly, onClick = onEntryClick)
                         .verticalScroll(rememberScrollState()),
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
