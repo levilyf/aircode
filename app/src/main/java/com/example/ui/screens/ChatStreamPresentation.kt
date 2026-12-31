@@ -5,7 +5,7 @@ internal fun waitingStatusLabel(activitySummary: String): String {
     val summary = activitySummary.lowercase()
     return when {
         summary.contains("start") || summary.contains("resum") || summary.contains("boot") -> "Starting…"
-        summary.contains("write") || summary.contains("edit") || summary.contains("patch") -> "Writing…"
+        summary.contains("writ") || summary.contains("edit") || summary.contains("patch") -> "Writing…"
         else -> "Thinking…"
     }
 }
