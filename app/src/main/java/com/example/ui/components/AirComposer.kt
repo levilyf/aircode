@@ -310,7 +310,7 @@ fun AirComposer(
                     readOnly = entryOnly,
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 126.dp)
-                        .focusRequester(focusRequester).onFocusChanged { composerFocused = it.isFocused }
+                        .focusRequester(focusRequester).testTag("air_composer_field").onFocusChanged { composerFocused = it.isFocused }
                         .clickable(enabled = entryOnly, onClick = onEntryClick)
                         .verticalScroll(rememberScrollState()),
                     decorationBox = { inner ->
