@@ -51,6 +51,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -501,6 +502,7 @@ fun AirSlimComposer(
                 cursorBrush = SolidColor(colors.accent),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp, max = if (expanded) 126.dp else 44.dp)
                     .focusRequester(focusRequester)
+                    .testTag("air_slim_composer_field")
                     .onFocusChanged {
                         focused = it.isFocused
                         if (it.isFocused) expanded = true
