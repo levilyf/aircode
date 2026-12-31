@@ -136,8 +136,8 @@ fun CodeEditorScreen(
     var searchQuery by remember { mutableStateOf("") }
     var closingTab by remember { mutableStateOf<Int?>(null) }
 
-    val codeBg = if (ext.isDark) Color(0xFF0A0C10) else Color(0xFFFAFAFC)
-    val gutterBg = if (ext.isDark) Color(0xFF101319) else Color(0xFFF2F4F8)
+    val codeBg = ext.canvas
+    val gutterBg = ext.surface
 
     Column(
         modifier = modifier
@@ -363,7 +363,9 @@ fun CodeEditorScreen(
                 CodeSyntaxTransformation(
                     fileName = activeTab.name,
                     searchQuery = searchQuery,
-                    isDark = ext.isDark
+                    isDark = ext.isDark,
+                    textSecondary = ext.textSecondary,
+                    selectionBackground = ext.fill
                 )
             }
 
@@ -430,14 +432,16 @@ fun CodeEditorScreen(
 private class CodeSyntaxTransformation(
     private val fileName: String,
     private val searchQuery: String,
-    private val isDark: Boolean
+    private val isDark: Boolean,
+    private val textSecondary: Color,
+    private val selectionBackground: Color
 ) : VisualTransformation {
     private val keywordColor = if (isDark) Color(0xFFC792EA) else Color(0xFF7C3AED)
     private val stringColor = if (isDark) Color(0xFFA5E844) else Color(0xFF15803D)
-    private val commentColor = if (isDark) Color(0xFF6B7280) else Color(0xFF9CA3AF)
+    private val commentColor = textSecondary
     private val numberColor = if (isDark) Color(0xFFF78C6C) else Color(0xFFC2410C)
-    private val typeColor = if (isDark) Color(0xFF82AAFF) else Color(0xFF1D4ED8)
-    private val searchBg = if (isDark) Color(0xFF534317) else Color(0xFFFEF08A)
+    private val typeColor = textSecondary
+    private val searchBg = selectionBackground
 
     private companion object {
         const val MAX_HIGHLIGHT_CHARS = 60_000
