@@ -130,18 +130,11 @@ fun AirComposer(
     val modelSearchFocusRequester = remember { FocusRequester() }
     val canSend = value.isNotBlank() || attachmentLabels.isNotEmpty()
     var composerFocused by remember { mutableStateOf(false) }
-    var composerExpanded by rememberSaveable { mutableStateOf(false) }
-    val isCompactComposer = !alwaysExpanded && !entryOnly && !composerExpanded && !composerFocused && value.isBlank() &&
+    val isCompactComposer = !alwaysExpanded && !entryOnly && !composerFocused && value.isBlank() &&
         attachmentLabels.isEmpty() && queuedMessages.isEmpty() && !running
 
     LaunchedEffect(autoFocus, entryOnly) {
         if (autoFocus) {
-            androidx.compose.runtime.withFrameNanos { }
-            focusRequester.requestFocus()
-        }
-    }
-    LaunchedEffect(composerExpanded) {
-        if (composerExpanded) {
             androidx.compose.runtime.withFrameNanos { }
             focusRequester.requestFocus()
             keyboardController?.show()
@@ -209,6 +202,7 @@ fun AirComposer(
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (!isCompactComposer || entryOnly) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -287,17 +281,9 @@ fun AirComposer(
                     }
                 }
             }
+            }
 
-            if (entryOnly) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BasicText(placeholder, modifier = Modifier.weight(1f), style = TextStyle(color = colors.textSecondary, fontSize = 14.sp))
-                    Image(painter = rememberVectorPainter(Icons.Rounded.ArrowUpward), contentDescription = "Start conversation", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
-                }
-            } else {
-                if (attachmentLabels.isNotEmpty()) {
+            if (!entryOnly && attachmentLabels.isNotEmpty()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -321,9 +307,12 @@ fun AirComposer(
                     textStyle = TextStyle(color = colors.textPrimary, fontSize = 15.sp, lineHeight = 22.sp),
                     cursorBrush = SolidColor(colors.accentBlue),
                     keyboardOptions = KeyboardOptions.Default,
+                    readOnly = entryOnly,
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 126.dp)
-                        .focusRequester(focusRequester).onFocusChanged { composerFocused = it.isFocused }.verticalScroll(rememberScrollState()),
+                        .focusRequester(focusRequester).onFocusChanged { composerFocused = it.isFocused }
+                        .clickable(enabled = entryOnly, onClick = onEntryClick)
+                        .verticalScroll(rememberScrollState()),
                     decorationBox = { inner ->
                         Box {
                             if (value.isEmpty()) BasicText(placeholder, style = TextStyle(color = colors.textSecondary, fontSize = 14.sp, lineHeight = 21.sp))
@@ -332,6 +321,7 @@ fun AirComposer(
                     }
                 )
 
+            if (!entryOnly && !isCompactComposer) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -391,6 +381,15 @@ fun AirComposer(
                         )
                         }
                     }
+                }
+            }
+            } else if (entryOnly) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Spacer(Modifier.weight(1f))
+                    Image(painter = rememberVectorPainter(Icons.Rounded.ArrowUpward), contentDescription = "Start conversation", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
                 }
             }
         }
