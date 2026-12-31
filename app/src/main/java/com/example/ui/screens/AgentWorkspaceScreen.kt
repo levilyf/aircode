@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import com.example.ui.components.AirText
 import android.net.Uri
+import android.provider.Settings
 import android.provider.OpenableColumns
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -78,12 +79,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -196,13 +200,22 @@ private fun AirWorkspaceSurface(
 
 @Composable
 private fun AirSpinner(modifier: Modifier = Modifier, color: Color) {
+    val context = LocalContext.current
+    val motionReduced = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) <= 0f
+        }.getOrDefault(false)
+    }
     val transition = rememberInfiniteTransition(label = "tool-progress")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-        label = "tool-progress-rotation"
-    )
+    val rotation = if (motionReduced) 0f else {
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+            label = "tool-progress-rotation"
+        )
+        animated
+    }
     androidx.compose.foundation.Canvas(modifier.semantics { contentDescription = "Loading" }) {
         drawArc(
             color = color,
@@ -348,6 +361,14 @@ fun AgentWorkspaceScreen(
         }
     }
     val isRunning = task?.status == TaskStatus.RUNNING || task?.status == TaskStatus.WAITING_APPROVAL
+    var runStartedAtMillis by remember(task?.id) {
+        mutableLongStateOf(task?.updatedAt ?: System.currentTimeMillis())
+    }
+    var wasRunning by remember(task?.id) { mutableStateOf(isRunning) }
+    LaunchedEffect(isRunning) {
+        if (isRunning && !wasRunning) runStartedAtMillis = System.currentTimeMillis()
+        wasRunning = isRunning
+    }
 
     fun submitComposer() {
         val command = composerText.trim()
@@ -599,12 +620,21 @@ fun AgentWorkspaceScreen(
                                     ext.diffDeletedText
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                AirText(
-                                    item.content,
-                                    style = AgentWorkspaceTypography.bodyMedium,
-                                    color = ext.diffDeletedText,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Column(Modifier.weight(1f)) {
+                                    AirText(
+                                        item.content,
+                                        style = AgentWorkspaceTypography.bodyMedium,
+                                        color = ext.diffDeletedText
+                                    )
+                                    if (canRetry) {
+                                        AirButton(
+                                            label = "Retry",
+                                            onClick = retryLastPrompt,
+                                            style = AirButtonStyle.QUIET,
+                                            modifier = Modifier.align(Alignment.End).padding(top = 8.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -619,18 +649,11 @@ fun AgentWorkspaceScreen(
 
                 if (isRunning && taskApproval == null) {
                     item(key = "live_progress_row") {
-                        Column {
-                            AirThinking()
-                            val summary = task?.currentActivitySummary.orEmpty()
-                            if (summary.isNotBlank()) {
-                                AirText(
-                                    summary,
-                                    style = AgentWorkspaceTypography.bodySmall,
-                                    color = ext.textSecondary,
-                                    modifier = Modifier.padding(start = 32.dp)
-                                )
-                            }
-                        }
+                        AirThinking(
+                            status = waitingStatusLabel(task?.currentActivitySummary.orEmpty()),
+                            startedAtMillis = runStartedAtMillis,
+                            modifier = Modifier.testTag("chat_waiting_status")
+                        )
                     }
                 }
             }
@@ -856,39 +879,15 @@ private fun Modifier.verticalScrollable(): Modifier =
 @Composable
 private fun ToolGroup(entries: List<ChatTimelineEntity>) {
     val ext = LocalAirCodeColors.current
-    val running = entries.any { !it.isCompleted }
+    val activeEntry = entries.lastOrNull { !it.isCompleted }
+    val running = activeEntry != null
     val failed = entries.count { it.isError }
     var choice by remember(entries.firstOrNull()?.id) { mutableStateOf(false) }
     val expanded = choice
-    val labels = entries.map { entry ->
-        when (entry.toolName.orEmpty().lowercase()) {
-            "read" -> "Read file"
-            "write" -> "Write file"
-            "edit" -> "Edit file"
-            "bash" -> "Run command"
-            "find" -> "Find files"
-            "grep" -> "Search files"
-            "ls" -> "List directory"
-            else -> entry.toolName.orEmpty().ifBlank { "Tool" }.replace('_', ' ').replaceFirstChar { it.uppercase() }
-        }
-    }.distinct()
-    val summary = when {
-        labels.isEmpty() -> "tool activity"
-        entries.size == 1 -> labels.first()
-        else -> "${labels.first()} and ${entries.size - 1} more"
+    LaunchedEffect(running) {
+        if (!running) choice = false
     }
-    val activeTool = entries.lastOrNull { !it.isCompleted }?.let { entry ->
-        when (entry.toolName.orEmpty().lowercase()) {
-            "read" -> "Read file"
-            "write" -> "Write file"
-            "edit" -> "Edit file"
-            "bash" -> "Run command"
-            "find" -> "Find files"
-            "grep" -> "Search files"
-            "ls" -> "List directory"
-            else -> entry.toolName.orEmpty().ifBlank { "Tool" }.replace('_', ' ').replaceFirstChar { it.uppercase() }
-        }
-    }
+    val liveSummary = activeEntry?.let { toolActionSummary(it.toolName.orEmpty(), it.toolArgsJson) }
 
     Column(Modifier.fillMaxWidth()) {
         AirWorkspaceSurface(
@@ -905,7 +904,7 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
                 else AirIcon(Icons.Outlined.Layers, null, Modifier.size(16.dp), if (failed > 0) ext.statusDanger else ext.textSecondary)
                 Spacer(Modifier.width(8.dp))
                 AirText(
-                    text = if (running) "Running ${activeTool ?: summary}" else "Used $summary",
+                    text = if (running) liveSummary.orEmpty() else usedToolsLabel(entries.size),
                     style = AgentWorkspaceTypography.bodySmall,
                     color = if (failed > 0) ext.statusDanger else ext.textSecondary,
                     modifier = Modifier.weight(1f)
@@ -1145,16 +1144,29 @@ private fun AssistantMessageBlock(
     val streamingMarkdownState = rememberStreamingMarkdownState()
     var streamedContent by remember(entry.id) { mutableStateOf("") }
     var streamStateValid by remember(entry.id) { mutableStateOf(true) }
+    val safeTarget = remember(entry.content) { safeStreamingMarkdownPrefix(entry.content) }
+    val latestTarget by rememberUpdatedState(safeTarget)
 
-    LaunchedEffect(entry.id, entry.content) {
-        if (entry.content.startsWith(streamedContent)) {
-            val delta = entry.content.substring(streamedContent.length)
-            if (delta.isNotEmpty()) streamingMarkdownState.append(delta)
-            streamedContent = entry.content
-        } else {
-            // Runtime corrections cannot be appended safely to the parser's immutable stream.
-            streamStateValid = false
-            streamedContent = entry.content
+    // Room batches deltas. Reveal that buffer on animation frames, accelerating
+    // proportionally when it falls behind rather than flashing large text jumps.
+    LaunchedEffect(entry.id, entry.isCompleted) {
+        if (!entry.isCompleted) {
+            while (true) {
+                withFrameNanos { }
+                val target = latestTarget
+                if (!target.startsWith(streamedContent)) {
+                    streamStateValid = false
+                    streamedContent = target
+                    break
+                }
+                val backlog = target.length - streamedContent.length
+                if (backlog > 0) {
+                    val nextLength = (streamedContent.length + streamingRevealStep(backlog)).coerceAtMost(target.length)
+                    val next = target.substring(0, nextLength)
+                    streamingMarkdownState.append(next.substring(streamedContent.length))
+                    streamedContent = next
+                }
+            }
         }
     }
 

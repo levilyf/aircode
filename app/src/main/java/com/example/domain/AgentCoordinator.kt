@@ -139,6 +139,9 @@ class AgentCoordinator(
             }
             is AgentStreamEvent.TextDelta -> {
                 val entryId = ensureAssistantEntry(event.taskId)
+                if (activeAssistantText.isEmpty() && event.delta.isNotEmpty()) {
+                    taskDao.updateStatus(event.taskId, TaskStatus.RUNNING, "Writing response...", unread = false)
+                }
                 activeAssistantText.append(event.delta)
                 persistAssistantEntryIfDue(event.taskId)
             }
@@ -509,6 +512,25 @@ class AgentCoordinator(
 
         eventMutex.withLock {
             if (activeRuntimeTaskId == taskId) activeRuntimeTaskId = null
+            val partialEntryId = activeAssistantEntryId
+            if (partialEntryId != null) {
+                timelineDao.upsert(
+                    ChatTimelineEntity(
+                        id = partialEntryId,
+                        taskId = taskId,
+                        seq = timelineDao.getMaxSeq(taskId),
+                        role = TimelineRole.ASSISTANT,
+                        content = activeAssistantText.toString(),
+                        thinking = activeThinkingText.toString(),
+                        isCompleted = true
+                    )
+                )
+            }
+            activeAssistantEntryId = null
+            activeAssistantText.clear()
+            activeThinkingText.clear()
+            lastAssistantPersistAtMs = 0L
+            appendEntry(taskId, TimelineRole.SYSTEM, "Stopped")
             taskDao.updateStatus(taskId, TaskStatus.STOPPED, "Stopped by user", unread = false)
         }
         AgentForegroundService.stop(context)

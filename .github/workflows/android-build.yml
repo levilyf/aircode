@@ -344,4 +344,27 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 900
           disable-animations: true
-          script: gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
+          script: |
+            set +e
+            for attempt in 1 2 3; do
+              log_file="$(mktemp)"
+              gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace > "$log_file" 2>&1
+              result=$?
+              cat "$log_file"
+              if [ "$result" -eq 0 ]; then
+                rm -f "$log_file"
+                exit 0
+              fi
+              if [ "$attempt" -eq 3 ] || ! grep -Eqi 'device offline|Failed to install split APK|Broken pipe|Failed to start Emulator console|adb.*exit code 224' "$log_file"; then
+                rm -f "$log_file"
+                exit "$result"
+              fi
+              echo "Emulator transport/install failure; restarting ADB before retry $((attempt + 1))/3."
+              adb kill-server || true
+              adb start-server || true
+              adb reconnect || true
+              timeout 30s adb wait-for-device || true
+              sleep 10
+              rm -f "$log_file"
+            done
+            exit 1
