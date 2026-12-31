@@ -463,7 +463,10 @@ fun AirSlimComposer(
     val canSend = value.isNotBlank()
 
     LaunchedEffect(imeVisible, focused, menusOpen, value) {
-        if (imeVisible) imeWasVisible = true
+        if (imeVisible) {
+            imeWasVisible = true
+            if (focused) expanded = true
+        }
         if (value.isNotBlank()) {
             expanded = true
         } else if (!menusOpen && (!focused || (imeWasVisible && !imeVisible))) {
