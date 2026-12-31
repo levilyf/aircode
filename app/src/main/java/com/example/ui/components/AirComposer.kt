@@ -196,12 +196,13 @@ fun AirComposer(
         }
 
         BoxWithConstraints(Modifier.fillMaxWidth()) {
+          val selectorWidth = maxWidth * 0.48f
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
           ) {
-            Box(Modifier.width(maxWidth * 0.48f)) {
+            Box(Modifier.width(selectorWidth)) {
                 SelectorChip(
                     icon = Icons.Outlined.Folder,
                     label = projectLabel,
@@ -221,7 +222,7 @@ fun AirComposer(
                     AirPopupItem("Clone from GitHub") { showProjects = false; onCloneProject() }
                 }
             }
-            Box(Modifier.width(maxWidth * 0.48f)) {
+            Box(Modifier.width(selectorWidth)) {
                 SelectorChip(
                     icon = null,
                     label = modelLabel.ifBlank { "No model" },
