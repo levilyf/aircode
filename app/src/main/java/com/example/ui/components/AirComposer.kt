@@ -383,7 +383,6 @@ fun AirComposer(
                     }
                 }
             }
-            }
             if (entryOnly) {
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 2.dp),
