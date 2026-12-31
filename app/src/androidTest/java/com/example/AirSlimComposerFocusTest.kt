@@ -1,6 +1,11 @@
 package com.example
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -21,10 +26,11 @@ class AirSlimComposerFocusTest {
     @Test
     fun tappingComposerKeepsFieldFocusedAndAcceptsTyping() {
         composeRule.setContent {
+            var value by remember { mutableStateOf("") }
             AirCodeTheme(themeMode = ThemeMode.DARK) {
                 AirSlimComposer(
-                    value = "",
-                    onValueChange = {},
+                    value = value,
+                    onValueChange = { value = it },
                     onSend = {},
                     onStop = {},
                     projectLabel = "No project",
@@ -45,5 +51,6 @@ class AirSlimComposerFocusTest {
         field.performTextInput("what can you do?")
         composeRule.waitForIdle()
         field.assertIsFocused()
+        field.assertTextEquals("what can you do?")
     }
 }
