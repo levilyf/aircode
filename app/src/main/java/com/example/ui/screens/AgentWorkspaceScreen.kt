@@ -447,7 +447,9 @@ fun AgentWorkspaceScreen(
                 onClick = onBack,
                 modifier = Modifier.testTag("workspace_back_button")
             ) {
-                AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = ext.textPrimary)
+                Box(Modifier.size(36.dp).clip(CircleShape).background(ext.fill), contentAlignment = Alignment.Center) {
+                    AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = ext.textPrimary)
+                }
             }
             Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 AirText(
@@ -495,9 +497,11 @@ fun AgentWorkspaceScreen(
                     onClick = { showMenu = true },
                     modifier = Modifier.testTag("workspace_more_button")
                 ) {
-                    AirIcon(Icons.Rounded.MoreVert, null, tint = ext.textPrimary)
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(ext.fill), contentAlignment = Alignment.Center) {
+                        AirIcon(Icons.Rounded.MoreVert, null, tint = ext.textPrimary)
+                    }
                 }
-                AirAnchoredPopup(showMenu, { showMenu = false }, "Conversation", alignEnd = true, maxHeight = 460.dp) {
+                AirAnchoredPopup(showMenu, { showMenu = false }, "Conversation", alignEnd = true, maxHeight = 460.dp, width = 220.dp) {
                     AirText("Project tools", style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary, modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp))
                     if (project != null) {
                         AirPopupItem("Files", icon = Icons.Outlined.Folder) { showMenu = false; onOpenExplorer(project.id) }
@@ -525,7 +529,7 @@ fun AgentWorkspaceScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 64.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 items(blocks, key = { it.first().id }) { block ->
@@ -540,7 +544,7 @@ fun AgentWorkspaceScreen(
                                 Box {
                                     AirWorkspaceSurface(
                                         shape = RoundedCornerShape(18.dp),
-                                        color = ext.accentBlueTint,
+                                        color = ext.fill,
                                         modifier = Modifier.fillMaxWidth(0.85f).widthIn(max = 520.dp)
                                             .combinedClickable(
                                                 onClick = {},
@@ -640,9 +644,9 @@ fun AgentWorkspaceScreen(
                     shape = CircleShape,
                     color = ext.raisedSurface,
                     border = BorderStroke(1.dp, ext.hairlineBorder),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).size(48.dp)
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(36.dp)
                 ) {
-                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
                         AirIcon(Icons.Rounded.KeyboardArrowDown, "Latest", Modifier.size(18.dp), ext.textPrimary)
                     }
                 }
