@@ -88,10 +88,14 @@ class AirComposerLayoutTest {
 
     @Test
     fun closingKeyboardCollapsesEmptyComposer() {
+        var showKeyboard: (() -> Unit)? = null
         var hideKeyboard: (() -> Unit)? = null
         composeRule.setContent {
             val keyboard = LocalSoftwareKeyboardController.current
-            SideEffect { hideKeyboard = { keyboard?.hide() } }
+            SideEffect {
+                showKeyboard = { keyboard?.show() }
+                hideKeyboard = { keyboard?.hide() }
+            }
             AirCodeTheme(themeMode = ThemeMode.DARK) {
                 AirComposer(
                     value = "",
@@ -110,6 +114,8 @@ class AirComposerLayoutTest {
         composeRule.onNodeWithTag("air_composer_field").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("air_composer_expanded_controls").assertExists()
+        composeRule.runOnIdle { showKeyboard?.invoke() }
+        composeRule.waitForIdle()
         composeRule.runOnIdle { hideKeyboard?.invoke() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("air_composer_expanded_controls").assertDoesNotExist()
