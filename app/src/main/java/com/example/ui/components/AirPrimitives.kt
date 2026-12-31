@@ -247,7 +247,7 @@ fun AirPopupItem(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(label, style = TextStyle(color = if (destructive) colors.statusDanger else colors.textPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium))
-            if (description != null) BasicText(description, style = TextStyle(color = colors.textSecondary, fontSize = 13.sp, lineHeight = 18.sp))
+            if (description != null) BasicText(description, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle(color = colors.textSecondary, fontSize = 13.sp, lineHeight = 18.sp))
         }
         if (selected) {
             Image(painter = rememberVectorPainter(Icons.Outlined.Check), contentDescription = "Selected", modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(colors.accentBlue))
