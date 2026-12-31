@@ -26,6 +26,19 @@ with zipfile.ZipFile(original_zip) as original, zipfile.ZipFile(rebuilt_zip) as 
                 raise SystemExit('Edited runtime source was not packed: ' + name)
 
 version = Path('app/src/main/assets/aircode-runtime.version').read_text().strip()
-if version != '0.73.1-2':
+if version != '0.73.1-3':
     raise SystemExit('Unexpected runtime version marker: ' + version)
 print(f'Runtime bundle verified: {len(original_files)} original files retained; source overlay matches; version={version}')
+
+prompt_path = 'node_modules/@mariozechner/pi-coding-agent/dist/core/system-prompt.js'
+with zipfile.ZipFile(rebuilt_zip) as rebuilt:
+    prompt = rebuilt.read(prompt_path).decode('utf-8')
+    if 'You are Air Code' not in prompt:
+        raise SystemExit('Packaged runtime system prompt does not identify Air Code')
+    if 'operating inside pi' in prompt or 'Pi documentation' in prompt:
+        raise SystemExit('Packaged runtime system prompt still exposes upstream identity')
+    license_name = 'LICENSE.pi-mono.txt'
+    if license_name not in rebuilt.namelist():
+        raise SystemExit('Runtime bundle lost its upstream licence text')
+    if rebuilt.read(license_name) != original.read(license_name):
+        raise SystemExit('Runtime bundle changed upstream licence text')
