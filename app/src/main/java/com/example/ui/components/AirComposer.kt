@@ -455,7 +455,8 @@ fun AirSlimComposer(
 ) {
     val colors = LocalAirCodeColors.current
     val haptic = LocalHapticFeedback.current
-    val imeVisible = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val imeVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density) > 0
     val focusRequester = remember { FocusRequester() }
     var expanded by remember { mutableStateOf(value.isNotBlank()) }
     var focused by remember { mutableStateOf(false) }
