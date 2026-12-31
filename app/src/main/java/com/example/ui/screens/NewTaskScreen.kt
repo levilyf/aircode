@@ -365,7 +365,6 @@ fun NewTaskScreen(
                 onSelectModel = onSelectModel,
                 onOpenModelSettings = onOpenModelSettings,
                 autoFocus = true,
-                alwaysExpanded = true,
                 modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).testTag("new_task_prompt_input")
             )
     
