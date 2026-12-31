@@ -135,6 +135,23 @@ fun AirComposer(
     val canSend = value.isNotBlank() || attachmentLabels.isNotEmpty()
     var composerFocused by remember { mutableStateOf(false) }
     var imeWasVisible by remember { mutableStateOf(false) }
+    var imeVisible by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val visibleFrame = Rect()
+        val listener = ViewTreeObserver.OnGlobalLayoutListener {
+            view.getWindowVisibleDisplayFrame(visibleFrame)
+            val rootHeight = view.rootView.height
+            val obscuredHeight = rootHeight - visibleFrame.bottom
+            imeVisible = rootHeight > 0 && obscuredHeight > rootHeight * 0.15f
+        }
+        view.viewTreeObserver.addOnGlobalLayoutListener(listener)
+        onDispose {
+            if (view.viewTreeObserver.isAlive) {
+                view.viewTreeObserver.removeOnGlobalLayoutListener(listener)
+            }
+        }
+    }
     var expanded by remember { mutableStateOf(alwaysExpanded || entryOnly || value.isNotBlank() || attachmentLabels.isNotEmpty() || queuedMessages.isNotEmpty()) }
     val menusOpen = showActions || showModes || showProjects || showModels
     val isCompactComposer = !expanded
