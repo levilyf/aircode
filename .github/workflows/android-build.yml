@@ -264,6 +264,30 @@ jobs:
             "ndk;27.2.12479018" \
             "cmake;3.22.1"
 
+      - name: Restore persistent debug signing key
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: air-code-debug-signing-key-v1
+
+      - name: Ensure debug keystore exists
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkey -v \\
+                -keystore debug.keystore \\
+                -storepass android \\
+                -alias androiddebugkey \\
+                -keypass android \\
+                -keyalg RSA \\
+                -keysize 2048 \\
+                -validity 10000 \\
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
       - name: Install pinned Node.js 24 Android runtime
         run: |
           set -euo pipefail
