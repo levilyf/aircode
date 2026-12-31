@@ -87,6 +87,31 @@ class AirComposerLayoutTest {
     }
 
     @Test
+    fun agentEntryAutoFocusesTheExistingComposerField() {
+        composeRule.setContent {
+            AirCodeTheme(themeMode = ThemeMode.DARK) {
+                AirComposer(
+                    value = "",
+                    onValueChange = {},
+                    modelLabel = "Test model",
+                    mode = ComposerMode.ASK,
+                    onModeChange = {},
+                    onModelClick = {},
+                    onAction = {},
+                    onSend = {},
+                    onStop = {},
+                    alwaysExpanded = true,
+                    autoFocus = true
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("air_composer_field").assertIsFocused()
+        composeRule.onAllNodesWithTag("air_composer_field").assertCountEquals(1)
+    }
+
+    @Test
     fun closingKeyboardCollapsesEmptyComposer() {
         var showKeyboard: (() -> Unit)? = null
         var hideKeyboard: (() -> Unit)? = null
