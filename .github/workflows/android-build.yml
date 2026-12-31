@@ -157,8 +157,11 @@ jobs:
               echo "Missing Air Code JNI library for ${abi}" >&2
               exit 1
             fi
-            "$llvm_nm" -D "$library" | grep -Fq 'Java_com_example_runtime_NodeNativeBridge_nativeSetEnv'
-            "$llvm_nm" -D "$library" | grep -Fq 'Java_com_example_runtime_NodeNativeBridge_nativeStartNodeWithArguments'
+            exports_file="$(mktemp)"
+            "$llvm_nm" -D "$library" > "$exports_file"
+            grep -Fq 'Java_com_example_runtime_NodeNativeBridge_nativeSetEnv' "$exports_file"
+            grep -Fq 'Java_com_example_runtime_NodeNativeBridge_nativeStartNodeWithArguments' "$exports_file"
+            rm -f "$exports_file"
             echo "JNI exports verified for ${abi}"
           done
 
