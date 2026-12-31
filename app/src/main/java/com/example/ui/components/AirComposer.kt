@@ -346,7 +346,9 @@ fun AirComposer(
                         }.testTag("air_composer_mode"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Image(painter = rememberVectorPainter(modeIcon), contentDescription = mode.label, modifier = Modifier.size(24.dp), colorFilter = ColorFilter.tint(modeTint))
+                        Box(Modifier.size(36.dp).clip(CircleShape).background(colors.fill), contentAlignment = Alignment.Center) {
+                            Image(painter = rememberVectorPainter(modeIcon), contentDescription = mode.label, modifier = Modifier.size(24.dp), colorFilter = ColorFilter.tint(modeTint))
+                        }
                     }
                     AirAnchoredPopup(showModes, { showModes = false; confirmAuto = false }, if (confirmAuto) "Confirm Auto mode" else "Agent mode", maxHeight = 360.dp, preferAbove = true) {
                         if (confirmAuto) {
