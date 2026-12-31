@@ -165,25 +165,25 @@ class AgentCoordinator(
                 if (event.role == "assistant") {
                     val entryId = activeAssistantEntryId
                     val finalContent = event.fullText.ifBlank { activeAssistantText.toString() }
-                    if (entryId != null && (finalContent.isNotBlank() || event.errorMessage != null)) {
-                        val seq = timelineDao.getMaxSeq(event.taskId)
+                    if (entryId != null && (finalContent.isNotBlank() || activeThinkingText.isNotBlank())) {
                         timelineDao.upsert(
                             ChatTimelineEntity(
                                 id = entryId,
                                 taskId = event.taskId,
-                                seq = seq,
-                                role = if (event.errorMessage != null && finalContent.isBlank()) TimelineRole.ERROR else TimelineRole.ASSISTANT,
-                                content = event.errorMessage ?: finalContent,
+                                seq = timelineDao.getMaxSeq(event.taskId),
+                                role = TimelineRole.ASSISTANT,
+                                content = finalContent,
                                 thinking = activeThinkingText.toString(),
-                                isError = event.errorMessage != null,
                                 isCompleted = true
                             )
                         )
-                    } else if (event.errorMessage != null) {
+                    }
+                    // Keep the actual failure as its own visible, retryable timeline item.
+                    event.errorMessage?.let { message ->
                         appendEntry(
                             taskId = event.taskId,
                             role = TimelineRole.ERROR,
-                            content = event.errorMessage,
+                            content = message,
                             isError = true
                         )
                     }
