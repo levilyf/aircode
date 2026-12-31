@@ -132,18 +132,18 @@ fun AirComposer(
     val canSend = value.isNotBlank() || attachmentLabels.isNotEmpty()
     var composerFocused by remember { mutableStateOf(false) }
     var imeWasVisible by remember { mutableStateOf(false) }
-    var expanded by remember { mutableStateOf(alwaysExpanded || entryOnly || value.isNotBlank() || attachmentLabels.isNotEmpty() || queuedMessages.isNotEmpty() || running) }
+    var expanded by remember { mutableStateOf(alwaysExpanded || entryOnly || value.isNotBlank() || attachmentLabels.isNotEmpty() || queuedMessages.isNotEmpty()) }
     val menusOpen = showActions || showModes || showProjects || showModels
     val isCompactComposer = !expanded
 
     LaunchedEffect(value, attachmentLabels.size, queuedMessages.size, running, alwaysExpanded, entryOnly) {
-        if (value.isNotBlank() || attachmentLabels.isNotEmpty() || queuedMessages.isNotEmpty() || running || alwaysExpanded || entryOnly) {
+        if (value.isNotBlank() || attachmentLabels.isNotEmpty() || queuedMessages.isNotEmpty() || alwaysExpanded || entryOnly) {
             expanded = true
         }
     }
     LaunchedEffect(imeVisible, composerFocused, menusOpen, value) {
         if (imeVisible) imeWasVisible = true
-        if (value.isBlank() && attachmentLabels.isEmpty() && queuedMessages.isEmpty() && !running && !alwaysExpanded && !entryOnly && !menusOpen) {
+        if (value.isBlank() && attachmentLabels.isEmpty() && queuedMessages.isEmpty() && !alwaysExpanded && !entryOnly && !menusOpen) {
             if (!composerFocused || (imeWasVisible && !imeVisible)) {
                 expanded = false
                 if (!imeVisible) imeWasVisible = false
@@ -312,7 +312,8 @@ fun AirComposer(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(if (isCompactComposer) 52.dp else 48.dp)
+                    modifier = Modifier.fillMaxWidth()
+                        .then(if (isCompactComposer) Modifier.height(52.dp) else Modifier.heightIn(min = 48.dp, max = 126.dp))
                         .testTag("air_composer_message_row"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (isCompactComposer) 2.dp else 0.dp)
@@ -364,7 +365,7 @@ fun AirComposer(
 
             if (!entryOnly && !isCompactComposer) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("air_composer_expanded_controls"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
