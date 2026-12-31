@@ -6,23 +6,28 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -67,6 +73,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
@@ -74,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import com.example.data.local.AgentTaskEntity
@@ -91,6 +102,7 @@ import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirIconButton
 import com.example.ui.components.AirSelectorPill
 import com.example.ui.components.formatRelativeTime
+import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.AirCodeCorners
 import com.example.ui.theme.AirCodeSpace
 import com.example.ui.theme.AirCodeType
@@ -131,7 +143,7 @@ fun HomeScreen(
     val projectMap = remember(projects) { projects.associateBy { it.id } }
     var workspaceSheet by remember { mutableStateOf(false) }
     var filterSheet by remember { mutableStateOf(false) }
-    var sortSheet by remember { mutableStateOf(false) }
+    var searchExpanded by rememberSaveable { mutableStateOf(searchQuery.isNotEmpty()) }
     var taskToRename by remember { mutableStateOf<AgentTaskEntity?>(null) }
     var taskToDelete by remember { mutableStateOf<AgentTaskEntity?>(null) }
     var renameTitle by remember { mutableStateOf("") }
@@ -303,48 +315,17 @@ fun HomeScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f).height(52.dp)
-                        .clip(CircleShape)
-                        .background(ext.surface)
-                        .border(1.dp, ext.border, CircleShape)
-                        .clickable(role = Role.Button, onClick = { onOpenNewTask("") })
-                        .padding(horizontal = 16.dp)
-                        .testTag("home_quick_prompt"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Image(
-                        painter = rememberVectorPainter(Icons.Outlined.Add),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        colorFilter = ColorFilter.tint(ext.textSecondary)
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    AirText("Ask anything", color = ext.textSecondary)
-                }
-                Box(
-                    Modifier.size(52.dp).clip(CircleShape).background(ext.fill)
-                        .clickable(role = Role.Button, onClick = { sortSheet = true })
-                        .testTag("home_search_button"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(painter = rememberVectorPainter(Icons.Outlined.Search), contentDescription = "Search conversations", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(ext.text))
-                }
-                AirAnchoredPopup(sortSheet, { sortSheet = false }, "Search conversations", alignEnd = true, width = 300.dp, maxHeight = 460.dp) {
-                    AirSearchField(query, onSearchQueryChange, "Search conversations")
-                    if (query.isNotBlank()) {
-                        shown.forEach { task ->
-                            AirPopupItem(task.title) { sortSheet = false; onSearchQueryChange(""); onOpenTask(task.id) }
-                        }
-                        if (shown.isEmpty()) AirText("No conversations found", color = ext.textSecondary)
-                    }
-                }
-            }
+            HomeBottomActionBar(
+                searchExpanded = searchExpanded,
+                query = query,
+                onExpandSearch = { searchExpanded = true },
+                onCollapseSearch = {
+                    onSearchQueryChange("")
+                    searchExpanded = false
+                },
+                onQueryChange = onSearchQueryChange,
+                onOpenNewTask = { onOpenNewTask("") }
+            )
         }
     }
 
@@ -438,35 +419,201 @@ private fun HomeDataStateContent(
 }
 
 @Composable
-private fun AirSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
-    val colors = LocalAirCodeColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(AirCodeCorners.card))
-            .background(colors.insetSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(AirCodeCorners.card))
-            .padding(start = AirCodeSpace.x3, end = if (value.isNotEmpty()) 0.dp else AirCodeSpace.x3),
-        verticalAlignment = Alignment.CenterVertically
+private fun HomeBottomActionBar(
+    searchExpanded: Boolean,
+    query: String,
+    onExpandSearch: () -> Unit,
+    onCollapseSearch: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onOpenNewTask: () -> Unit
+) {
+    val ext = LocalAirCodeColors.current
+    val reducedMotion = rememberReducedMotion()
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    var focusOnExpand by remember { mutableStateOf(false) }
+
+    val progress by animateFloatAsState(
+        targetValue = if (searchExpanded) 1f else 0f,
+        animationSpec = if (reducedMotion) snap() else tween(
+            durationMillis = 220,
+            easing = CubicBezierEasing(0.2f, 0.9f, 0.3f, 1f)
+        ),
+        label = "home-search-expand"
+    )
+    val inputVisible = progress > 0.25f
+
+    BackHandler(enabled = searchExpanded) {
+        focusOnExpand = false
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        onCollapseSearch()
+    }
+
+    LaunchedEffect(searchExpanded, inputVisible, focusOnExpand) {
+        if (searchExpanded && inputVisible && focusOnExpand) {
+            focusOnExpand = false
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        } else if (!searchExpanded) {
+            focusOnExpand = false
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        }
+    }
+
+    val barHeight = 52.dp
+    val restGap = 8.dp
+    val searchBg = lerp(ext.fill, ext.surface, progress)
+    val searchBorder = lerp(Color.Transparent, ext.border, progress)
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(barHeight)
     ) {
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            cursorBrush = SolidColor(colors.accentBlue),
-            textStyle = AirCodeType.body.copy(color = colors.textPrimary),
-            modifier = Modifier.weight(1f).padding(vertical = AirCodeSpace.x3),
-            decorationBox = { inner ->
-                if (value.isEmpty()) AirText(placeholder, color = colors.textSecondary, style = AirCodeType.body)
-                inner()
+        val currentGap = restGap * (1f - progress)
+        val searchWidth = lerp(barHeight, maxWidth, progress)
+        val askWidth = (maxWidth - searchWidth - currentGap).coerceAtLeast(0.dp)
+
+        if (askWidth > 2.dp) {
+            val contentAlpha = (1f - progress * 2.2f).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(askWidth)
+                    .height(barHeight)
+                    .clip(CircleShape)
+                    .background(ext.surface)
+                    .border(1.dp, ext.border, CircleShape)
+                    .clickable(enabled = !searchExpanded, role = Role.Button, onClick = onOpenNewTask)
+                    .testTag("home_quick_prompt"),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Row(
+                    modifier = Modifier
+                        .wrapContentWidth(align = Alignment.Start, unbounded = true)
+                        .padding(horizontal = 16.dp)
+                        .graphicsLayer {
+                            alpha = contentAlpha
+                            translationX = -14.dp.toPx() * progress
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        painter = rememberVectorPainter(Icons.Outlined.Add),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        colorFilter = ColorFilter.tint(ext.textSecondary)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    AirText("Ask anything", color = ext.textSecondary, maxLines = 1)
+                }
             }
-        )
-        if (value.isNotEmpty()) {
-            AirIconButton(contentDescription = "Clear search", onClick = { onValueChange("") }) {
+        }
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(searchWidth)
+                .height(barHeight)
+                .clip(CircleShape)
+                .background(searchBg)
+                .border(1.dp, searchBorder, CircleShape)
+                .then(
+                    if (!searchExpanded) {
+                        Modifier
+                            .clickable(
+                                role = Role.Button,
+                                onClick = {
+                                    focusOnExpand = true
+                                    onExpandSearch()
+                                }
+                            )
+                            .testTag("home_search_button")
+                    } else {
+                        Modifier
+                    }
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(start = 16.dp)
+                    .size(20.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Image(
-                    painter = rememberVectorPainter(Icons.Outlined.Close),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    colorFilter = ColorFilter.tint(colors.textSecondary)
+                    painter = rememberVectorPainter(Icons.Outlined.Search),
+                    contentDescription = if (searchExpanded) null else "Search conversations",
+                    modifier = Modifier.size(20.dp),
+                    colorFilter = ColorFilter.tint(ext.text)
                 )
+            }
+
+            if (inputVisible) {
+                val inputAlpha = ((progress - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 10.dp)
+                        .graphicsLayer { alpha = inputAlpha },
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (query.isEmpty()) {
+                        AirText(
+                            "Search conversations",
+                            color = ext.textSecondary,
+                            style = AirCodeType.body,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                            }
+                        ),
+                        cursorBrush = SolidColor(ext.accentBlue),
+                        textStyle = AirCodeType.body.copy(color = ext.textPrimary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .testTag("home_search_input")
+                    )
+                }
+
+                AirIconButton(
+                    contentDescription = if (query.isNotEmpty()) "Clear search" else "Close search",
+                    onClick = {
+                        if (query.isNotEmpty()) {
+                            onQueryChange("")
+                        } else {
+                            focusOnExpand = false
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            onCollapseSearch()
+                        }
+                    },
+                    modifier = Modifier
+                        .padding(end = 2.dp)
+                        .graphicsLayer { alpha = inputAlpha }
+                ) {
+                    Image(
+                        painter = rememberVectorPainter(Icons.Outlined.Close),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        colorFilter = ColorFilter.tint(ext.textSecondary)
+                    )
+                }
             }
         }
     }

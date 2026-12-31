@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.example.data.security.ThemeMode
+import com.example.ui.components.AirPopupHost
 
 data class AirCodeExtendedColors(
     val isDark: Boolean,
@@ -108,7 +109,8 @@ fun AirCodeTheme(
         ThemeMode.DARK -> true
     }
     CompositionLocalProvider(
-        LocalAirCodeColors provides if (darkTheme) DarkExtended else LightExtended,
-        content = content
-    )
+        LocalAirCodeColors provides if (darkTheme) DarkExtended else LightExtended
+    ) {
+        AirPopupHost(content = content)
+    }
 }

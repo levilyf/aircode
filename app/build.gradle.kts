@@ -36,7 +36,7 @@ android {
       isEnable = true
       reset()
       include("armeabi-v7a", "arm64-v8a", "x86_64")
-      isUniversalApk = false
+      isUniversalApk = true
     }
   }
 
@@ -175,4 +175,24 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
+}
+
+abstract class CopyPreviewApkTask : DefaultTask() {
+  @get:InputFile abstract val sourceApk: RegularFileProperty
+  @get:OutputFile abstract val targetApk: RegularFileProperty
+
+  @TaskAction
+  fun copyApk() {
+    sourceApk.get().asFile.copyTo(targetApk.get().asFile, overwrite = true)
+  }
+}
+
+val syncPreviewDebugApk by tasks.registering(CopyPreviewApkTask::class) {
+  sourceApk.set(layout.buildDirectory.file("outputs/apk/debug/app-universal-debug.apk"))
+  targetApk.set(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
+  mustRunAfter("packageDebug", "createDebugApkListingFileRedirect")
+}
+
+tasks.matching { it.name == "assembleDebug" }.configureEach {
+  finalizedBy(syncPreviewDebugApk)
 }

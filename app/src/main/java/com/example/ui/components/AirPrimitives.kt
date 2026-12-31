@@ -4,9 +4,12 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.draw.shadow
@@ -19,17 +22,31 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
@@ -48,7 +65,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -56,6 +75,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,6 +98,7 @@ import com.example.ui.theme.AirCodeCorners
 import com.example.ui.theme.AirCodeSpace
 import com.example.ui.theme.AirCodeType
 import com.example.ui.theme.LocalAirCodeColors
+import kotlin.math.roundToInt
 
 /**
  * Air Code's custom interaction primitives.
@@ -179,7 +200,9 @@ private class AirPopupPositionProvider(
     private val gapPx: Int,
     private val alignEnd: Boolean,
     private val imeBottomPx: Int,
-    private val preferAbove: Boolean
+    private val statusBarTopPx: Int,
+    private val preferAbove: Boolean,
+    private val onPlacementResolved: (placedAbove: Boolean) -> Unit
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -189,19 +212,209 @@ private class AirPopupPositionProvider(
     ): IntOffset {
         val rawX = if (alignEnd) anchorBounds.right - popupContentSize.width else anchorBounds.left
         val x = rawX.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
-        val usableBottom = (windowSize.height - imeBottomPx).coerceAtLeast(popupContentSize.height)
-        val maxY = (usableBottom - popupContentSize.height).coerceAtLeast(0)
+        val usableBottom = (windowSize.height - imeBottomPx).coerceAtLeast(popupContentSize.height + statusBarTopPx)
+        val maxY = (usableBottom - popupContentSize.height).coerceAtLeast(statusBarTopPx)
         val above = anchorBounds.top - popupContentSize.height - gapPx
         val below = anchorBounds.bottom + gapPx
         val y = when {
-            preferAbove && above >= 0 -> above
+            preferAbove && above >= statusBarTopPx -> above
             preferAbove -> below
             below + popupContentSize.height <= usableBottom -> below
-            above >= 0 -> above
+            above >= statusBarTopPx -> above
             (usableBottom - anchorBounds.bottom) >= anchorBounds.top -> below
             else -> above
-        }.coerceIn(0, maxY)
+        }.coerceIn(statusBarTopPx, maxY)
+        onPlacementResolved(y < anchorBounds.top)
         return IntOffset(x, y)
+    }
+}
+
+private class AirPopupHostState {
+    val entries = mutableStateMapOf<Any, AirPopupEntry>()
+}
+
+private data class AirPopupEntry(
+    val key: Any,
+    val visibleState: MutableTransitionState<Boolean>,
+    val anchorBoundsInRoot: IntRect?,
+    val title: String,
+    val modifier: Modifier,
+    val alignEnd: Boolean,
+    val maxHeight: androidx.compose.ui.unit.Dp,
+    val width: androidx.compose.ui.unit.Dp,
+    val preferAbove: Boolean,
+    val showHeader: Boolean,
+    val onDismiss: () -> Unit,
+    val content: @Composable () -> Unit
+)
+
+private val LocalAirPopupHost = staticCompositionLocalOf<AirPopupHostState?> { null }
+
+@Composable
+fun AirPopupHost(content: @Composable () -> Unit) {
+    val hostState = remember { AirPopupHostState() }
+    var hostOffsetInRoot by remember { mutableStateOf(IntOffset.Zero) }
+
+    CompositionLocalProvider(LocalAirPopupHost provides hostState) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInRoot()
+                    val offset = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
+                    if (hostOffsetInRoot != offset) hostOffsetInRoot = offset
+                }
+        ) {
+            content()
+            val activeEntries = hostState.entries.values.toList()
+            activeEntries.forEach { entry ->
+                key(entry.key) {
+                    AirPopupOverlayEntry(
+                        entry = entry,
+                        hostOffsetInRoot = hostOffsetInRoot
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AirPopupOverlayEntry(
+    entry: AirPopupEntry,
+    hostOffsetInRoot: IntOffset
+) {
+    val colors = LocalAirCodeColors.current
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val screenWidth = configuration.screenWidthDp.dp
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val statusBarTopPx = WindowInsets.statusBars.getTop(density)
+    val imeBottom = with(density) { imeBottomPx.toDp() }
+    val usableHeight = (configuration.screenHeightDp.dp - imeBottom - 32.dp).coerceAtLeast(120.dp)
+    val popupMaxHeight = minOf(entry.maxHeight, usableHeight * 0.6f)
+    val reducedMotion = rememberReducedMotion()
+    var placedAbove by remember(entry.key, entry.preferAbove) { mutableStateOf(entry.preferAbove) }
+
+    val transition = rememberTransition(entry.visibleState, label = "air-popup")
+    val scale by transition.animateFloat(
+        transitionSpec = {
+            if (reducedMotion) snap()
+            else if (targetState) spring(dampingRatio = 0.82f, stiffness = 620f)
+            else tween(110)
+        },
+        label = "air-popup-scale"
+    ) { isShown -> if (isShown) 1f else 0.90f }
+
+    val alpha by transition.animateFloat(
+        transitionSpec = {
+            if (reducedMotion) snap()
+            else if (targetState) tween(140)
+            else tween(110)
+        },
+        label = "air-popup-alpha"
+    ) { isShown -> if (isShown) 1f else 0f }
+
+    val slideOffsetPx by transition.animateFloat(
+        transitionSpec = {
+            if (reducedMotion) snap()
+            else if (targetState) tween(160)
+            else tween(110)
+        },
+        label = "air-popup-slide"
+    ) { isShown ->
+        if (isShown) 0f else with(density) { (if (placedAbove) 10.dp else (-10).dp).toPx() }
+    }
+
+    val anchorInHost = entry.anchorBoundsInRoot?.let { b ->
+        IntRect(
+            left = b.left - hostOffsetInRoot.x,
+            top = b.top - hostOffsetInRoot.y,
+            right = b.right - hostOffsetInRoot.x,
+            bottom = b.bottom - hostOffsetInRoot.y
+        )
+    }
+
+    if (entry.visibleState.targetState) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(entry.key) {
+                    detectTapGestures { entry.onDismiss() }
+                }
+        )
+    }
+
+    if (anchorInHost != null) {
+        val pivotX = if (entry.alignEnd) 0.92f else 0.08f
+        val pivotY = if (placedAbove) 1f else 0f
+        val gapPx = with(density) { 8.dp.roundToPx() }
+        val cardInteractionSource = remember { MutableInteractionSource() }
+
+        Layout(
+            content = {
+                Box(
+                    modifier = entry.modifier
+                        .semantics { if (entry.title.isNotBlank()) paneTitle = entry.title }
+                        .widthIn(min = entry.width, max = minOf(entry.width, screenWidth - 24.dp))
+                        .heightIn(max = popupMaxHeight)
+                        .graphicsLayer {
+                            this.alpha = alpha
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = slideOffsetPx
+                            transformOrigin = TransformOrigin(pivotX, pivotY)
+                        }
+                        .shadow(10.dp, RoundedCornerShape(AirCodeCorners.popup), ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.10f))
+                        .clip(RoundedCornerShape(AirCodeCorners.popup))
+                        .background(colors.surface)
+                        .border(1.dp, colors.border, RoundedCornerShape(AirCodeCorners.popup))
+                        .clickable(interactionSource = cardInteractionSource, indication = null) { }
+                        .onGloballyPositioned { coords ->
+                            val resolved = coords.positionInRoot().y - hostOffsetInRoot.y < anchorInHost.top
+                            if (placedAbove != resolved) placedAbove = resolved
+                        }
+                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        if (entry.showHeader && entry.title.isNotBlank()) {
+                            BasicText(
+                                text = entry.title.uppercase(),
+                                modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 6.dp),
+                                style = TextStyle(
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.5.sp
+                                )
+                            )
+                        }
+                        entry.content()
+                    }
+                }
+            }
+        ) { measurables, constraints ->
+            val placeable = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
+            val windowSize = IntSize(constraints.maxWidth, constraints.maxHeight)
+            val rawX = if (entry.alignEnd) anchorInHost.right - placeable.width else anchorInHost.left
+            val x = rawX.coerceIn(0, (windowSize.width - placeable.width).coerceAtLeast(0))
+            val usableBottom = (windowSize.height - imeBottomPx).coerceAtLeast(placeable.height + statusBarTopPx)
+            val maxY = (usableBottom - placeable.height).coerceAtLeast(statusBarTopPx)
+            val above = anchorInHost.top - placeable.height - gapPx
+            val below = anchorInHost.bottom + gapPx
+            val y = when {
+                entry.preferAbove && above >= statusBarTopPx -> above
+                entry.preferAbove -> below
+                below + placeable.height <= usableBottom -> below
+                above >= statusBarTopPx -> above
+                (usableBottom - anchorInHost.bottom) >= anchorInHost.top -> below
+                else -> above
+            }.coerceIn(statusBarTopPx, maxY)
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                placeable.place(x, y)
+            }
+        }
     }
 }
 
@@ -215,48 +428,151 @@ fun AirAnchoredPopup(
     maxHeight: androidx.compose.ui.unit.Dp = 460.dp,
     width: androidx.compose.ui.unit.Dp = 220.dp,
     preferAbove: Boolean = false,
+    showHeader: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    if (!expanded) return
+    val host = LocalAirPopupHost.current
+    val popupKey = remember { Any() }
+    val visibleState = remember { MutableTransitionState(false) }
+    visibleState.targetState = expanded
+    val isShown = visibleState.currentState || visibleState.targetState
+
+    if (host != null) {
+        var anchorBoundsInRoot by remember { mutableStateOf<IntRect?>(null) }
+        Spacer(
+            modifier = Modifier
+                .size(0.dp)
+                .onGloballyPositioned { coords ->
+                    val target = coords.parentLayoutCoordinates ?: coords
+                    if (target.isAttached) {
+                        val b = target.boundsInRoot()
+                        val rect = IntRect(
+                            b.left.roundToInt(),
+                            b.top.roundToInt(),
+                            b.right.roundToInt(),
+                            b.bottom.roundToInt()
+                        )
+                        if (anchorBoundsInRoot != rect) anchorBoundsInRoot = rect
+                    }
+                }
+        )
+        BackHandler(enabled = expanded) { onDismiss() }
+        SideEffect {
+            if (isShown) {
+                host.entries[popupKey] = AirPopupEntry(
+                    key = popupKey,
+                    visibleState = visibleState,
+                    anchorBoundsInRoot = anchorBoundsInRoot,
+                    title = title,
+                    modifier = modifier,
+                    alignEnd = alignEnd,
+                    maxHeight = maxHeight,
+                    width = width,
+                    preferAbove = preferAbove,
+                    showHeader = showHeader,
+                    onDismiss = onDismiss,
+                    content = content
+                )
+            } else {
+                host.entries.remove(popupKey)
+            }
+        }
+        DisposableEffect(popupKey) {
+            onDispose { host.entries.remove(popupKey) }
+        }
+        return
+    }
+
+    if (!isShown) return
+
     val colors = LocalAirCodeColors.current
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val screenWidth = configuration.screenWidthDp.dp
     val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val statusBarTopPx = WindowInsets.statusBars.getTop(density)
     val imeBottom = with(density) { imeBottomPx.toDp() }
     val usableHeight = (configuration.screenHeightDp.dp - imeBottom - 32.dp).coerceAtLeast(120.dp)
     val popupMaxHeight = minOf(maxHeight, usableHeight * 0.6f)
     val reducedMotion = rememberReducedMotion()
-    var entered by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(reducedMotion) }
-    androidx.compose.runtime.LaunchedEffect(reducedMotion) { entered = true }
-    val scale = if (reducedMotion) 1f else {
-        val animated by animateFloatAsState(if (entered) 1f else 0.96f, animationSpec = tween(150), label = "air-popup-scale")
-        animated
+    var placedAbove by remember(preferAbove) { mutableStateOf(preferAbove) }
+
+    val transition = rememberTransition(visibleState, label = "air-popup")
+    val scale by transition.animateFloat(
+        transitionSpec = {
+            if (reducedMotion) snap()
+            else if (targetState) spring(dampingRatio = 0.82f, stiffness = 620f)
+            else tween(110)
+        },
+        label = "air-popup-scale"
+    ) { shown -> if (shown) 1f else 0.90f }
+
+    val alpha by transition.animateFloat(
+        transitionSpec = {
+            if (reducedMotion) snap()
+            else if (targetState) tween(140)
+            else tween(110)
+        },
+        label = "air-popup-alpha"
+    ) { shown -> if (shown) 1f else 0f }
+
+    val slideOffsetPx by transition.animateFloat(
+        transitionSpec = {
+            if (reducedMotion) snap()
+            else if (targetState) tween(160)
+            else tween(110)
+        },
+        label = "air-popup-slide"
+    ) { shown ->
+        if (shown) 0f else with(density) { (if (placedAbove) 10.dp else (-10).dp).toPx() }
     }
-    val alpha = if (reducedMotion) 1f else {
-        val animated by animateFloatAsState(if (entered) 1f else 0f, animationSpec = tween(150), label = "air-popup-alpha")
-        animated
-    }
+
+    val pivotX = if (alignEnd) 0.92f else 0.08f
+    val pivotY = if (placedAbove) 1f else 0f
+
     Popup(
-        popupPositionProvider = androidx.compose.runtime.remember(density, alignEnd, imeBottomPx, preferAbove) {
-            AirPopupPositionProvider(with(density) { 8.dp.roundToPx() }, alignEnd, imeBottomPx, preferAbove)
+        popupPositionProvider = remember(density, alignEnd, imeBottomPx, statusBarTopPx, preferAbove) {
+            AirPopupPositionProvider(with(density) { 8.dp.roundToPx() }, alignEnd, imeBottomPx, statusBarTopPx, preferAbove) { resolvedAbove ->
+                if (placedAbove != resolvedAbove) placedAbove = resolvedAbove
+            }
         },
         onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true)
+        properties = PopupProperties(focusable = false, dismissOnBackPress = true, dismissOnClickOutside = true)
     ) {
         Box(
             modifier = modifier
                 .semantics { if (title.isNotBlank()) paneTitle = title }
                 .widthIn(min = width, max = minOf(width, screenWidth - 24.dp))
                 .heightIn(max = popupMaxHeight)
-                .graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
-                .shadow(8.dp, RoundedCornerShape(AirCodeCorners.popup), ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.08f))
+                .graphicsLayer {
+                    this.alpha = alpha
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = slideOffsetPx
+                    transformOrigin = TransformOrigin(pivotX, pivotY)
+                }
+                .shadow(10.dp, RoundedCornerShape(AirCodeCorners.popup), ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.10f))
                 .clip(RoundedCornerShape(AirCodeCorners.popup))
                 .background(colors.surface)
                 .border(1.dp, colors.border, RoundedCornerShape(AirCodeCorners.popup))
                 .padding(horizontal = 8.dp, vertical = 8.dp)
         ) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { content() }
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                if (showHeader && title.isNotBlank()) {
+                    BasicText(
+                        text = title.uppercase(),
+                        modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 6.dp),
+                        style = TextStyle(
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.5.sp
+                        )
+                    )
+                }
+                content()
+            }
         }
     }
 }
@@ -273,19 +589,30 @@ fun AirPopupItem(
 ) {
     val colors = LocalAirCodeColors.current
     val haptic = LocalHapticFeedback.current
+    val itemShape = RoundedCornerShape(10.dp)
+    val resolvedIconTint = iconTint ?: when {
+        destructive -> colors.statusDanger
+        selected -> colors.accentBlue
+        else -> colors.textSecondary
+    }
     Box(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(itemShape)
+            .background(if (selected) colors.accentBlueTint else Color.Transparent)
+            .then(
+                if (selected) Modifier.border(1.dp, colors.accentBlue.copy(alpha = 0.18f), itemShape)
+                else Modifier
+            )
             .semantics { this.selected = selected }
             .clickable(role = Role.Button) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.CenterStart
     ) {
       Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
         if (icon != null) {
@@ -293,15 +620,22 @@ fun AirPopupItem(
                 painter = rememberVectorPainter(icon),
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
-                colorFilter = ColorFilter.tint(iconTint ?: if (destructive) colors.statusDanger else colors.textSecondary)
+                colorFilter = ColorFilter.tint(resolvedIconTint)
             )
             androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            BasicText(label, style = AirCodeType.rowTitle.copy(color = if (destructive) colors.statusDanger else colors.textPrimary))
-            if (description != null) BasicText(description, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = AirCodeType.secondary.copy(color = colors.textSecondary))
+            BasicText(
+                label,
+                style = AirCodeType.rowTitle.copy(
+                    color = if (destructive) colors.statusDanger else colors.textPrimary,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                )
+            )
+            if (description != null) BasicText(description, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = AirCodeType.secondary.copy(color = colors.textSecondary))
         }
         if (selected) {
+            androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
             Image(painter = rememberVectorPainter(Icons.Outlined.Check), contentDescription = "Selected", modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(colors.accentBlue))
         }
       }

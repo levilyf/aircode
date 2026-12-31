@@ -211,7 +211,6 @@ fun NewTaskScreen(
     var projectId by rememberSaveable(initialProjectId) { mutableStateOf(initialProjectId) }
     val selectedProject = projects.firstOrNull { it.id == projectId }
     val subtitle = "What would you like to work on?"
-    val hint = "Describe a task or ask a question"
     var attachedLabel by rememberSaveable { mutableStateOf<String?>(null) }
     var projectFilePaths by remember(projectId) { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(selectedProject?.rootPath) {
@@ -250,6 +249,13 @@ fun NewTaskScreen(
     val hasCredential = credential != null && (credential.apiKey.isNotBlank() || (selectedProviderId == "openai-compatible" && credential.baseUrl.isNotBlank()))
     val modelConfigured = selectedModelId.isNotBlank() && hasCredential
     val canSubmit = prompt.isNotBlank() && modelConfigured
+    val hint = if (modelConfigured) "Describe a task or ask a question" else "Draft a task, then configure a model above"
+    val composerModelLabel = when {
+        !modelConfigured && modelOptions.isEmpty() -> "Configure model"
+        !modelConfigured -> "Select model"
+        modelName.isBlank() -> "No model"
+        else -> modelName.substringAfterLast("/").take(28)
+    }
     val mentionStart = prompt.lastIndexOf('@').takeIf { it >= 0 && (it == 0 || prompt[it - 1].isWhitespace()) }
     val mentionQuery = mentionStart?.let { prompt.substring(it + 1).takeWhile { ch -> !ch.isWhitespace() } }
     val suggestions = when {
@@ -323,7 +329,7 @@ fun NewTaskScreen(
             AirComposer(
                 value = prompt,
                 onValueChange = { prompt = it },
-                modelLabel = (if (modelName.isBlank()) "No model" else modelName.substringAfterLast("/")).take(28),
+                modelLabel = composerModelLabel,
                 mode = composerMode,
                 onModeChange = onUpdateComposerMode,
                 onApprovePlan = onApprovePlan,
@@ -335,7 +341,10 @@ fun NewTaskScreen(
                         AirComposerAction.SLASH_COMMAND -> prompt = "/"
                     }
                 },
-                onSend = { if (canSubmit) onStartTask(projectId, prompt, selectedProviderId, selectedModelId) },
+                onSend = {
+                    if (canSubmit) onStartTask(projectId, prompt, selectedProviderId, selectedModelId)
+                    else if (prompt.isNotBlank() && !modelConfigured) onOpenModelSettings()
+                },
                 onStop = {},
                 placeholder = hint,
                 attachmentLabels = listOfNotNull(attachedLabel),
@@ -365,23 +374,9 @@ fun NewTaskScreen(
                 onSelectModel = onSelectModel,
                 onOpenModelSettings = onOpenModelSettings,
                 autoFocus = true,
+                modelNeedsSetup = !modelConfigured,
                 modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).testTag("new_task_prompt_input")
             )
-    
-            if (!modelConfigured) {
-                Spacer(Modifier.height(8.dp))
-                AirText("Configure a provider and API key before starting.", style = NewTaskTypography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(horizontal = 8.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(role = Role.Button, onClick = onOpenModelSettings)
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AirText("Configure model", style = NewTaskTypography.labelLarge, color = ext.accentBlue)
-                }
-            }
         }
     }
 

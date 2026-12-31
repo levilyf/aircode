@@ -7,6 +7,25 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
@@ -30,6 +49,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
@@ -41,6 +61,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
@@ -85,6 +106,7 @@ import com.example.ui.components.AirButton
 import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirIconButton
 import com.example.ui.components.AirSurface
+import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
 
@@ -113,9 +135,27 @@ private fun AirIcon(
     )
 }
 
+private val SettingsMotionEasing = CubicBezierEasing(0.2f, 0.9f, 0.3f, 1f)
+
 @Composable
 private fun AirSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val ext = LocalAirCodeColors.current
+    val reducedMotion = rememberReducedMotion()
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) ext.accentBlue else ext.subtleSurface,
+        animationSpec = if (reducedMotion) snap() else tween(180, easing = SettingsMotionEasing),
+        label = "air-switch-track"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (checked) ext.accentBlue else ext.hairlineBorder,
+        animationSpec = if (reducedMotion) snap() else tween(180, easing = SettingsMotionEasing),
+        label = "air-switch-border"
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 20.dp else 0.dp,
+        animationSpec = if (reducedMotion) snap() else tween(180, easing = SettingsMotionEasing),
+        label = "air-switch-thumb"
+    )
     Box(
         modifier = Modifier
             .size(width = 52.dp, height = 48.dp)
@@ -125,13 +165,14 @@ private fun AirSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
         Box(
             modifier = Modifier
                 .size(width = 48.dp, height = 28.dp)
-                .background(if (checked) ext.accentBlue else ext.subtleSurface, CircleShape)
-                .border(1.dp, if (checked) ext.accentBlue else ext.hairlineBorder, CircleShape),
-            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+                .background(trackColor, CircleShape)
+                .border(1.dp, borderColor, CircleShape)
+                .padding(3.dp),
+            contentAlignment = Alignment.CenterStart
         ) {
             Box(
                 Modifier
-                    .padding(3.dp)
+                    .offset(x = thumbOffset)
                     .size(22.dp)
                     .background(Color.White, CircleShape)
             )
@@ -142,18 +183,34 @@ private fun AirSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
 @Composable
 private fun AirChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val ext = LocalAirCodeColors.current
+    val reducedMotion = rememberReducedMotion()
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) ext.accentBlueTint else ext.subtleSurface,
+        animationSpec = if (reducedMotion) snap() else tween(170, easing = SettingsMotionEasing),
+        label = "air-choice-bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) ext.accentBlue.copy(alpha = 0.3f) else ext.hairlineBorder,
+        animationSpec = if (reducedMotion) snap() else tween(170, easing = SettingsMotionEasing),
+        label = "air-choice-border"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) ext.accentBlue else ext.textPrimary,
+        animationSpec = if (reducedMotion) snap() else tween(170, easing = SettingsMotionEasing),
+        label = "air-choice-text"
+    )
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) ext.accentBlueTint else ext.subtleSurface, RoundedCornerShape(14.dp))
-            .border(1.dp, if (selected) ext.accentBlue.copy(alpha = 0.3f) else ext.hairlineBorder, RoundedCornerShape(14.dp))
+            .background(bgColor, RoundedCornerShape(14.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
             .semantics { this.selected = selected }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        AirText(label, style = SettingsTypography.labelMedium, color = if (selected) ext.accentBlue else ext.textPrimary)
+        AirText(label, style = SettingsTypography.labelMedium, color = labelColor)
     }
 }
 
@@ -249,6 +306,7 @@ fun SettingsScreen(
 ) {
     val ext = LocalAirCodeColors.current
     val context = LocalContext.current
+    val reducedMotion = rememberReducedMotion()
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 
     var category by rememberSaveable { mutableStateOf<Category?>(null) }
@@ -278,81 +336,141 @@ fun SettingsScreen(
             AirIconButton(contentDescription = "Back", onClick = { if (category != null) category = null else backDispatcher?.onBackPressed() }) {
                 AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = ext.textPrimary)
             }
-            AirText(
-                category?.title ?: "Settings",
-                style = SettingsTypography.titleLarge,
-                color = ext.textPrimary
-            )
+            AnimatedContent(
+                targetState = category,
+                modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    if (reducedMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        val forward = initialState == null && targetState != null
+                        val enter = fadeIn(tween(190, easing = SettingsMotionEasing)) +
+                            slideInHorizontally(tween(190, easing = SettingsMotionEasing)) { if (forward) it / 6 else -it / 6 }
+                        val exit = fadeOut(tween(130)) +
+                            slideOutHorizontally(tween(160, easing = SettingsMotionEasing)) { if (forward) -it / 6 else it / 6 }
+                        (enter togetherWith exit).using(SizeTransform(clip = false))
+                    }
+                },
+                label = "settings-header-title"
+            ) { activeCategory ->
+                AirText(
+                    activeCategory?.title ?: "Settings",
+                    style = SettingsTypography.titleLarge,
+                    color = ext.textPrimary
+                )
+            }
         }
 
-        Column(
+        AnimatedContent(
+            targetState = category,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .widthIn(max = 600.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            when (category) {
-                null -> Category.entries.forEach { item ->
-                    val currentValue = when (item) {
-                        Category.GENERAL -> "Alerts ${if (settings.notificationsEnabled) "on" else "off"} · Font ${settings.editorFontSizeSp}sp · Tabs ${settings.editorTabSize}"
-                        Category.APPEARANCE -> "Theme: ${settings.themeMode.label}"
-                        Category.MODELS -> {
-                            val provider = ModelProvidersCatalog.findProvider(settings.selectedProviderId)
-                            val model = availableModels.firstOrNull { it.provider == settings.selectedProviderId && it.id == settings.selectedModelId }?.name ?: settings.selectedModelId
-                            "${provider.displayName} · $model"
-                        }
-                        Category.PERMISSIONS -> settings.approvalPolicy.label
-                        Category.ADVANCED -> runtimeStatusMessage
-                    }
-                    SettingRow(item.title, currentValue, icon = item.icon, onClick = { category = item }) {
-                        AirIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ext.textSecondary)
-                    }
-                }
-
-                Category.GENERAL -> {
-                    SettingRow("Agent alerts") {
-                        AirSwitch(
-                            checked = settings.notificationsEnabled,
-                            onCheckedChange = { enable ->
-                                if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    onUpdateNotifications(enable)
-                                }
+                .widthIn(max = 600.dp),
+            transitionSpec = {
+                if (reducedMotion) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    val forward = initialState == null && targetState != null
+                    val back = initialState != null && targetState == null
+                    val enter = fadeIn(tween(220, easing = SettingsMotionEasing)) +
+                        slideInHorizontally(tween(220, easing = SettingsMotionEasing)) { width ->
+                            when {
+                                forward -> (width * 0.22f).toInt()
+                                back -> -(width * 0.14f).toInt()
+                                else -> (width * 0.12f).toInt()
                             }
-                        )
+                        }
+                    val exit = fadeOut(tween(160)) +
+                        slideOutHorizontally(tween(200, easing = SettingsMotionEasing)) { width ->
+                            when {
+                                forward -> -(width * 0.14f).toInt()
+                                back -> (width * 0.22f).toInt()
+                                else -> -(width * 0.12f).toInt()
+                            }
+                        }
+                    (enter togetherWith exit).using(SizeTransform(clip = true))
+                }
+            },
+            label = "settings-category"
+        ) { activeCategory ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                when (activeCategory) {
+                    null -> Category.entries.forEach { item ->
+                        val currentValue = when (item) {
+                            Category.GENERAL -> "Alerts ${if (settings.notificationsEnabled) "on" else "off"} · Font ${settings.editorFontSizeSp}sp · Tabs ${settings.editorTabSize}"
+                            Category.APPEARANCE -> "Theme: ${settings.themeMode.label}"
+                            Category.MODELS -> {
+                                val provider = ModelProvidersCatalog.findProvider(settings.selectedProviderId)
+                                val model = availableModels.firstOrNull { it.provider == settings.selectedProviderId && it.id == settings.selectedModelId }?.name ?: settings.selectedModelId
+                                "${provider.displayName} · $model"
+                            }
+                            Category.PERMISSIONS -> settings.approvalPolicy.label
+                            Category.ADVANCED -> runtimeStatusMessage
+                        }
+                        SettingRow(item.title, currentValue, icon = item.icon, onClick = { category = item }) {
+                            AirIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ext.textSecondary)
+                        }
                     }
-                    SettingRow("Editor font size", "${settings.editorFontSizeSp}sp") {
-                        AirIconButton(
-                            contentDescription = "Decrease editor font size",
-                            onClick = { onUpdateFontSize(settings.editorFontSizeSp - 1) },
-                            enabled = settings.editorFontSizeSp > 10,
-                            modifier = Modifier.testTag("settings_font_decrease")
-                        ) { AirText("\u2212", style = SettingsTypography.titleMedium, color = ext.textPrimary) }
-                        AirIconButton(
-                            contentDescription = "Increase editor font size",
-                            onClick = { onUpdateFontSize(settings.editorFontSizeSp + 1) },
-                            enabled = settings.editorFontSizeSp < 22,
-                            modifier = Modifier.testTag("settings_font_increase")
-                        ) { AirText("+", style = SettingsTypography.titleMedium, color = ext.textPrimary) }
-                    }
-                    AirSurface(modifier = Modifier.fillMaxWidth()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AirText("Code preview", style = SettingsTypography.labelSmall, color = ext.textSecondary)
-                            BasicText(
-                                text = "fun main() {\n    println(\"Hello, Air Code\")\n}",
-                                style = TextStyle(
-                                    fontFamily = CodeFontFamily,
-                                    fontSize = settings.editorFontSizeSp.sp,
-                                    lineHeight = (settings.editorFontSizeSp * 1.45f).sp,
-                                    color = ext.textPrimary
-                                )
+
+                    Category.GENERAL -> {
+                        SettingRow("Agent alerts") {
+                            AirSwitch(
+                                checked = settings.notificationsEnabled,
+                                onCheckedChange = { enable ->
+                                    if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        onUpdateNotifications(enable)
+                                    }
+                                }
                             )
                         }
-                    }
+                        SettingRow("Editor font size", "${settings.editorFontSizeSp}sp") {
+                            AirIconButton(
+                                contentDescription = "Decrease editor font size",
+                                onClick = { onUpdateFontSize(settings.editorFontSizeSp - 1) },
+                                enabled = settings.editorFontSizeSp > 10,
+                                modifier = Modifier.testTag("settings_font_decrease")
+                            ) { AirText("\u2212", style = SettingsTypography.titleMedium, color = ext.textPrimary) }
+                            AirIconButton(
+                                contentDescription = "Increase editor font size",
+                                onClick = { onUpdateFontSize(settings.editorFontSizeSp + 1) },
+                                enabled = settings.editorFontSizeSp < 22,
+                                modifier = Modifier.testTag("settings_font_increase")
+                            ) { AirText("+", style = SettingsTypography.titleMedium, color = ext.textPrimary) }
+                        }
+                        val previewFontSp by animateFloatAsState(
+                            targetValue = settings.editorFontSizeSp.toFloat(),
+                            animationSpec = if (reducedMotion) snap() else tween(160, easing = SettingsMotionEasing),
+                            label = "settings-font-preview"
+                        )
+                        AirSurface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateContentSize(
+                                    animationSpec = if (reducedMotion) snap() else tween(180, easing = SettingsMotionEasing)
+                                )
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AirText("Code preview", style = SettingsTypography.labelSmall, color = ext.textSecondary)
+                                BasicText(
+                                    text = "fun main() {\n    println(\"Hello, Air Code\")\n}",
+                                    style = TextStyle(
+                                        fontFamily = CodeFontFamily,
+                                        fontSize = previewFontSp.sp,
+                                        lineHeight = (previewFontSp * 1.45f).sp,
+                                        color = ext.textPrimary
+                                    )
+                                )
+                            }
+                        }
                     SettingRow("Tab size") {
                         listOf(2, 4, 8).forEach { size ->
                             AirChoiceChip(
@@ -471,6 +589,7 @@ fun SettingsScreen(
             }
         }
     }
+    }
 
     editingProviderId?.let { providerId ->
         val provider = ModelProvidersCatalog.findProvider(providerId)
@@ -482,6 +601,10 @@ fun SettingsScreen(
         var showKey by remember(providerId) { mutableStateOf(false) }
         var testing by remember(providerId) { mutableStateOf(false) }
         var testMessage by remember(providerId) { mutableStateOf<String?>(null) }
+        var latestTestMessage by remember(providerId) { mutableStateOf<String?>(null) }
+        if (testMessage != null) {
+            latestTestMessage = testMessage
+        }
         var discoveredModels by remember(providerId) { mutableStateOf<List<String>>(emptyList()) }
         val models = (discoveredModels + availableModels.filter { it.provider == providerId }.map { it.id } + provider.defaultModels)
             .distinct()
@@ -505,7 +628,11 @@ fun SettingsScreen(
                 }
                 Column(
                     modifier = Modifier.weight(1f).fillMaxWidth().widthIn(max = 600.dp).align(Alignment.CenterHorizontally)
-                        .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                        .verticalScroll(rememberScrollState())
+                        .animateContentSize(
+                            animationSpec = if (reducedMotion) snap() else tween(200, easing = SettingsMotionEasing)
+                        )
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     AirText(
@@ -570,8 +697,38 @@ fun SettingsScreen(
                         style = AirButtonStyle.QUIET,
                         modifier = Modifier.fillMaxWidth().testTag("credential_test_connection")
                     )
-                    testMessage?.let {
-                        AirText(it, style = SettingsTypography.bodySmall, color = if (it.startsWith("Connected") || it.startsWith("Connection successful")) ext.statusSuccess else ext.statusDanger)
+                    AnimatedVisibility(
+                        visible = !testMessage.isNullOrBlank(),
+                        enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(190, easing = SettingsMotionEasing)) + expandVertically(tween(210, easing = SettingsMotionEasing)),
+                        exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(140)) + shrinkVertically(tween(170)),
+                        label = "test-connection-result"
+                    ) {
+                        val msg = latestTestMessage.orEmpty()
+                        val isSuccess = msg.startsWith("Connected") || msg.startsWith("Connection successful")
+                        val statusColor = if (isSuccess) ext.statusSuccess else ext.statusDanger
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(statusColor.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                                .border(1.dp, statusColor.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            AirIcon(
+                                imageVector = if (isSuccess) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
+                                contentDescription = null,
+                                tint = statusColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            AirText(
+                                text = msg,
+                                style = SettingsTypography.bodySmall,
+                                color = statusColor,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                     AirText("Models", style = SettingsTypography.titleMedium, color = ext.textPrimary)
                     CredentialField(value = modelQuery, onValueChange = { modelQuery = it }, label = "Search models", placeholder = "Find a model", modifier = Modifier.fillMaxWidth())
