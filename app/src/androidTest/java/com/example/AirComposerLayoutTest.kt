@@ -1,11 +1,9 @@
 package com.example
 
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
@@ -13,6 +11,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,13 +29,15 @@ class AirComposerLayoutTest {
     val composeRule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     @Test
-    fun collapsedComposerShowsAddAndSendWithOneMessageField() {
+    fun composerAlwaysShowsSingleRowAndSelectorsWithOneMessageField() {
         composeRule.setContent {
             AirCodeTheme(themeMode = ThemeMode.DARK) {
                 AirComposer(
                     value = "",
                     onValueChange = {},
                     modelLabel = "Test model",
+                    projectLabel = "Test project",
+                    onProjectClick = {},
                     mode = ComposerMode.ASK,
                     onModeChange = {},
                     onModelClick = {},
@@ -50,11 +51,14 @@ class AirComposerLayoutTest {
         composeRule.onAllNodesWithTag("air_composer_field").assertCountEquals(1)
         composeRule.onNodeWithContentDescription("Add").assertExists()
         composeRule.onNodeWithContentDescription("Send").assertExists()
+        composeRule.onNodeWithTag("air_composer_mode").assertExists()
+        composeRule.onNodeWithText("Test project").assertExists()
+        composeRule.onNodeWithText("Test model").assertExists()
         composeRule.onNodeWithTag("air_composer_expanded_controls").assertDoesNotExist()
     }
 
     @Test
-    fun tappingCollapsedComposerKeepsOneFieldFocusedAndTypingWorks() {
+    fun typingKeepsOneFocusedMultilineComposerField() {
         composeRule.setContent {
             var value by remember { mutableStateOf("") }
             AirCodeTheme(themeMode = ThemeMode.DARK) {
@@ -76,12 +80,13 @@ class AirComposerLayoutTest {
         field.performClick()
         composeRule.waitForIdle()
         field.assertIsFocused()
-        composeRule.onAllNodesWithTag("air_composer_field").assertCountEquals(1)
-        field.performTextInput("what can you do?")
+        field.performTextInput("first line\nsecond line")
         composeRule.waitForIdle()
         field.assertIsFocused()
-        field.assertTextEquals("what can you do?")
+        field.assertTextEquals("first line\nsecond line")
         composeRule.onAllNodesWithTag("air_composer_field").assertCountEquals(1)
+        composeRule.onNodeWithTag("air_composer_mode").assertExists()
+        composeRule.onNodeWithContentDescription("Send").assertExists()
     }
 
     @Test
@@ -98,7 +103,6 @@ class AirComposerLayoutTest {
                     onAction = {},
                     onSend = {},
                     onStop = {},
-                    alwaysExpanded = true,
                     autoFocus = true
                 )
             }
@@ -110,22 +114,16 @@ class AirComposerLayoutTest {
     }
 
     @Test
-    fun closingKeyboardCollapsesEmptyComposer() {
-        var showKeyboard: (() -> Unit)? = null
-        var hideKeyboard: (() -> Unit)? = null
+    fun selectingModeUpdatesTheComposerMode() {
         composeRule.setContent {
-            val keyboard = LocalSoftwareKeyboardController.current
-            SideEffect {
-                showKeyboard = { keyboard?.show() }
-                hideKeyboard = { keyboard?.hide() }
-            }
+            var mode by remember { mutableStateOf(ComposerMode.ASK) }
             AirCodeTheme(themeMode = ThemeMode.DARK) {
                 AirComposer(
                     value = "",
                     onValueChange = {},
                     modelLabel = "Test model",
-                    mode = ComposerMode.ASK,
-                    onModeChange = {},
+                    mode = mode,
+                    onModeChange = { mode = it },
                     onModelClick = {},
                     onAction = {},
                     onSend = {},
@@ -134,14 +132,10 @@ class AirComposerLayoutTest {
             }
         }
 
-        composeRule.onNodeWithTag("air_composer_field").performClick()
+        composeRule.onNodeWithTag("air_composer_mode").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("air_composer_expanded_controls").assertExists()
-        composeRule.runOnIdle { showKeyboard?.invoke() }
+        composeRule.onNodeWithText("Plan").performClick()
         composeRule.waitForIdle()
-        composeRule.runOnIdle { hideKeyboard?.invoke() }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("air_composer_expanded_controls").assertDoesNotExist()
-        composeRule.onAllNodesWithTag("air_composer_field").assertCountEquals(1)
+        composeRule.onNodeWithContentDescription("Plan").assertExists()
     }
 }
