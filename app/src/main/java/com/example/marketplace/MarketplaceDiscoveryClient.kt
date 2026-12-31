@@ -64,7 +64,6 @@ class MarketplaceDiscoveryClient(
                     val endpoint = obj.string("url")?.takeIf { it.startsWith("https://") } ?: return@firstNotNullOfOrNull null
                     val transport = when (type) {
                         "streamable-http", "streamable_http" -> McpTransport.STREAMABLE_HTTP
-                        "sse" -> McpTransport.SSE
                         else -> return@firstNotNullOfOrNull null
                     }
                     endpoint to transport
@@ -82,11 +81,12 @@ class MarketplaceDiscoveryClient(
         }
     }
 
-    suspend fun searchSkills(query: String): Result<List<RemoteSkillListing>> = withContext(Dispatchers.IO) {
+    suspend fun searchSkills(query: String, owner: String? = null): Result<List<RemoteSkillListing>> = withContext(Dispatchers.IO) {
         runCatching {
             val clean = query.trim()
             require(clean.length >= 2) { "Enter at least 2 characters to search skills." }
-            val root = getJson("https://skills.sh/api/v1/skills/search?q=${encode(clean)}&limit=30")
+            val ownerFilter = owner?.takeIf { it.isNotBlank() }?.let { "&owner=${encode(it)}" }.orEmpty()
+            val root = getJson("https://skills.sh/api/v1/skills/search?q=${encode(clean)}&limit=30$ownerFilter")
             val records = root["data"]?.jsonArray ?: JsonArray(emptyList())
             records.mapNotNull { element ->
                 val obj = element as? JsonObject ?: return@mapNotNull null
