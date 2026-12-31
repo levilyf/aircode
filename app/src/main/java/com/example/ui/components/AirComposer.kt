@@ -50,6 +50,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -114,12 +115,12 @@ fun AirComposer(
     onOpenModelSettings: () -> Unit = onModelClick,
     entryOnly: Boolean = false,
     onEntryClick: () -> Unit = {},
-    alwaysExpanded: Boolean = false
+    alwaysExpanded: Boolean = false,
+    autoFocus: Boolean = false
 ) {
     val colors = LocalAirCodeColors.current
     val haptic = LocalHapticFeedback.current
-    val density = LocalDensity.current
-    val imeVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density) > 0
+    val keyboardController = LocalSoftwareKeyboardController.current
     var showActions by remember { mutableStateOf(false) }
     var showModes by remember { mutableStateOf(false) }
     var showProjects by remember { mutableStateOf(false) }
@@ -130,7 +131,6 @@ fun AirComposer(
     val modelSearchFocusRequester = remember { FocusRequester() }
     val canSend = value.isNotBlank() || attachmentLabels.isNotEmpty()
     var composerFocused by remember { mutableStateOf(false) }
-    var imeWasVisible by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(alwaysExpanded || entryOnly || value.isNotBlank() || attachmentLabels.isNotEmpty() || queuedMessages.isNotEmpty()) }
     val menusOpen = showActions || showModes || showProjects || showModels
     val isCompactComposer = !expanded
@@ -140,13 +140,16 @@ fun AirComposer(
             expanded = true
         }
     }
-    LaunchedEffect(imeVisible, composerFocused, menusOpen, value) {
-        if (imeVisible) imeWasVisible = true
-        if (value.isBlank() && attachmentLabels.isEmpty() && queuedMessages.isEmpty() && !alwaysExpanded && !entryOnly && !menusOpen) {
-            if (!composerFocused || (imeWasVisible && !imeVisible)) {
-                expanded = false
-                if (!imeVisible) imeWasVisible = false
-            }
+    LaunchedEffect(composerFocused, menusOpen, value) {
+        if (value.isBlank() && attachmentLabels.isEmpty() && queuedMessages.isEmpty() && !alwaysExpanded && !entryOnly && !menusOpen && !composerFocused) {
+            expanded = false
+        }
+    }
+    LaunchedEffect(autoFocus) {
+        if (autoFocus) {
+            androidx.compose.runtime.withFrameNanos { }
+            focusRequester.requestFocus()
+            keyboardController?.show()
         }
     }
     LaunchedEffect(showModels) {
