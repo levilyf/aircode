@@ -217,16 +217,20 @@ fun AirPopupItem(
 ) {
     val colors = LocalAirCodeColors.current
     val haptic = LocalHapticFeedback.current
-    Row(
+    Box(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable(role = Role.Button) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.CenterStart
     ) {
+      Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
         if (icon != null) {
             Image(
                 painter = rememberVectorPainter(icon),
@@ -243,6 +247,7 @@ fun AirPopupItem(
         if (selected) {
             Image(painter = rememberVectorPainter(Icons.Outlined.Check), contentDescription = "Selected", modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(colors.accentBlue))
         }
+      }
     }
 }
 
