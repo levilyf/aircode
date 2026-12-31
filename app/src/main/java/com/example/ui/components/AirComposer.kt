@@ -498,7 +498,7 @@ fun AirSlimComposer(
         ) {
             // One persistent message field. It remains in this exact slot in both layouts.
             Row(
-                modifier = Modifier.fillMaxWidth().height(if (expanded) 48.dp else 52.dp),
+                modifier = Modifier.fillMaxWidth().then(if (expanded) Modifier.heightIn(min = 48.dp, max = 142.dp) else Modifier.height(52.dp)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (expanded) 0.dp else 2.dp)
             ) {
