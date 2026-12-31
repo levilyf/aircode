@@ -135,7 +135,8 @@ fun AirText(
 private class AirPopupPositionProvider(
     private val gapPx: Int,
     private val alignEnd: Boolean,
-    private val imeBottomPx: Int
+    private val imeBottomPx: Int,
+    private val preferAbove: Boolean
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -150,6 +151,8 @@ private class AirPopupPositionProvider(
         val above = anchorBounds.top - popupContentSize.height - gapPx
         val below = anchorBounds.bottom + gapPx
         val y = when {
+            preferAbove && above >= 0 -> above
+            preferAbove -> below
             below + popupContentSize.height <= usableBottom -> below
             above >= 0 -> above
             (usableBottom - anchorBounds.bottom) >= anchorBounds.top -> below
@@ -168,6 +171,7 @@ fun AirAnchoredPopup(
     alignEnd: Boolean = false,
     maxHeight: androidx.compose.ui.unit.Dp = 460.dp,
     width: androidx.compose.ui.unit.Dp = 220.dp,
+    preferAbove: Boolean = false,
     content: @Composable () -> Unit
 ) {
     if (!expanded) return
@@ -184,8 +188,8 @@ fun AirAnchoredPopup(
     val scale by animateFloatAsState(if (entered) 1f else 0.96f, animationSpec = tween(150), label = "air-popup-scale")
     val alpha by animateFloatAsState(if (entered) 1f else 0f, animationSpec = tween(150), label = "air-popup-alpha")
     Popup(
-        popupPositionProvider = androidx.compose.runtime.remember(density, alignEnd, imeBottomPx) {
-            AirPopupPositionProvider(with(density) { 8.dp.roundToPx() }, alignEnd, imeBottomPx)
+        popupPositionProvider = androidx.compose.runtime.remember(density, alignEnd, imeBottomPx, preferAbove) {
+            AirPopupPositionProvider(with(density) { 8.dp.roundToPx() }, alignEnd, imeBottomPx, preferAbove)
         },
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true)
@@ -213,6 +217,7 @@ fun AirPopupItem(
     description: String? = null,
     icon: ImageVector? = null,
     destructive: Boolean = false,
+    iconTint: Color? = null,
     onClick: () -> Unit
 ) {
     val colors = LocalAirCodeColors.current
@@ -236,7 +241,7 @@ fun AirPopupItem(
                 painter = rememberVectorPainter(icon),
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
-                colorFilter = ColorFilter.tint(if (destructive) colors.statusDanger else colors.textSecondary)
+                colorFilter = ColorFilter.tint(iconTint ?: if (destructive) colors.statusDanger else colors.textSecondary)
             )
             androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
         }
