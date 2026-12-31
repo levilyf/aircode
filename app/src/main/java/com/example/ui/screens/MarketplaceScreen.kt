@@ -85,6 +85,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -169,6 +170,7 @@ fun MarketplaceScreen(
 ) {
     val ext = LocalAirCodeColors.current
     val reducedMotion = rememberReducedMotion()
+    val uriHandler = LocalUriHandler.current
 
     var selectedTab by rememberSaveable(initialTab) {
         mutableStateOf(
@@ -200,7 +202,15 @@ fun MarketplaceScreen(
             val result = if (selectedTab == MarketplaceTab.MCP) {
                 discoveryClient.searchMcp(query).map { it to emptyList<RemoteSkillListing>() }
             } else {
-                discoveryClient.searchSkills(query).map { emptyList<RemoteMcpListing>() to it }
+                val community = discoveryClient.searchSkills(query)
+                val anthropic = discoveryClient.searchSkills(query, owner = "anthropics")
+                if (community.isFailure && anthropic.isFailure) {
+                    Result.failure(community.exceptionOrNull() ?: anthropic.exceptionOrNull() ?: IllegalStateException("Skills search failed."))
+                } else {
+                    val merged = (community.getOrDefault(emptyList()) + anthropic.getOrDefault(emptyList()))
+                        .distinctBy { it.id }
+                    Result.success(emptyList<RemoteMcpListing>() to merged)
+                }
             }
             result.fold(
                 onSuccess = { (servers, foundSkills) ->
@@ -532,6 +542,17 @@ fun MarketplaceScreen(
                             item(key = "remote_mcp_header") {
                                 MarketplaceSectionLabel("Discover from MCP Registry")
                             }
+                            item(key = "remote_mcp_glama") {
+                                RemoteMarketplaceRow(
+                                    title = "Browse Glama directory",
+                                    description = "Search Glama's curated server and connector catalog.",
+                                    source = "Glama · opens external directory",
+                                    actionLabel = "Browse",
+                                    onAction = {
+                                        uriHandler.openUri("https://glama.ai/mcp/servers?query=" + android.net.Uri.encode(searchQuery.trim()))
+                                    }
+                                )
+                            }
                             if (discoveryLoading) {
                                 item(key = "remote_mcp_loading") {
                                     AirText("Searching the official MCP Registry…", color = ext.textSecondary, style = AirCodeType.secondary)
@@ -546,7 +567,7 @@ fun MarketplaceScreen(
                                 RemoteMarketplaceRow(
                                     title = listing.name,
                                     description = listing.description,
-                                    source = "Official MCP Registry",
+                                    source = "Official MCP Registry · preview",
                                     actionLabel = "Add",
                                     onAction = {
                                         onAddCustomMcp(
@@ -645,6 +666,7 @@ fun MarketplaceScreen(
                                                 onSuccess = { markdown ->
                                                     onSaveCustomSkill(null, listing.name, listing.description, markdown) { result ->
                                                         if (result.isSuccess) {
+                                                            result.getOrNull()?.id?.let { onToggleSkill(it, false) }
                                                             selectedTab = MarketplaceTab.SKILLS
                                                         } else {
                                                             discoveryError = result.exceptionOrNull()?.message ?: "Skill installation failed."
