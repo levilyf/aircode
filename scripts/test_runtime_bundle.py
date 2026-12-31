@@ -31,7 +31,7 @@ if version != '0.73.1-3':
 print(f'Runtime bundle verified: {len(original_files)} original files retained; source overlay matches; version={version}')
 
 prompt_path = 'node_modules/@mariozechner/pi-coding-agent/dist/core/system-prompt.js'
-with zipfile.ZipFile(rebuilt_zip) as rebuilt:
+with zipfile.ZipFile(rebuilt_zip) as rebuilt, zipfile.ZipFile(original_zip) as original:
     prompt = rebuilt.read(prompt_path).decode('utf-8')
     if 'You are Air Code' not in prompt:
         raise SystemExit('Packaged runtime system prompt does not identify Air Code')
