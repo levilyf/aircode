@@ -7,9 +7,11 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.draw.shadow
@@ -32,15 +34,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -127,6 +135,25 @@ fun rememberReducedMotion(): Boolean {
         onDispose { runCatching { resolver.unregisterContentObserver(observer) } }
     }
     return reduced
+}
+
+@Composable
+fun Modifier.airPressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.96f,
+    enabled: Boolean = true
+): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val reducedMotion = rememberReducedMotion()
+    val scale by animateFloatAsState(
+        targetValue = if (enabled && pressed) pressedScale else 1f,
+        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 900f),
+        label = "air-press-scale"
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
 }
 
 @Composable
@@ -589,6 +616,7 @@ fun AirPopupItem(
 ) {
     val colors = LocalAirCodeColors.current
     val haptic = LocalHapticFeedback.current
+    val reducedMotion = rememberReducedMotion()
     val itemShape = RoundedCornerShape(10.dp)
     val resolvedIconTint = iconTint ?: when {
         destructive -> colors.statusDanger
@@ -634,9 +662,15 @@ fun AirPopupItem(
             )
             if (description != null) BasicText(description, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = AirCodeType.secondary.copy(color = colors.textSecondary))
         }
-        if (selected) {
-            androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
-            Image(painter = rememberVectorPainter(Icons.Outlined.Check), contentDescription = "Selected", modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(colors.accentBlue))
+        AnimatedVisibility(
+            visible = selected,
+            enter = if (reducedMotion) fadeIn(snap()) else fadeIn(tween(150)) + scaleIn(initialScale = 0.70f, animationSpec = spring(dampingRatio = 0.72f, stiffness = 750f)),
+            exit = if (reducedMotion) fadeOut(snap()) else fadeOut(tween(110)) + scaleOut(targetScale = 0.70f, animationSpec = tween(110))
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+                Image(painter = rememberVectorPainter(Icons.Outlined.Check), contentDescription = "Selected", modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(colors.accentBlue))
+            }
         }
       }
     }
@@ -657,6 +691,7 @@ fun AirButton(
     style: AirButtonStyle = AirButtonStyle.PRIMARY
 ) {
     val colors = LocalAirCodeColors.current
+    val interactionSource = remember { MutableInteractionSource() }
     val background = when (style) {
         AirButtonStyle.PRIMARY -> colors.accentBlue
         AirButtonStyle.QUIET -> colors.subtleSurface
@@ -671,10 +706,17 @@ fun AirButton(
 
     Box(
         modifier = modifier
+            .airPressScale(interactionSource, pressedScale = 0.97f, enabled = enabled)
             .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
             .clip(shape)
             .background(background.copy(alpha = background.alpha * if (enabled) 1f else 0.42f))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick
+            )
             .padding(horizontal = AirCodeSpace.x4, vertical = AirCodeSpace.x3),
         contentAlignment = Alignment.Center
     ) {
@@ -700,9 +742,11 @@ fun AirIconButton(
     content: @Composable () -> Unit
 ) {
     val colors = LocalAirCodeColors.current
+    val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = modifier
+            .airPressScale(interactionSource, pressedScale = 0.92f, enabled = enabled)
             .size(48.dp)
             .semantics { this.contentDescription = contentDescription }
             .clip(shape)
@@ -712,7 +756,13 @@ fun AirIconButton(
                     else -> Color.Transparent
                 }
             )
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick
+            )
             .then(
                 if (selected) Modifier.border(1.dp, colors.accentBlue.copy(alpha = 0.18f), shape)
                 else Modifier
@@ -733,14 +783,21 @@ fun AirSelectorPill(
     trailing: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalAirCodeColors.current
+    val interactionSource = remember { MutableInteractionSource() }
     val shape = CircleShape
     Row(
         modifier = modifier
+            .airPressScale(interactionSource, pressedScale = 0.96f)
             .defaultMinSize(minHeight = 48.dp)
             .widthIn(min = 48.dp)
             .clip(shape)
             .background(if (selected) colors.accentBlueTint else colors.subtleSurface)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick
+            )
             .padding(horizontal = AirCodeSpace.x3, vertical = AirCodeSpace.x2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)

@@ -16,10 +16,12 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +82,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -89,6 +92,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -125,7 +129,7 @@ fun AirComposer(
     onSend: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "Ask anything or describe a task...",
+    placeholder: String = "Ask anything…",
     running: Boolean = false,
     statusText: String = "Working",
     attachmentLabels: List<String> = emptyList(),
@@ -264,145 +268,166 @@ fun AirComposer(
             }
         }
 
-        Row(
+        Layout(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(Modifier.weight(1f)) {
-                SelectorChip(
-                    icon = Icons.Outlined.Folder,
-                    label = projectLabel,
-                    expanded = showProjects,
-                    onClick = if (onProjectClick != null) ({ showProjects = true }) else null,
-                    readOnly = onProjectClick == null
-                )
-                AirAnchoredPopup(
-                    expanded = showProjects,
-                    onDismiss = { showProjects = false },
-                    title = "Workspace",
-                    maxHeight = 380.dp,
-                    width = 256.dp,
-                    preferAbove = true,
-                    showHeader = true
-                ) {
-                    AirPopupItem(projectNoneLabel, selected = selectedProjectId == null, icon = Icons.Outlined.Folder) {
-                        onSelectProject(null); showProjects = false
-                    }
-                    projectOptions.filter { it.id != null }.forEach { option ->
-                        AirPopupItem(option.name, selected = option.id == selectedProjectId, icon = Icons.Outlined.Folder) {
-                            onSelectProject(option.id); showProjects = false
+            content = {
+                Box {
+                    SelectorChip(
+                        icon = Icons.Outlined.Folder,
+                        label = projectLabel,
+                        expanded = showProjects,
+                        onClick = if (onProjectClick != null) ({ showProjects = true }) else null,
+                        readOnly = onProjectClick == null
+                    )
+                    AirAnchoredPopup(
+                        expanded = showProjects,
+                        onDismiss = { showProjects = false },
+                        title = "Workspace",
+                        maxHeight = 380.dp,
+                        width = 256.dp,
+                        preferAbove = true,
+                        showHeader = true
+                    ) {
+                        AirPopupItem(projectNoneLabel, selected = selectedProjectId == null, icon = Icons.Outlined.Folder) {
+                            onSelectProject(null); showProjects = false
+                        }
+                        projectOptions.filter { it.id != null }.forEach { option ->
+                            AirPopupItem(option.name, selected = option.id == selectedProjectId, icon = Icons.Outlined.Folder) {
+                                onSelectProject(option.id); showProjects = false
+                            }
+                        }
+                        AirDivider(Modifier.padding(vertical = 4.dp))
+                        AirPopupItem("Create project", icon = Icons.Outlined.CreateNewFolder, iconTint = colors.accentBlue) {
+                            showProjects = false; onCreateProject()
+                        }
+                        AirPopupItem("Clone from GitHub", icon = Icons.Outlined.CloudDownload, iconTint = colors.accentBlue) {
+                            showProjects = false; onCloneProject()
                         }
                     }
-                    AirDivider(Modifier.padding(vertical = 4.dp))
-                    AirPopupItem("Create project", icon = Icons.Outlined.CreateNewFolder, iconTint = colors.accentBlue) {
-                        showProjects = false; onCreateProject()
-                    }
-                    AirPopupItem("Clone from GitHub", icon = Icons.Outlined.CloudDownload, iconTint = colors.accentBlue) {
-                        showProjects = false; onCloneProject()
+                }
+                Box {
+                    SelectorChip(
+                        icon = if (modelNeedsSetup) Icons.Outlined.Memory else null,
+                        label = modelLabel.ifBlank { "No model" },
+                        highlighted = modelNeedsSetup,
+                        expanded = showModels,
+                        onClick = {
+                            if (modelOptions.isNotEmpty()) {
+                                modelQuery = ""
+                                showModels = true
+                            } else onModelClick()
+                        },
+                        readOnly = false,
+                        modifier = Modifier.testTag("air_composer_model_chip")
+                    )
+                    AirAnchoredPopup(
+                        expanded = showModels,
+                        onDismiss = { showModels = false },
+                        title = "Select model",
+                        alignEnd = false,
+                        maxHeight = 480.dp,
+                        width = 308.dp,
+                        preferAbove = true,
+                        showHeader = true
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.subtleSurface)
+                                .border(1.dp, colors.hairlineBorder, RoundedCornerShape(12.dp))
+                                .padding(start = 12.dp, end = if (modelQuery.isNotEmpty()) 0.dp else 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = rememberVectorPainter(Icons.Outlined.Search),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                colorFilter = ColorFilter.tint(colors.textSecondary)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            BasicTextField(
+                                value = modelQuery,
+                                onValueChange = { modelQuery = it },
+                                singleLine = true,
+                                textStyle = AirCodeType.secondary.copy(color = colors.textPrimary),
+                                cursorBrush = SolidColor(colors.accentBlue),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(vertical = 12.dp),
+                                decorationBox = { inner ->
+                                    Box {
+                                        if (modelQuery.isBlank()) {
+                                            BasicText("Search providers or models", style = AirCodeType.secondary.copy(color = colors.textSecondary))
+                                        }
+                                        inner()
+                                    }
+                                }
+                            )
+                            if (modelQuery.isNotEmpty()) {
+                                AirIconButton(contentDescription = "Clear model search", onClick = { modelQuery = "" }) {
+                                    Image(
+                                        painter = rememberVectorPainter(Icons.Outlined.Close),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        colorFilter = ColorFilter.tint(colors.textSecondary)
+                                    )
+                                }
+                            }
+                        }
+                        val filtered = modelOptions.filter {
+                            modelQuery.isBlank() || it.providerName.contains(modelQuery, true) ||
+                                it.modelId.contains(modelQuery, true) || it.fullName.contains(modelQuery, true)
+                        }.groupBy { it.providerId }
+                        filtered.forEach { (_, options) ->
+                            BasicText(
+                                options.first().providerName,
+                                modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp),
+                                style = TextStyle(color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+                            )
+                            options.forEach { option ->
+                                AirPopupItem(option.fullName, selected = option.providerId == selectedProviderId && option.modelId == selectedModelId) {
+                                    onSelectModel(option.providerId, option.modelId)
+                                    showModels = false
+                                }
+                            }
+                        }
+                        if (filtered.isEmpty()) {
+                            BasicText(
+                                "No matching providers or models.",
+                                modifier = Modifier.padding(12.dp),
+                                style = TextStyle(color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
+                            )
+                        }
+                        AirDivider(Modifier.padding(vertical = 4.dp))
+                        AirPopupItem("Configure providers and models", icon = Icons.Outlined.Tune, iconTint = colors.accentBlue) {
+                            showModels = false; onOpenModelSettings()
+                        }
                     }
                 }
             }
-            Box(Modifier.weight(1f)) {
-                SelectorChip(
-                    icon = if (modelNeedsSetup) Icons.Outlined.Memory else null,
-                    label = modelLabel.ifBlank { "No model" },
-                    highlighted = modelNeedsSetup,
-                    expanded = showModels,
-                    onClick = {
-                        if (modelOptions.isNotEmpty()) {
-                            modelQuery = ""
-                            showModels = true
-                        } else onModelClick()
-                    },
-                    readOnly = false,
-                    modifier = Modifier.testTag("air_composer_model_chip")
-                )
-                AirAnchoredPopup(
-                    expanded = showModels,
-                    onDismiss = { showModels = false },
-                    title = "Select model",
-                    alignEnd = true,
-                    maxHeight = 480.dp,
-                    width = 308.dp,
-                    preferAbove = true,
-                    showHeader = true
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.subtleSurface)
-                            .border(1.dp, colors.hairlineBorder, RoundedCornerShape(12.dp))
-                            .padding(start = 12.dp, end = if (modelQuery.isNotEmpty()) 0.dp else 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Image(
-                            painter = rememberVectorPainter(Icons.Outlined.Search),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            colorFilter = ColorFilter.tint(colors.textSecondary)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        BasicTextField(
-                            value = modelQuery,
-                            onValueChange = { modelQuery = it },
-                            singleLine = true,
-                            textStyle = AirCodeType.secondary.copy(color = colors.textPrimary),
-                            cursorBrush = SolidColor(colors.accentBlue),
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(vertical = 12.dp),
-                            decorationBox = { inner ->
-                                Box {
-                                    if (modelQuery.isBlank()) {
-                                        BasicText("Search providers or models", style = AirCodeType.secondary.copy(color = colors.textSecondary))
-                                    }
-                                    inner()
-                                }
-                            }
-                        )
-                        if (modelQuery.isNotEmpty()) {
-                            AirIconButton(contentDescription = "Clear model search", onClick = { modelQuery = "" }) {
-                                Image(
-                                    painter = rememberVectorPainter(Icons.Outlined.Close),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    colorFilter = ColorFilter.tint(colors.textSecondary)
-                                )
-                            }
-                        }
-                    }
-                    val filtered = modelOptions.filter {
-                        modelQuery.isBlank() || it.providerName.contains(modelQuery, true) ||
-                            it.modelId.contains(modelQuery, true) || it.fullName.contains(modelQuery, true)
-                    }.groupBy { it.providerId }
-                    filtered.forEach { (_, options) ->
-                        BasicText(
-                            options.first().providerName,
-                            modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp),
-                            style = TextStyle(color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
-                        )
-                        options.forEach { option ->
-                            AirPopupItem(option.fullName, selected = option.providerId == selectedProviderId && option.modelId == selectedModelId) {
-                                onSelectModel(option.providerId, option.modelId)
-                                showModels = false
-                            }
-                        }
-                    }
-                    if (filtered.isEmpty()) {
-                        BasicText(
-                            "No matching providers or models.",
-                            modifier = Modifier.padding(12.dp),
-                            style = TextStyle(color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
-                        )
-                    }
-                    AirDivider(Modifier.padding(vertical = 4.dp))
-                    AirPopupItem("Configure providers and models", icon = Icons.Outlined.Tune, iconTint = colors.accentBlue) {
-                        showModels = false; onOpenModelSettings()
-                    }
+        ) { measurables, constraints ->
+            val gapPx = 8.dp.roundToPx()
+            val chipHeightPx = 48.dp.roundToPx()
+            val avail = (constraints.maxWidth - gapPx).coerceAtLeast(0)
+            val nat0 = measurables[0].maxIntrinsicWidth(chipHeightPx)
+            val nat1 = measurables[1].maxIntrinsicWidth(chipHeightPx)
+            val (maxW0, maxW1) = if (nat0 + nat1 <= avail) {
+                avail to avail
+            } else {
+                val half = avail / 2
+                when {
+                    nat0 <= half -> nat0 to (avail - nat0).coerceAtLeast(0)
+                    nat1 <= half -> (avail - nat1).coerceAtLeast(0) to nat1
+                    else -> half to (avail - half).coerceAtLeast(0)
                 }
+            }
+            val p0 = measurables[0].measure(Constraints(minWidth = 0, maxWidth = maxW0, minHeight = chipHeightPx, maxHeight = chipHeightPx))
+            val p1 = measurables[1].measure(Constraints(minWidth = 0, maxWidth = maxW1, minHeight = chipHeightPx, maxHeight = chipHeightPx))
+            layout(constraints.maxWidth, chipHeightPx) {
+                p0.placeRelative(0, 0)
+                p1.placeRelative(p0.width + gapPx, 0)
             }
         }
 
@@ -449,7 +474,10 @@ fun AirComposer(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp, max = 118.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp)
+                    .heightIn(min = 48.dp, max = 118.dp)
                     .animateContentSize(animationSpec = sizeSpec)
                     .testTag("air_composer_message_row"),
                 verticalAlignment = Alignment.Bottom,
@@ -516,13 +544,23 @@ fun AirComposer(
                     keyboardOptions = KeyboardOptions.Default,
                     singleLine = false,
                     maxLines = 5,
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 110.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 114.dp)
                         .onFocusChanged { isFocused = it.isFocused }
                         .focusRequester(focusRequester).testTag("air_composer_field")
                         .verticalScroll(rememberScrollState()),
                     decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (value.isEmpty()) BasicText(placeholder, style = TextStyle(color = colors.textSecondary, fontSize = 14.sp, lineHeight = 21.sp), maxLines = 5, overflow = TextOverflow.Ellipsis)
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (value.isEmpty()) {
+                                BasicText(
+                                    placeholder,
+                                    style = AirCodeType.body.copy(color = colors.textSecondary),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             inner()
                         }
                     }
@@ -553,10 +591,18 @@ fun AirComposer(
                         animationSpec = if (reducedMotion) snap() else tween(180),
                         label = "composer-mode-tint"
                     )
+                    val modeInteraction = remember { MutableInteractionSource() }
                     Box(
-                        Modifier.size(48.dp).clip(CircleShape)
+                        Modifier
+                            .airPressScale(modeInteraction, pressedScale = 0.92f)
+                            .size(48.dp)
+                            .clip(CircleShape)
                             .semantics { contentDescription = mode.label }
-                            .clickable(role = Role.Button) {
+                            .clickable(
+                                interactionSource = modeInteraction,
+                                indication = LocalIndication.current,
+                                role = Role.Button
+                            ) {
                                 confirmAuto = false
                                 showModes = true
                             }.testTag("air_composer_mode"),
@@ -759,17 +805,28 @@ private fun SelectorChip(
         animationSpec = floatSpec,
         label = "selector-chevron"
     )
+    val modeInteraction = remember { MutableInteractionSource() }
     Box(
         modifier
-            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.airPressScale(modeInteraction, pressedScale = 0.96f) else Modifier)
             .height(48.dp)
             .clip(CircleShape)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = modeInteraction,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
                 .height(34.dp)
                 .clip(CircleShape)
                 .background(bgColor)
@@ -783,7 +840,7 @@ private fun SelectorChip(
             }
             BasicText(
                 label,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f, fill = false),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = AirCodeType.secondary.copy(
@@ -805,10 +862,19 @@ private fun SelectorChip(
 
 @Composable
 private fun ComposerIconButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
-        modifier = modifier.size(48.dp).clip(CircleShape)
+        modifier = modifier
+            .airPressScale(interactionSource, pressedScale = 0.92f)
+            .size(48.dp)
+            .clip(CircleShape)
             .semantics { contentDescription = label }
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) { content() }
 }

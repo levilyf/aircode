@@ -48,9 +48,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.ui.AirCodeViewModel
 import com.example.ui.navigation.AirCodeRoute
+import com.example.marketplace.MarketplaceTab
 import com.example.ui.screens.AgentWorkspaceScreen
 import com.example.ui.screens.CodeEditorScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MarketplaceScreen
 import com.example.ui.screens.NewTaskScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ArchivedConversationsScreen
@@ -94,6 +96,17 @@ fun AirCodeAppRoot(
     val settings by vm.settings.collectAsStateWithLifecycle()
     val uiNotice by vm.uiNotice.collectAsStateWithLifecycle()
     val undoArchiveTaskId by vm.undoArchiveTaskId.collectAsStateWithLifecycle()
+    val mcpServers by vm.mcpServers.collectAsStateWithLifecycle()
+    val skills by vm.skills.collectAsStateWithLifecycle()
+    val activeMcpCount = remember(mcpServers) { mcpServers.count { it.installed && it.enabled } }
+    val activeSkillCount = remember(skills) { skills.count { it.installed && it.enabled } }
+    val marketplaceSummary = remember(activeMcpCount, activeSkillCount) {
+        if (activeMcpCount == 0 && activeSkillCount == 0) {
+            "Browse MCP servers & skills"
+        } else {
+            "$activeMcpCount MCP · $activeSkillCount skills active"
+        }
+    }
 
     val navController = rememberNavController()
     var snackbarMessage by remember { mutableStateOf<String?>(null) }
@@ -214,7 +227,13 @@ fun AirCodeAppRoot(
                             navController.navigate(AirCodeRoute.ArchivedConversations) {
                                 launchSingleTop = true
                             }
-                        }
+                        },
+                        onOpenMarketplace = {
+                            navController.navigate(AirCodeRoute.Marketplace(MarketplaceTab.MCP.routeValue)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        marketplaceSummary = marketplaceSummary
                     )
                 }
 
@@ -312,7 +331,44 @@ fun AirCodeAppRoot(
                         onSaveCredential = vm::saveProviderCredential,
                         onRemoveCredential = vm::removeProviderCredential,
                         onTestConnection = vm::testProviderConnection,
-                        onInitializeAgentRuntime = vm::initializeAgentRuntime
+                        onInitializeAgentRuntime = vm::initializeAgentRuntime,
+                        onOpenMarketplace = {
+                            navController.navigate(AirCodeRoute.Marketplace(MarketplaceTab.MCP.routeValue)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        marketplaceSummary = marketplaceSummary
+                    )
+                }
+
+                composable<AirCodeRoute.Marketplace> { entry ->
+                    val route = entry.toRoute<AirCodeRoute.Marketplace>()
+                    val busyIds by vm.marketplaceBusyIds.collectAsStateWithLifecycle()
+                    MarketplaceScreen(
+                        initialTab = route.initialTab,
+                        mcpServers = mcpServers,
+                        skills = skills,
+                        busyIds = busyIds,
+                        onBack = { navController.popBackStack() },
+                        onInstallMcp = vm::installMcpServer,
+                        onToggleMcp = vm::toggleMcpServer,
+                        onTestMcp = vm::testMcpServer,
+                        onUpdateMcpConfig = vm::updateMcpServerConfig,
+                        onAddCustomMcp = vm::addCustomMcpServer,
+                        onUninstallMcp = vm::uninstallMcpServer,
+                        onInstallSkill = vm::installSkill,
+                        onToggleSkill = vm::toggleSkill,
+                        onUninstallSkill = vm::uninstallSkill,
+                        onSaveCustomSkill = { existingId, name, summary, body, onComplete ->
+                            vm.saveCustomSkill(
+                                existingId = existingId,
+                                name = name,
+                                summary = summary,
+                                instructionsBody = body,
+                                onComplete = onComplete
+                            )
+                        },
+                        onImportSkillFromUrl = vm::importSkillFromUrl
                     )
                 }
 
@@ -401,6 +457,11 @@ fun AirCodeAppRoot(
                             navController.popBackStack()
                         },
                         onOpenSubagents = { navController.navigate(AirCodeRoute.Subagents(route.taskId)) },
+                        onOpenMarketplace = {
+                            navController.navigate(AirCodeRoute.Marketplace(MarketplaceTab.MCP.routeValue)) {
+                                launchSingleTop = true
+                            }
+                        },
                         onListProjectFiles = vm::listProjectFiles,
                         selectedProviderId = settings.selectedProviderId,
                         selectedModelId = settings.selectedModelId,

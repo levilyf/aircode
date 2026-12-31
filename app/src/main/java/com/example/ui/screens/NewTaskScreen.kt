@@ -249,12 +249,12 @@ fun NewTaskScreen(
     val hasCredential = credential != null && (credential.apiKey.isNotBlank() || (selectedProviderId == "openai-compatible" && credential.baseUrl.isNotBlank()))
     val modelConfigured = selectedModelId.isNotBlank() && hasCredential
     val canSubmit = prompt.isNotBlank() && modelConfigured
-    val hint = if (modelConfigured) "Describe a task or ask a question" else "Draft a task, then configure a model above"
+    val hint = if (modelConfigured) "Describe a task…" else "Draft a task…"
     val composerModelLabel = when {
         !modelConfigured && modelOptions.isEmpty() -> "Configure model"
         !modelConfigured -> "Select model"
         modelName.isBlank() -> "No model"
-        else -> modelName.substringAfterLast("/").take(28)
+        else -> modelName.substringAfterLast("/")
     }
     val mentionStart = prompt.lastIndexOf('@').takeIf { it >= 0 && (it == 0 || prompt[it - 1].isWhitespace()) }
     val mentionQuery = mentionStart?.let { prompt.substring(it + 1).takeWhile { ch -> !ch.isWhitespace() } }

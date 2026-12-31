@@ -26,17 +26,21 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.AirCodeMark
 import com.example.ui.components.AirIconButton
+import com.example.ui.components.airPressScale
 import com.example.ui.theme.AirCodeType
 import com.example.ui.theme.LocalAirCodeColors
 
@@ -46,6 +50,8 @@ fun ProfileScreen(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
+    onOpenMarketplace: () -> Unit = {},
+    marketplaceSummary: String = "",
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
@@ -79,6 +85,7 @@ fun ProfileScreen(
         AirCodeMark(size = 56.dp)
         BasicText("Air Code", style = AirCodeType.title.copy(color = ext.textPrimary))
 
+        ProfileRow("MCP & Skills", Icons.Outlined.Extension, onOpenMarketplace, trailing = marketplaceSummary, testTag = "profile_marketplace_row")
         ProfileRow("Settings", Icons.Outlined.Settings, onOpenSettings)
         ProfileRow("Archived conversations", Icons.Outlined.Archive, onOpenArchived)
 
@@ -96,18 +103,31 @@ fun ProfileScreen(
 
 
 @Composable
-private fun ProfileRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun ProfileRow(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    trailing: String = "",
+    testTag: String? = null
+) {
     val colors = LocalAirCodeColors.current
+    val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)
+            .airPressScale(interaction)
             .heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
             .background(colors.raisedSurface)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Image(painter = rememberVectorPainter(icon), contentDescription = null, colorFilter = ColorFilter.tint(colors.textSecondary))
         Spacer(Modifier.width(12.dp))
-        BasicText(label, style = AirCodeType.rowTitle.copy(color = colors.textPrimary))
+        BasicText(label, style = AirCodeType.rowTitle.copy(color = colors.textPrimary), modifier = Modifier.weight(1f))
+        if (trailing.isNotBlank()) {
+            Spacer(Modifier.width(8.dp))
+            BasicText(trailing, style = AirCodeType.secondary.copy(color = colors.textSecondary))
+        }
     }
 }

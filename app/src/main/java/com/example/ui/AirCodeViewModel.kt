@@ -14,6 +14,10 @@ import com.example.data.security.ApprovalPolicy
 import com.example.data.security.ComposerMode
 import com.example.data.security.ProviderCredential
 import com.example.data.security.ThemeMode
+import com.example.marketplace.MarketplaceCategory
+import com.example.marketplace.McpServerConfig
+import com.example.marketplace.McpTransport
+import com.example.marketplace.SkillItemConfig
 import com.example.runtime.AgentApprovalRequest
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.AgentRuntimeStatus
@@ -71,6 +75,11 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     private val terminalManager = app.terminalSessionManager
     private val coordinator = app.agentCoordinator
     private val agentRuntime = app.agentRuntime
+    private val marketplaceRepo = app.marketplaceRepository
+
+    val mcpServers: StateFlow<List<McpServerConfig>> = marketplaceRepo.mcpServers
+    val skills: StateFlow<List<SkillItemConfig>> = marketplaceRepo.skills
+    val marketplaceBusyIds: StateFlow<Set<String>> = marketplaceRepo.busyIds
 
     val settings: StateFlow<AppSettings> = settingsRepo.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
@@ -712,6 +721,167 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             onResult(result)
+        }
+    }
+
+    // MCP & Skills Marketplace
+    fun installMcpServer(serverId: String) {
+        viewModelScope.launch {
+            marketplaceRepo.installMcpServer(serverId)
+                .onSuccess { server ->
+                    val toolText = if (server.discoveredTools.isNotEmpty()) {
+                        " (${server.discoveredTools.size} tools ready)"
+                    } else if (!server.enabled) {
+                        " — add credentials to enable"
+                    } else ""
+                    _uiNotice.value = "${server.name} installed$toolText"
+                }
+                .onFailure { err ->
+                    _uiNotice.value = err.message ?: "MCP install failed"
+                }
+        }
+    }
+
+    fun toggleMcpServer(serverId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            marketplaceRepo.toggleMcpServer(serverId, enabled)
+                .onSuccess { server ->
+                    _uiNotice.value = if (server.enabled) {
+                        val tools = server.discoveredTools.size
+                        if (tools > 0) "${server.name} enabled · $tools tools synced" else "${server.name} enabled"
+                    } else {
+                        "${server.name} paused"
+                    }
+                }
+                .onFailure { err ->
+                    _uiNotice.value = err.message ?: "Could not update MCP server"
+                }
+        }
+    }
+
+    fun testMcpServer(serverId: String) {
+        viewModelScope.launch {
+            marketplaceRepo.testAndDiscoverMcpServer(serverId)
+                .onSuccess { server ->
+                    _uiNotice.value = "${server.name}: ${server.discoveredTools.size} tools discovered (${server.lastLatencyMs ?: 0}ms)"
+                }
+                .onFailure { err ->
+                    _uiNotice.value = err.message ?: "MCP connection failed"
+                }
+        }
+    }
+
+    fun updateMcpServerConfig(
+        serverId: String,
+        url: String,
+        transport: McpTransport,
+        command: String,
+        args: List<String>,
+        headers: Map<String, String>,
+        enabled: Boolean,
+        onComplete: (Result<McpServerConfig>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = marketplaceRepo.updateMcpServerConfig(serverId, url, transport, command, args, headers, enabled)
+            result.onSuccess { server ->
+                _uiNotice.value = "${server.name} saved (${server.discoveredTools.size} tools)"
+            }.onFailure { err ->
+                _uiNotice.value = err.message ?: "Saved config, but connection check failed"
+            }
+            onComplete(result)
+        }
+    }
+
+    fun addCustomMcpServer(
+        name: String,
+        summary: String,
+        transport: McpTransport,
+        url: String,
+        command: String,
+        argsText: String,
+        authHeaderName: String,
+        authHeaderValue: String,
+        onComplete: (Result<McpServerConfig>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = marketplaceRepo.addCustomMcpServer(
+                name = name,
+                summary = summary,
+                transport = transport,
+                url = url,
+                command = command,
+                argsText = argsText,
+                authHeaderName = authHeaderName,
+                authHeaderValue = authHeaderValue
+            )
+            result.onSuccess { server ->
+                _uiNotice.value = "${server.name} added (${server.discoveredTools.size} tools)"
+            }.onFailure { err ->
+                _uiNotice.value = err.message ?: "Custom MCP check failed"
+            }
+            onComplete(result)
+        }
+    }
+
+    fun uninstallMcpServer(serverId: String) {
+        viewModelScope.launch {
+            marketplaceRepo.uninstallMcpServer(serverId)
+            _uiNotice.value = "MCP server removed"
+        }
+    }
+
+    fun installSkill(skillId: String) {
+        viewModelScope.launch {
+            marketplaceRepo.installSkill(skillId)
+            _uiNotice.value = "Skill installed & active for agent sessions"
+        }
+    }
+
+    fun toggleSkill(skillId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            marketplaceRepo.toggleSkill(skillId, enabled)
+            _uiNotice.value = if (enabled) "Skill enabled" else "Skill paused"
+        }
+    }
+
+    fun uninstallSkill(skillId: String) {
+        viewModelScope.launch {
+            marketplaceRepo.uninstallSkill(skillId)
+            _uiNotice.value = "Skill removed"
+        }
+    }
+
+    fun saveCustomSkill(
+        existingId: String?,
+        name: String,
+        summary: String,
+        instructionsBody: String,
+        category: MarketplaceCategory = MarketplaceCategory.WORKFLOW,
+        onComplete: (Result<SkillItemConfig>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = marketplaceRepo.saveCustomSkill(existingId, name, summary, instructionsBody, category)
+            result.onSuccess { skill ->
+                _uiNotice.value = "${skill.name} saved to agent skills"
+            }.onFailure { err ->
+                _uiNotice.value = err.message ?: "Could not save skill"
+            }
+            onComplete(result)
+        }
+    }
+
+    fun importSkillFromUrl(
+        url: String,
+        onComplete: (Result<SkillItemConfig>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = marketplaceRepo.importSkillFromUrl(url)
+            result.onSuccess { skill ->
+                _uiNotice.value = "Imported skill \"${skill.name}\""
+            }.onFailure { err ->
+                _uiNotice.value = err.message ?: "Could not import skill"
+            }
+            onComplete(result)
         }
     }
 }

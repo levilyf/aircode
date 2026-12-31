@@ -5,6 +5,7 @@ import com.example.data.local.AirCodeDatabase
 import com.example.data.security.KeystoreVault
 import com.example.data.security.SettingsRepository
 import com.example.domain.AgentCoordinator
+import com.example.marketplace.MarketplaceRepository
 import com.example.runtime.EmbeddedAgentRuntime
 import com.example.domain.AgentRuntime
 import com.example.service.AgentNotificationHelper
@@ -29,6 +30,8 @@ class AirCodeApplication : Application() {
         private set
     lateinit var agentCoordinator: AgentCoordinator
         private set
+    lateinit var marketplaceRepository: MarketplaceRepository
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -40,6 +43,7 @@ class AirCodeApplication : Application() {
         gitDiffEngine = GitDiffEngine()
         terminalSessionManager = TerminalSessionManager()
         agentRuntime = EmbeddedAgentRuntime(this)
+        marketplaceRepository = MarketplaceRepository(this)
         agentCoordinator = AgentCoordinator(
             context = this,
             projectDao = database.projectDao(),

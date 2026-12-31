@@ -18,10 +18,13 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -62,6 +65,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
@@ -302,6 +306,8 @@ fun SettingsScreen(
     onRemoveCredential: (String) -> Unit,
     onTestConnection: (ProviderCredential, (Result<List<String>>) -> Unit) -> Unit,
     onInitializeAgentRuntime: () -> Unit,
+    onOpenMarketplace: () -> Unit = {},
+    marketplaceSummary: String = "MCP servers and agent skills",
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
@@ -417,6 +423,17 @@ fun SettingsScreen(
                         SettingRow(item.title, currentValue, icon = item.icon, onClick = { category = item }) {
                             AirIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ext.textSecondary)
                         }
+                        if (item == Category.MODELS) {
+                            SettingRow(
+                                title = "MCP & Skills",
+                                summary = marketplaceSummary,
+                                icon = Icons.Outlined.Extension,
+                                modifier = Modifier.testTag("settings_marketplace_row"),
+                                onClick = onOpenMarketplace
+                            ) {
+                                AirIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ext.textSecondary)
+                            }
+                        }
                     }
 
                     Category.GENERAL -> {
@@ -494,7 +511,7 @@ fun SettingsScreen(
                         mode.label,
                         modifier = Modifier.testTag("theme_${mode.name.lowercase()}"),
                         onClick = { onUpdateTheme(mode) }
-                    ) { if (settings.themeMode == mode) Selected() }
+                    ) { Selected(settings.themeMode == mode) }
                 }
 
                 Category.MODELS -> {
@@ -556,7 +573,7 @@ fun SettingsScreen(
 
                 Category.PERMISSIONS -> ApprovalPolicy.entries.forEach { policy ->
                     SettingRow(policy.label, policy.description, onClick = { onUpdateApprovalPolicy(policy) }) {
-                        if (settings.approvalPolicy == policy) Selected()
+                        Selected(settings.approvalPolicy == policy)
                     }
                 }
 
@@ -745,7 +762,7 @@ fun SettingsScreen(
                                     customModel = modelId
                                     editingProviderId = null
                                 }
-                            ) { if (settings.selectedProviderId == providerId && settings.selectedModelId == modelId) Selected() }
+                            ) { Selected(settings.selectedProviderId == providerId && settings.selectedModelId == modelId) }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -844,8 +861,21 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun Selected() {
-    AirIcon(Icons.Outlined.CheckCircle, "Selected", tint = LocalAirCodeColors.current.accentBlue)
+private fun Selected(visible: Boolean = true) {
+    val reducedMotion = rememberReducedMotion()
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (reducedMotion) fadeIn(snap()) else fadeIn(tween(150)) + scaleIn(
+            initialScale = 0.70f,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 750f)
+        ),
+        exit = if (reducedMotion) fadeOut(snap()) else fadeOut(tween(110)) + scaleOut(
+            targetScale = 0.70f,
+            animationSpec = tween(110)
+        )
+    ) {
+        AirIcon(Icons.Outlined.CheckCircle, "Selected", tint = LocalAirCodeColors.current.accentBlue)
+    }
 }
 
 @Composable

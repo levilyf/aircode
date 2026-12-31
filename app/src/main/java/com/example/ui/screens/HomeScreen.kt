@@ -7,17 +7,26 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -26,7 +35,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -83,10 +91,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
+import kotlin.math.roundToInt
 import com.example.data.local.AgentTaskEntity
 import com.example.data.local.ProjectEntity
 import com.example.data.local.TaskStatus
@@ -101,6 +110,7 @@ import com.example.ui.components.AirButton
 import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirIconButton
 import com.example.ui.components.AirSelectorPill
+import com.example.ui.components.airPressScale
 import com.example.ui.components.formatRelativeTime
 import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.AirCodeCorners
@@ -239,6 +249,10 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
             } else {
+                val reducedMotion = rememberReducedMotion()
+                val itemFadeInSpec = if (reducedMotion) snap<Float>() else tween<Float>(180)
+                val itemPlaceSpec = if (reducedMotion) snap<androidx.compose.ui.unit.IntOffset>() else spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.86f, stiffness = 420f)
+                val itemFadeOutSpec = if (reducedMotion) snap<Float>() else tween<Float>(130)
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(vertical = AirCodeSpace.x4),
@@ -247,7 +261,14 @@ fun HomeScreen(
                     if (shown.isEmpty()) {
                         item(key = "empty") {
                             Column(
-                                modifier = Modifier.fillParentMaxSize().padding(horizontal = 24.dp),
+                                modifier = Modifier
+                                    .animateItem(
+                                        fadeInSpec = itemFadeInSpec,
+                                        placementSpec = itemPlaceSpec,
+                                        fadeOutSpec = itemFadeOutSpec
+                                    )
+                                    .fillParentMaxSize()
+                                    .padding(horizontal = 24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
@@ -270,46 +291,114 @@ fun HomeScreen(
                     }
                     if (pinned.isNotEmpty()) {
                         item(key = "section_pinned") {
-                            HomeSectionLabel("Pinned")
+                            HomeSectionLabel(
+                                "Pinned",
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    placementSpec = itemPlaceSpec,
+                                    fadeOutSpec = itemFadeOutSpec
+                                )
+                            )
                         }
                         items(pinned, key = { it.id }) { task ->
-                            ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
-                                { onOpenTask(task.id) }, { onTogglePin(task) },
+                            ConversationRow(
+                                task,
+                                projectMap[task.projectId]?.name ?: "No project",
+                                { onOpenTask(task.id) },
+                                { onTogglePin(task) },
                                 { taskToRename = task; renameTitle = task.title },
-                                { onArchiveTask(task) }, { taskToDelete = task })
+                                { onArchiveTask(task) },
+                                { taskToDelete = task },
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    placementSpec = itemPlaceSpec,
+                                    fadeOutSpec = itemFadeOutSpec
+                                )
+                            )
                         }
                     }
                     if (needsApproval.isNotEmpty()) {
                         item(key = "section_needs_approval") {
-                            HomeSectionLabel("Needs you")
+                            HomeSectionLabel(
+                                "Needs you",
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    placementSpec = itemPlaceSpec,
+                                    fadeOutSpec = itemFadeOutSpec
+                                )
+                            )
                         }
                         items(needsApproval, key = { it.id }) { task ->
-                            ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
-                                { onOpenTask(task.id) }, { onTogglePin(task) },
+                            ConversationRow(
+                                task,
+                                projectMap[task.projectId]?.name ?: "No project",
+                                { onOpenTask(task.id) },
+                                { onTogglePin(task) },
                                 { taskToRename = task; renameTitle = task.title },
-                                { onArchiveTask(task) }, { taskToDelete = task })
+                                { onArchiveTask(task) },
+                                { taskToDelete = task },
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    placementSpec = itemPlaceSpec,
+                                    fadeOutSpec = itemFadeOutSpec
+                                )
+                            )
                         }
                     }
                     if (running.isNotEmpty()) {
                         item(key = "section_running") {
-                            HomeSectionLabel("Running")
+                            HomeSectionLabel(
+                                "Running",
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    placementSpec = itemPlaceSpec,
+                                    fadeOutSpec = itemFadeOutSpec
+                                )
+                            )
                         }
                         items(running, key = { it.id }) { task ->
-                            ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
-                                { onOpenTask(task.id) }, { onTogglePin(task) },
+                            ConversationRow(
+                                task,
+                                projectMap[task.projectId]?.name ?: "No project",
+                                { onOpenTask(task.id) },
+                                { onTogglePin(task) },
                                 { taskToRename = task; renameTitle = task.title },
-                                { onArchiveTask(task) }, { taskToDelete = task })
+                                { onArchiveTask(task) },
+                                { taskToDelete = task },
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    placementSpec = itemPlaceSpec,
+                                    fadeOutSpec = itemFadeOutSpec
+                                )
+                            )
                         }
                     }
                     if (finished.isNotEmpty()) {
                         item(key = "section_finished") {
-                            HomeSectionLabel("Finished")
+                            HomeSectionLabel(
+                                "Finished",
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    placementSpec = itemPlaceSpec,
+                                    fadeOutSpec = itemFadeOutSpec
+                                )
+                            )
                         }
                         items(finished, key = { it.id }) { task ->
-                            ConversationRow(task, projectMap[task.projectId]?.name ?: "No project",
-                                { onOpenTask(task.id) }, { onTogglePin(task) },
+                            ConversationRow(
+                                task,
+                                projectMap[task.projectId]?.name ?: "No project",
+                                { onOpenTask(task.id) },
+                                { onTogglePin(task) },
                                 { taskToRename = task; renameTitle = task.title },
-                                { onArchiveTask(task) }, { taskToDelete = task })
+                                { onArchiveTask(task) },
+                                { taskToDelete = task },
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    placementSpec = itemPlaceSpec,
+                                    fadeOutSpec = itemFadeOutSpec
+                                )
+                            )
                         }
                     }
                 }
@@ -434,16 +523,16 @@ private fun HomeBottomActionBar(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     var focusOnExpand by remember { mutableStateOf(false) }
+    var showInputContent by remember { mutableStateOf(searchExpanded) }
+    if (searchExpanded && !showInputContent) {
+        showInputContent = true
+    }
+    val progress = remember { Animatable(if (searchExpanded) 1f else 0f) }
 
-    val progress by animateFloatAsState(
-        targetValue = if (searchExpanded) 1f else 0f,
-        animationSpec = if (reducedMotion) snap() else tween(
-            durationMillis = 220,
-            easing = CubicBezierEasing(0.2f, 0.9f, 0.3f, 1f)
-        ),
-        label = "home-search-expand"
-    )
-    val inputVisible = progress > 0.25f
+    val addPainter = rememberVectorPainter(Icons.Outlined.Add)
+    val searchPainter = rememberVectorPainter(Icons.Outlined.Search)
+    val closePainter = rememberVectorPainter(Icons.Outlined.Close)
+    val motionEasing = remember { CubicBezierEasing(0.2f, 0.9f, 0.3f, 1f) }
 
     BackHandler(enabled = searchExpanded) {
         focusOnExpand = false
@@ -452,43 +541,65 @@ private fun HomeBottomActionBar(
         onCollapseSearch()
     }
 
-    LaunchedEffect(searchExpanded, inputVisible, focusOnExpand) {
-        if (searchExpanded && inputVisible && focusOnExpand) {
-            focusOnExpand = false
-            focusRequester.requestFocus()
-            keyboardController?.show()
-        } else if (!searchExpanded) {
+    LaunchedEffect(searchExpanded, reducedMotion) {
+        if (searchExpanded) {
+            showInputContent = true
+            if (reducedMotion) {
+                progress.snapTo(1f)
+            } else {
+                progress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 220, easing = motionEasing)
+                )
+            }
+            if (focusOnExpand) {
+                focusOnExpand = false
+                focusRequester.requestFocus()
+                keyboardController?.show()
+            }
+        } else {
             focusOnExpand = false
             focusManager.clearFocus()
             keyboardController?.hide()
+            if (reducedMotion) {
+                progress.snapTo(0f)
+            } else {
+                progress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 190, easing = motionEasing)
+                )
+            }
+            showInputContent = false
         }
     }
 
     val barHeight = 52.dp
     val restGap = 8.dp
-    val searchBg = lerp(ext.fill, ext.surface, progress)
-    val searchBorder = lerp(Color.Transparent, ext.border, progress)
+    val fillColor = ext.fill
+    val surfaceColor = ext.surface
+    val borderColor = ext.border
+    val askInteraction = remember { MutableInteractionSource() }
+    val searchInteraction = remember { MutableInteractionSource() }
 
-    BoxWithConstraints(
+    Layout(
         modifier = Modifier
             .fillMaxWidth()
-            .height(barHeight)
-    ) {
-        val currentGap = restGap * (1f - progress)
-        val searchWidth = lerp(barHeight, maxWidth, progress)
-        val askWidth = (maxWidth - searchWidth - currentGap).coerceAtLeast(0.dp)
-
-        if (askWidth > 2.dp) {
-            val contentAlpha = (1f - progress * 2.2f).coerceIn(0f, 1f)
+            .height(barHeight),
+        content = {
+            // Child 0: Ask anything pill
             Box(
                 modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(askWidth)
-                    .height(barHeight)
+                    .airPressScale(askInteraction, pressedScale = 0.97f, enabled = !searchExpanded)
                     .clip(CircleShape)
-                    .background(ext.surface)
-                    .border(1.dp, ext.border, CircleShape)
-                    .clickable(enabled = !searchExpanded, role = Role.Button, onClick = onOpenNewTask)
+                    .background(surfaceColor)
+                    .border(1.dp, borderColor, CircleShape)
+                    .clickable(
+                        interactionSource = askInteraction,
+                        indication = LocalIndication.current,
+                        enabled = !searchExpanded,
+                        role = Role.Button,
+                        onClick = onOpenNewTask
+                    )
                     .testTag("home_quick_prompt"),
                 contentAlignment = Alignment.CenterStart
             ) {
@@ -497,13 +608,14 @@ private fun HomeBottomActionBar(
                         .wrapContentWidth(align = Alignment.Start, unbounded = true)
                         .padding(horizontal = 16.dp)
                         .graphicsLayer {
-                            alpha = contentAlpha
-                            translationX = -14.dp.toPx() * progress
+                            val p = progress.value
+                            alpha = (1f - p * 2.2f).coerceIn(0f, 1f)
+                            translationX = -14.dp.toPx() * p
                         },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Image(
-                        painter = rememberVectorPainter(Icons.Outlined.Add),
+                        painter = addPainter,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                         colorFilter = ColorFilter.tint(ext.textSecondary)
@@ -512,119 +624,165 @@ private fun HomeBottomActionBar(
                     AirText("Ask anything", color = ext.textSecondary, maxLines = 1)
                 }
             }
-        }
 
-        Row(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(searchWidth)
-                .height(barHeight)
-                .clip(CircleShape)
-                .background(searchBg)
-                .border(1.dp, searchBorder, CircleShape)
-                .then(
-                    if (!searchExpanded) {
-                        Modifier
-                            .clickable(
-                                role = Role.Button,
-                                onClick = {
-                                    focusOnExpand = true
-                                    onExpandSearch()
-                                }
-                            )
-                            .testTag("home_search_button")
-                    } else {
-                        Modifier
-                    }
-                ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+            // Child 1: Search pill / expanding bar
             Box(
                 modifier = Modifier
-                    .padding(start = 16.dp)
-                    .size(20.dp),
-                contentAlignment = Alignment.Center
+                    .airPressScale(searchInteraction, pressedScale = 0.93f, enabled = !searchExpanded)
+                    .clip(CircleShape)
+                    .drawBehind {
+                        val p = progress.value
+                        val radius = size.height / 2f
+                        drawRoundRect(
+                            color = lerp(fillColor, surfaceColor, p),
+                            cornerRadius = CornerRadius(radius, radius)
+                        )
+                        if (p > 0.005f) {
+                            val strokePx = 1.dp.toPx()
+                            drawRoundRect(
+                                color = lerp(Color.Transparent, borderColor, p),
+                                topLeft = Offset(strokePx / 2f, strokePx / 2f),
+                                size = Size(size.width - strokePx, size.height - strokePx),
+                                cornerRadius = CornerRadius(radius, radius),
+                                style = Stroke(width = strokePx)
+                            )
+                        }
+                    }
+                    .then(
+                        if (!searchExpanded) {
+                            Modifier
+                                .clickable(
+                                    interactionSource = searchInteraction,
+                                    indication = LocalIndication.current,
+                                    role = Role.Button,
+                                    onClick = {
+                                        focusOnExpand = true
+                                        onExpandSearch()
+                                    }
+                                )
+                                .testTag("home_search_button")
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
-                Image(
-                    painter = rememberVectorPainter(Icons.Outlined.Search),
-                    contentDescription = if (searchExpanded) null else "Search conversations",
-                    modifier = Modifier.size(20.dp),
-                    colorFilter = ColorFilter.tint(ext.text)
-                )
-            }
-
-            if (inputVisible) {
-                val inputAlpha = ((progress - 0.25f) / 0.75f).coerceIn(0f, 1f)
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 10.dp)
-                        .graphicsLayer { alpha = inputAlpha },
-                    contentAlignment = Alignment.CenterStart
+                        .align(Alignment.CenterStart)
+                        .padding(start = 16.dp)
+                        .size(20.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    if (query.isEmpty()) {
-                        AirText(
-                            "Search conversations",
-                            color = ext.textSecondary,
-                            style = AirCodeType.body,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                focusManager.clearFocus()
-                                keyboardController?.hide()
-                            }
-                        ),
-                        cursorBrush = SolidColor(ext.accentBlue),
-                        textStyle = AirCodeType.body.copy(color = ext.textPrimary),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .testTag("home_search_input")
+                    Image(
+                        painter = searchPainter,
+                        contentDescription = if (searchExpanded) null else "Search conversations",
+                        modifier = Modifier.size(20.dp),
+                        colorFilter = ColorFilter.tint(ext.text)
                     )
                 }
 
-                AirIconButton(
-                    contentDescription = if (query.isNotEmpty()) "Clear search" else "Close search",
-                    onClick = {
-                        if (query.isNotEmpty()) {
-                            onQueryChange("")
-                        } else {
-                            focusOnExpand = false
-                            focusManager.clearFocus()
-                            keyboardController?.hide()
-                            onCollapseSearch()
+                if (showInputContent) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxWidth()
+                            .padding(start = 46.dp, end = 50.dp)
+                            .graphicsLayer {
+                                alpha = ((progress.value - 0.2f) / 0.8f).coerceIn(0f, 1f)
+                            },
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (query.isEmpty()) {
+                            AirText(
+                                "Search conversations",
+                                color = ext.textSecondary,
+                                style = AirCodeType.body,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                    },
-                    modifier = Modifier
-                        .padding(end = 2.dp)
-                        .graphicsLayer { alpha = inputAlpha }
-                ) {
-                    Image(
-                        painter = rememberVectorPainter(Icons.Outlined.Close),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        colorFilter = ColorFilter.tint(ext.textSecondary)
-                    )
+                        BasicTextField(
+                            value = query,
+                            onValueChange = onQueryChange,
+                            enabled = searchExpanded,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                }
+                            ),
+                            cursorBrush = SolidColor(ext.accentBlue),
+                            textStyle = AirCodeType.body.copy(color = ext.textPrimary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                                .testTag("home_search_input")
+                        )
+                    }
+
+                    AirIconButton(
+                        contentDescription = if (query.isNotEmpty()) "Clear search" else "Close search",
+                        enabled = searchExpanded,
+                        onClick = {
+                            if (query.isNotEmpty()) {
+                                onQueryChange("")
+                            } else {
+                                focusOnExpand = false
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                                onCollapseSearch()
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 2.dp)
+                            .graphicsLayer {
+                                alpha = ((progress.value - 0.3f) / 0.7f).coerceIn(0f, 1f)
+                            }
+                    ) {
+                        Image(
+                            painter = closePainter,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            colorFilter = ColorFilter.tint(ext.textSecondary)
+                        )
+                    }
                 }
             }
+        }
+    ) { measurables, constraints ->
+        val p = progress.value
+        val barHeightPx = barHeight.roundToPx().coerceAtMost(constraints.maxHeight)
+        val totalWidthPx = constraints.maxWidth
+        val restGapPx = restGap.roundToPx()
+        val currentGapPx = (restGapPx * (1f - p)).roundToInt()
+        val collapsedWidthPx = barHeightPx.coerceAtMost(totalWidthPx)
+        val searchWidthPx = (collapsedWidthPx + (totalWidthPx - collapsedWidthPx) * p).roundToInt()
+            .coerceIn(collapsedWidthPx, totalWidthPx)
+        val askWidthPx = (totalWidthPx - searchWidthPx - currentGapPx).coerceAtLeast(0)
+
+        val askPlaceable = if (askWidthPx > 2) {
+            measurables[0].measure(Constraints.fixed(askWidthPx, barHeightPx))
+        } else {
+            null
+        }
+        val searchPlaceable = measurables[1].measure(Constraints.fixed(searchWidthPx, barHeightPx))
+
+        layout(totalWidthPx, barHeightPx) {
+            askPlaceable?.placeRelative(0, 0)
+            searchPlaceable.placeRelative(totalWidthPx - searchWidthPx, 0)
         }
     }
 }
 
 @Composable
-private fun HomeSectionLabel(label: String) {
+private fun HomeSectionLabel(label: String, modifier: Modifier = Modifier) {
     val colors = LocalAirCodeColors.current
     AirText(
         label,
-        modifier = Modifier.fillMaxWidth().padding(start = 0.dp, top = 16.dp, bottom = 4.dp),
+        modifier = modifier.fillMaxWidth().padding(start = 0.dp, top = 16.dp, bottom = 4.dp),
         color = colors.textSecondary,
         style = AirCodeType.sectionLabel
     )
@@ -649,12 +807,13 @@ private fun ConversationRow(
     onTogglePin: () -> Unit,
     onRename: () -> Unit,
     onArchive: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
     var menu by remember { mutableStateOf(false) }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
             .clip(RoundedCornerShape(AirCodeCorners.small))

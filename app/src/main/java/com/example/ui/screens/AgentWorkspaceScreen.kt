@@ -3,18 +3,34 @@ package com.example.ui.screens
 import com.example.ui.components.AirText
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +75,7 @@ import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.PushPin
@@ -77,6 +94,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -137,6 +155,7 @@ import com.example.ui.components.AirThinking
 import com.example.ui.components.AirButton
 import com.example.ui.components.AirIconButton
 import com.example.ui.components.AirButtonStyle
+import com.example.ui.components.airPressScale
 import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
@@ -150,6 +169,7 @@ import com.mikepenz.markdown.model.DefaultMarkdownTypography
 import com.mikepenz.markdown.model.rememberMarkdownState
 import com.mikepenz.markdown.model.rememberStreamingMarkdownState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.InputStreamReader
@@ -262,6 +282,7 @@ fun AgentWorkspaceScreen(
     onArchiveTask: () -> Unit,
     onDeleteTask: () -> Unit,
     onOpenSubagents: () -> Unit,
+    onOpenMarketplace: () -> Unit = {},
     onListProjectFiles: suspend (String) -> List<String>,
     selectedProviderId: String,
     selectedModelId: String,
@@ -274,6 +295,16 @@ fun AgentWorkspaceScreen(
 ) {
     val ext = LocalAirCodeColors.current
     val clipboard = LocalClipboardManager.current
+    val reducedMotion = rememberReducedMotion()
+    var copyToastCount by remember { mutableIntStateOf(0) }
+    var showCopiedToast by remember { mutableStateOf(false) }
+    LaunchedEffect(copyToastCount) {
+        if (copyToastCount > 0) {
+            showCopiedToast = true
+            delay(1500)
+            showCopiedToast = false
+        }
+    }
     var composerText by rememberSaveable { mutableStateOf("") }
     var projectFilePaths by remember(project?.id) { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(project?.rootPath) {
@@ -528,6 +559,7 @@ fun AgentWorkspaceScreen(
                         AirPopupItem("Terminal", icon = Icons.Outlined.Terminal) { showMenu = false; onOpenTerminal(project.id) }
                     }
                     AirPopupItem("Subagents", icon = Icons.Outlined.Layers) { showMenu = false; onOpenSubagents() }
+                    AirPopupItem("MCP & Skills", icon = Icons.Outlined.Extension) { showMenu = false; onOpenMarketplace() }
                     AirText("Conversation", style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary, modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 4.dp))
                     AirPopupItem(if (task?.isPinned == true) "Unpin" else "Pin", icon = Icons.Outlined.PushPin) { showMenu = false; onTogglePin() }
                     AirPopupItem("Rename", icon = Icons.Outlined.Edit) { showMenu = false; renameTitle = task?.title.orEmpty(); showRenameDialog = true }
@@ -544,6 +576,9 @@ fun AgentWorkspaceScreen(
                 .widthIn(max = 960.dp)
                 .align(Alignment.CenterHorizontally)
         ) {
+            val streamFadeIn = if (reducedMotion) snap<Float>() else tween<Float>(180)
+            val streamPlace = if (reducedMotion) snap<androidx.compose.ui.unit.IntOffset>() else spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.86f, stiffness = 420f)
+            val streamFadeOut = if (reducedMotion) snap<Float>() else tween<Float>(120)
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -552,95 +587,107 @@ fun AgentWorkspaceScreen(
             ) {
                 items(blocks, key = { it.first().id }) { block ->
                     val item = block.first()
-                    when (item.role) {
-                        TimelineRole.USER -> {
-                            var showMessageMenu by remember(item.id) { mutableStateOf(false) }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                Box {
-                                    AirWorkspaceSurface(
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = ext.fill,
-                                        modifier = Modifier.fillMaxWidth(0.85f).widthIn(max = 520.dp)
-                                            .combinedClickable(
-                                                onClick = {},
-                                                onLongClick = { showMessageMenu = true }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(
+                                fadeInSpec = streamFadeIn,
+                                placementSpec = streamPlace,
+                                fadeOutSpec = streamFadeOut
+                            )
+                    ) {
+                        when (item.role) {
+                            TimelineRole.USER -> {
+                                var showMessageMenu by remember(item.id) { mutableStateOf(false) }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    Box {
+                                        AirWorkspaceSurface(
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = ext.fill,
+                                            modifier = Modifier.fillMaxWidth(0.85f).widthIn(max = 520.dp)
+                                                .combinedClickable(
+                                                    onClick = {},
+                                                    onLongClick = { showMessageMenu = true }
+                                                )
+                                        ) {
+                                            AirText(
+                                                text = item.content,
+                                                style = AgentWorkspaceTypography.bodyLarge,
+                                                color = ext.textPrimary,
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                                             )
-                                    ) {
-                                        AirText(
-                                            text = item.content,
-                                            style = AgentWorkspaceTypography.bodyLarge,
-                                            color = ext.textPrimary,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                                        )
-                                    }
-                                    AirAnchoredPopup(showMessageMenu, { showMessageMenu = false }, "Message actions", alignEnd = true) {
-                                        AirPopupItem("Copy", icon = Icons.Outlined.ContentCopy) {
-                                            clipboard.setText(AnnotatedString(item.content))
-                                            showMessageMenu = false
                                         }
-                                        if (canRetry && item.content == lastUserPrompt) {
-                                            AirPopupItem("Retry", icon = Icons.Outlined.ArrowForward) {
+                                        AirAnchoredPopup(showMessageMenu, { showMessageMenu = false }, "Message actions", alignEnd = true) {
+                                            AirPopupItem("Copy", icon = Icons.Outlined.ContentCopy) {
+                                                clipboard.setText(AnnotatedString(item.content))
+                                                copyToastCount++
                                                 showMessageMenu = false
-                                                retryLastPrompt()
+                                            }
+                                            if (canRetry && item.content == lastUserPrompt) {
+                                                AirPopupItem("Retry", icon = Icons.Outlined.ArrowForward) {
+                                                    showMessageMenu = false
+                                                    retryLastPrompt()
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        TimelineRole.TOOL -> ToolGroup(block)
+                            TimelineRole.TOOL -> ToolGroup(block)
 
-                        TimelineRole.ASSISTANT -> AssistantMessageBlock(
-                            entry = item,
-                            canRetry = canRetry && timeline.lastOrNull { it.role == TimelineRole.ASSISTANT }?.id == item.id,
-                            onRetry = retryLastPrompt
-                        )
+                            TimelineRole.ASSISTANT -> AssistantMessageBlock(
+                                entry = item,
+                                canRetry = canRetry && timeline.lastOrNull { it.role == TimelineRole.ASSISTANT }?.id == item.id,
+                                onRetry = retryLastPrompt,
+                                onCopied = { copyToastCount++ }
+                            )
 
-                        TimelineRole.ERROR -> AirWorkspaceSurface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = ext.diffDeletedBg,
-                            border = BorderStroke(1.dp, ext.statusDanger.copy(alpha = 0.24f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.Top
+                            TimelineRole.ERROR -> AirWorkspaceSurface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = ext.diffDeletedBg,
+                                border = BorderStroke(1.dp, ext.statusDanger.copy(alpha = 0.24f)),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                AirIcon(
-                                    Icons.Rounded.ErrorOutline,
-                                    "Error",
-                                    Modifier.size(18.dp),
-                                    ext.diffDeletedText
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Column(Modifier.weight(1f)) {
-                                    AirText(
-                                        item.content,
-                                        style = AgentWorkspaceTypography.bodyMedium,
-                                        color = ext.diffDeletedText
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    AirIcon(
+                                        Icons.Rounded.ErrorOutline,
+                                        "Error",
+                                        Modifier.size(18.dp),
+                                        ext.diffDeletedText
                                     )
-                                    if (canRetry) {
-                                        AirButton(
-                                            label = "Retry",
-                                            onClick = retryLastPrompt,
-                                            style = AirButtonStyle.QUIET,
-                                            modifier = Modifier.align(Alignment.End).padding(top = 8.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        AirText(
+                                            item.content,
+                                            style = AgentWorkspaceTypography.bodyMedium,
+                                            color = ext.diffDeletedText
                                         )
+                                        if (canRetry) {
+                                            AirButton(
+                                                label = "Retry",
+                                                onClick = retryLastPrompt,
+                                                style = AirButtonStyle.QUIET,
+                                                modifier = Modifier.align(Alignment.End).padding(top = 8.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        TimelineRole.SYSTEM -> AirText(
-                            text = item.content,
-                            style = AgentWorkspaceTypography.bodySmall,
-                            color = ext.textSecondary,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
+                            TimelineRole.SYSTEM -> AirText(
+                                text = item.content,
+                                style = AgentWorkspaceTypography.bodySmall,
+                                color = ext.textSecondary,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                        }
                     }
                 }
 
@@ -649,21 +696,38 @@ fun AgentWorkspaceScreen(
                         AirThinking(
                             status = waitingStatusLabel(task?.currentActivitySummary.orEmpty()),
                             startedAtMillis = runStartedAtMillis,
-                            modifier = Modifier.testTag("chat_waiting_status")
+                            modifier = Modifier
+                                .animateItem(
+                                    fadeInSpec = streamFadeIn,
+                                    placementSpec = streamPlace,
+                                    fadeOutSpec = streamFadeOut
+                                )
+                                .testTag("chat_waiting_status")
                         )
                     }
                 }
             }
 
-            if (!follow && listState.canScrollForward) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !follow && listState.canScrollForward,
+                enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(150)) + scaleIn(initialScale = 0.84f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 560f)) + slideInVertically(tween(160)) { it / 2 },
+                exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(120)) + scaleOut(targetScale = 0.84f, animationSpec = tween(120)) + slideOutVertically(tween(120)) { it / 2 },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 2.dp)
+            ) {
+                val scrollInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 2.dp)
+                        .airPressScale(scrollInteraction, pressedScale = 0.92f)
                         .size(48.dp)
                         .clip(CircleShape)
                         .semantics { contentDescription = "Scroll to latest message" }
-                        .clickable(role = Role.Button) {
+                        .clickable(
+                            interactionSource = scrollInteraction,
+                            indication = LocalIndication.current,
+                            role = Role.Button
+                        ) {
                             follow = true
                             scope.launch { scrollToEnd() }
                         },
@@ -678,6 +742,30 @@ fun AgentWorkspaceScreen(
                         Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
                             AirIcon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), ext.textPrimary)
                         }
+                    }
+                }
+            }
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showCopiedToast,
+                enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(150)) + scaleIn(initialScale = 0.90f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 580f)) + slideInVertically(tween(150)) { it / 3 },
+                exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(130)) + slideOutVertically(tween(130)) { it / 3 },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+            ) {
+                AirWorkspaceSurface(
+                    shape = CircleShape,
+                    color = ext.raisedSurface,
+                    border = BorderStroke(1.dp, ext.statusSuccess.copy(alpha = 0.30f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AirIcon(Icons.Outlined.Check, null, Modifier.size(15.dp), ext.statusSuccess)
+                        AirText("Copied", style = AgentWorkspaceTypography.labelMedium, color = ext.textPrimary)
                     }
                 }
             }
@@ -749,69 +837,80 @@ fun AgentWorkspaceScreen(
             }
         }
 
-        taskApproval?.takeIf { composerMode != ComposerMode.PLAN }?.let { req ->
-            AirWorkspaceSurface(
-                shape = RoundedCornerShape(20.dp),
-                color = ext.raisedSurface,
-                border = BorderStroke(1.dp, ext.hairlineBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 920.dp)
-                    .align(Alignment.CenterHorizontally)
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .testTag("approval_request_card")
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AirIcon(Icons.Outlined.Shield, null, Modifier.size(18.dp), ext.accentBlue)
-                        Spacer(Modifier.width(8.dp))
-                        AirText(
-                            "Permission needed",
-                            style = AgentWorkspaceTypography.labelMedium,
-                            color = ext.textSecondary
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    AirText(req.title, style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
-                    if (req.message.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        AirWorkspaceSurface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = ext.insetSurface,
-                            border = BorderStroke(1.dp, ext.hairlineBorder),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            // Long commands scroll inside the card so the buttons stay visible.
+        val activeApproval = taskApproval?.takeIf { composerMode != ComposerMode.PLAN }
+        var latestApproval by remember { mutableStateOf<AgentApprovalRequest?>(null) }
+        if (activeApproval != null) latestApproval = activeApproval
+        AnimatedVisibility(
+            visible = activeApproval != null,
+            enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(180)) + expandVertically(tween(200)) + slideInVertically(tween(200)) { it / 4 },
+            exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(130)) + shrinkVertically(tween(160)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 920.dp)
+                .align(Alignment.CenterHorizontally)
+        ) {
+            latestApproval?.let { req ->
+                AirWorkspaceSurface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = ext.raisedSurface,
+                    border = BorderStroke(1.dp, ext.hairlineBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .testTag("approval_request_card")
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AirIcon(Icons.Outlined.Shield, null, Modifier.size(18.dp), ext.accentBlue)
+                            Spacer(Modifier.width(8.dp))
                             AirText(
-                                text = req.message,
-                                fontFamily = CodeFontFamily,
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                                color = ext.textPrimary,
-                                modifier = Modifier
-                                    .heightIn(max = 160.dp)
-                                    .verticalScrollable()
-                                    .padding(12.dp)
+                                "Permission needed",
+                                style = AgentWorkspaceTypography.labelMedium,
+                                color = ext.textSecondary
                             )
                         }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AirButton(
-                            label = "Deny",
-                            onClick = { onApprove(req.id, false) },
-                            style = AirButtonStyle.DANGER,
-                            modifier = Modifier.testTag("approval_deny_button")
-                        )
-                        AirButton(
-                            label = "Allow",
-                            onClick = { onApprove(req.id, true) },
-                            modifier = Modifier.testTag("approval_allow_button")
-                        )
+                        Spacer(Modifier.height(8.dp))
+                        AirText(req.title, style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
+                        if (req.message.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            AirWorkspaceSurface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = ext.insetSurface,
+                                border = BorderStroke(1.dp, ext.hairlineBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                // Long commands scroll inside the card so the buttons stay visible.
+                                AirText(
+                                    text = req.message,
+                                    fontFamily = CodeFontFamily,
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                    color = ext.textPrimary,
+                                    modifier = Modifier
+                                        .heightIn(max = 160.dp)
+                                        .verticalScrollable()
+                                        .padding(12.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AirButton(
+                                label = "Deny",
+                                onClick = { onApprove(req.id, false) },
+                                style = AirButtonStyle.DANGER,
+                                modifier = Modifier.testTag("approval_deny_button")
+                            )
+                            AirButton(
+                                label = "Allow",
+                                onClick = { onApprove(req.id, true) },
+                                modifier = Modifier.testTag("approval_allow_button")
+                            )
+                        }
                     }
                 }
             }
@@ -831,7 +930,7 @@ fun AgentWorkspaceScreen(
         AirComposer(
             value = composerText,
             onValueChange = { composerText = it },
-            modelLabel = modelName.substringAfterLast("/").take(28),
+            modelLabel = modelName.substringAfterLast("/"),
             mode = composerMode,
             onModeChange = onUpdateComposerMode,
             onApprovePlan = onApprovePlan,
@@ -1047,12 +1146,41 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             AirText("Output", style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary)
+                            var copiedOutput by remember(entry.id) { mutableStateOf(false) }
+                            val copyReducedMotion = rememberReducedMotion()
+                            LaunchedEffect(copiedOutput) {
+                                if (copiedOutput) {
+                                    delay(1500)
+                                    copiedOutput = false
+                                }
+                            }
                             AirIconButton(
-                                contentDescription = "Copy tool output",
-                                onClick = { clipboard.setText(AnnotatedString(entry.toolOutput)) },
+                                contentDescription = if (copiedOutput) "Copied tool output" else "Copy tool output",
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(entry.toolOutput))
+                                    copiedOutput = true
+                                },
                                 modifier = Modifier.size(48.dp)
                             ) {
-                                AirIcon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), ext.textSecondary)
+                                AnimatedContent(
+                                    targetState = copiedOutput,
+                                    transitionSpec = {
+                                        if (copyReducedMotion) {
+                                            fadeIn(snap()) togetherWith fadeOut(snap())
+                                        } else {
+                                            (fadeIn(tween(140)) + scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.7f, stiffness = 750f))) togetherWith
+                                                (fadeOut(tween(100)) + scaleOut(targetScale = 0.72f, animationSpec = tween(100)))
+                                        }
+                                    },
+                                    label = "tool-copy-icon"
+                                ) { copied ->
+                                    AirIcon(
+                                        imageVector = if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = if (copied) ext.statusSuccess else ext.textSecondary
+                                    )
+                                }
                             }
                         }
                         AirText(
@@ -1082,7 +1210,8 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
 private fun AssistantMessageBlock(
     entry: ChatTimelineEntity,
     canRetry: Boolean,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onCopied: () -> Unit = {}
 ) {
     val ext = LocalAirCodeColors.current
     val clipboard = LocalClipboardManager.current
@@ -1251,6 +1380,7 @@ private fun AssistantMessageBlock(
         AirAnchoredPopup(showMessageMenu, { showMessageMenu = false }, "Message actions", alignEnd = true) {
             AirPopupItem("Copy", icon = Icons.Outlined.ContentCopy) {
                 clipboard.setText(AnnotatedString(entry.content))
+                onCopied()
                 showMessageMenu = false
             }
             if (canRetry) {

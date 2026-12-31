@@ -38,4 +38,7 @@ sealed interface AirCodeRoute {
 
     @Serializable
     data class ReviewChanges(val projectId: String, val taskId: String? = null) : AirCodeRoute
+
+    @Serializable
+    data class Marketplace(val initialTab: String = "mcp") : AirCodeRoute
 }
