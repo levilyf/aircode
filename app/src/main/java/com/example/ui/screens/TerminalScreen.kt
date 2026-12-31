@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.ProjectEntity
 import com.example.ui.components.AirIconButton
+import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
 import com.example.workspace.TerminalState
@@ -110,7 +111,8 @@ private fun TerminalSurface(
         modifier = modifier
             .clip(shape)
             .background(color)
-                        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
     ) {
         content()
     }
@@ -118,13 +120,19 @@ private fun TerminalSurface(
 
 @Composable
 private fun TerminalSpinner(modifier: Modifier = Modifier, color: Color) {
-    val transition = rememberInfiniteTransition(label = "terminal-progress")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-        label = "terminal-progress-rotation"
-    )
+    val reducedMotion = rememberReducedMotion()
+    val rotation = if (reducedMotion) {
+        0f
+    } else {
+        val transition = rememberInfiniteTransition(label = "terminal-progress")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+            label = "terminal-progress-rotation"
+        )
+        animated
+    }
     androidx.compose.foundation.Canvas(modifier.semantics { contentDescription = "Executing command" }) {
         drawArc(
             color = color,
@@ -194,7 +202,7 @@ fun TerminalScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AirIconButton(contentDescription = "Back", onClick = onBack, modifier = Modifier.testTag("terminal_back_button")) {
-                AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = termText)
+                AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = termText)
             }
             Column(modifier = Modifier.weight(1f)) {
                 AirText(
@@ -209,18 +217,18 @@ fun TerminalScreen(
                         else -> project?.rootPath ?: "Ready"
                     },
                     fontFamily = CodeFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = if (terminalState.isRunning) termGreen else termMuted,
                     maxLines = 1
                 )
             }
             if (terminalState.isRunning) {
                 AirIconButton(contentDescription = "Stop process", onClick = onStopProcess, modifier = Modifier.testTag("terminal_stop_button")) {
-                    AirIcon(Icons.Rounded.Stop, contentDescription = "Stop process", tint = termRed)
+                    AirIcon(Icons.Rounded.Stop, contentDescription = null, tint = termRed)
                 }
             }
             AirIconButton(contentDescription = "Clear terminal", onClick = onClear, modifier = Modifier.testTag("terminal_clear_button")) {
-                AirIcon(Icons.Outlined.DeleteSweep, contentDescription = "Clear terminal", tint = termMuted)
+                AirIcon(Icons.Outlined.DeleteSweep, contentDescription = null, tint = termMuted)
             }
         }
 
@@ -239,16 +247,18 @@ fun TerminalScreen(
                     onClick = { commandInput = previous },
                     shape = RoundedCornerShape(12.dp),
                     color = termSurface,
-                    border = null
+                    border = BorderStroke(1.dp, termBorder)
                 ) {
-                    AirText(
-                        text = previous,
-                        fontFamily = CodeFontFamily,
-                        fontSize = 11.sp,
-                        color = termText,
-                        maxLines = 1,
-                        modifier = Modifier.widthIn(max = 200.dp).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        AirText(
+                            text = previous,
+                            fontFamily = CodeFontFamily,
+                            fontSize = 12.sp,
+                            color = termText,
+                            maxLines = 1,
+                            modifier = Modifier.widthIn(max = 200.dp)
+                        )
+                    }
                 }
             }
             listOf("ls -la", "pwd", "find . -maxdepth 2", "uname -a").forEach { preset ->
@@ -256,15 +266,16 @@ fun TerminalScreen(
                     onClick = { run(preset) },
                     shape = RoundedCornerShape(12.dp),
                     color = termSurface,
-                    border = null
+                    border = BorderStroke(1.dp, termBorder)
                 ) {
-                    AirText(
-                        text = preset,
-                        fontFamily = CodeFontFamily,
-                        fontSize = 11.sp,
-                        color = termMuted,
-                        modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        AirText(
+                            text = preset,
+                            fontFamily = CodeFontFamily,
+                            fontSize = 12.sp,
+                            color = termMuted
+                        )
+                    }
                 }
             }
         }
@@ -315,7 +326,7 @@ fun TerminalScreen(
                         ) {
                             TerminalSpinner(Modifier.size(12.dp), termGreen)
                             Spacer(modifier = Modifier.width(8.dp))
-                            AirText("Executing...", fontFamily = CodeFontFamily, fontSize = 11.sp, color = termMuted)
+                            AirText("Executing...", fontFamily = CodeFontFamily, fontSize = 12.sp, color = termMuted)
                         }
                     }
                 }
@@ -376,15 +387,16 @@ fun TerminalScreen(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
+                val canRun = commandInput.isNotBlank()
                 TerminalSurface(
                     onClick = {
-                        if (commandInput.isNotBlank()) {
+                        if (canRun) {
                             run(commandInput)
                             commandInput = ""
                         }
                     },
                     shape = CircleShape,
-                    color = if (commandInput.isNotBlank()) LocalAirCodeColors.current.accent else LocalAirCodeColors.current.fill,
+                    color = if (canRun) LocalAirCodeColors.current.accent else LocalAirCodeColors.current.fill,
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("terminal_run_button")
@@ -393,7 +405,7 @@ fun TerminalScreen(
                         AirIcon(
                             imageVector = Icons.Rounded.ArrowUpward,
                             contentDescription = "Run command",
-                            tint = Color.White,
+                            tint = if (canRun) LocalAirCodeColors.current.onAccent else termMuted,
                             modifier = Modifier.size(18.dp)
                         )
                     }

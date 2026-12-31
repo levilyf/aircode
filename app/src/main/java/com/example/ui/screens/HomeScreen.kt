@@ -7,11 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 
 import androidx.compose.foundation.background
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
@@ -22,7 +17,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +45,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Person
@@ -188,10 +183,13 @@ fun HomeScreen(
                         AirPopupItem("Add or clone a project") { workspaceSheet = false; onOpenProjects() }
                     }
                 }
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = { filterSheet = true }),
+                    contentAlignment = Alignment.Center
+                ) {
                     Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(ext.fill)
-                            .clickable(role = Role.Button, onClick = { filterSheet = true }),
+                        Modifier.size(36.dp).clip(CircleShape).background(ext.fill),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(painter = rememberVectorPainter(Icons.Outlined.FilterList), contentDescription = "Filter conversations", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(ext.text))
@@ -355,15 +353,29 @@ fun HomeScreen(
             title = "Rename conversation",
             onDismiss = { taskToRename = null },
             content = {
-                BasicTextField(
-                    value = renameTitle,
-                    onValueChange = { renameTitle = it },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    textStyle = TextStyle(color = ext.textPrimary, fontSize = AirCodeType.body.fontSize),
-                    cursorBrush = SolidColor(ext.accentBlue),
-                    modifier = Modifier.fillMaxWidth().padding(12.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(AirCodeCorners.small))
+                        .background(ext.insetSurface)
+                        .border(1.dp, ext.hairlineBorder, RoundedCornerShape(AirCodeCorners.small))
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (renameTitle.isEmpty()) {
+                        AirText("Conversation title", color = ext.textSecondary, style = AirCodeType.body)
+                    }
+                    BasicTextField(
+                        value = renameTitle,
+                        onValueChange = { renameTitle = it },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        textStyle = AirCodeType.body.copy(color = ext.textPrimary),
+                        cursorBrush = SolidColor(ext.accentBlue),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmLabel = "Save",
             onConfirm = {
@@ -429,9 +441,10 @@ private fun HomeDataStateContent(
 private fun AirSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
     val colors = LocalAirCodeColors.current
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(AirCodeCorners.card))
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(AirCodeCorners.card))
             .background(colors.insetSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(AirCodeCorners.card))
-            .padding(horizontal = AirCodeSpace.x3, vertical = AirCodeSpace.x3),
+            .padding(start = AirCodeSpace.x3, end = if (value.isNotEmpty()) 0.dp else AirCodeSpace.x3),
         verticalAlignment = Alignment.CenterVertically
     ) {
         BasicTextField(
@@ -439,13 +452,23 @@ private fun AirSearchField(value: String, onValueChange: (String) -> Unit, place
             onValueChange = onValueChange,
             singleLine = true,
             cursorBrush = SolidColor(colors.accentBlue),
-            textStyle = androidx.compose.ui.text.TextStyle(color = colors.textPrimary, fontSize = AirCodeType.body.fontSize),
-            modifier = Modifier.weight(1f),
+            textStyle = AirCodeType.body.copy(color = colors.textPrimary),
+            modifier = Modifier.weight(1f).padding(vertical = AirCodeSpace.x3),
             decorationBox = { inner ->
-                if (value.isEmpty()) AirText(placeholder, color = colors.textSecondary, fontSize = AirCodeType.body.fontSize)
+                if (value.isEmpty()) AirText(placeholder, color = colors.textSecondary, style = AirCodeType.body)
                 inner()
             }
         )
+        if (value.isNotEmpty()) {
+            AirIconButton(contentDescription = "Clear search", onClick = { onValueChange("") }) {
+                Image(
+                    painter = rememberVectorPainter(Icons.Outlined.Close),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    colorFilter = ColorFilter.tint(colors.textSecondary)
+                )
+            }
+        }
     }
 }
 
@@ -463,25 +486,12 @@ private fun HomeSectionLabel(label: String) {
 @Composable
 private fun RunningIndicator() {
     val colors = LocalAirCodeColors.current
-    val transition = rememberInfiniteTransition(label = "home-running-indicator")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(animation = tween(900, easing = LinearEasing)),
-        label = "rotation"
+    AirLoadingIndicator(
+        color = colors.accent,
+        size = 14.dp,
+        strokeWidth = 2.dp,
+        contentDescription = "Running"
     )
-    androidx.compose.foundation.Canvas(Modifier.size(14.dp).rotate(rotation)) {
-        drawArc(
-            colors.accent,
-            -90f,
-            260f,
-            false,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                width = 2.dp.toPx(),
-                cap = androidx.compose.ui.graphics.StrokeCap.Round
-            )
-        )
-    }
 }
 
 @Composable
@@ -496,55 +506,71 @@ private fun ConversationRow(
 ) {
     val ext = LocalAirCodeColors.current
     var menu by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(60.dp)
-                .combinedClickable(
-                    role = Role.Button,
-                    onClick = onClick,
-                    onLongClick = { menu = true }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .clip(RoundedCornerShape(AirCodeCorners.small))
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = { menu = true }
+            )
+            .padding(start = 4.dp)
+            .testTag("task_row_${task.id}"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+            AirText(task.title, color = ext.textPrimary, style = AirCodeType.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painter = rememberVectorPainter(Icons.Outlined.Folder),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    colorFilter = ColorFilter.tint(ext.textSecondary)
                 )
-                .padding(horizontal = 4.dp)
-                .testTag("task_row_${task.id}"),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                AirText(task.title, color = ext.textPrimary, style = AirCodeType.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = rememberVectorPainter(Icons.Outlined.Folder),
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        colorFilter = ColorFilter.tint(ext.textSecondary)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    AirText(
-                        projectName,
-                        style = AirCodeType.secondary.copy(color = ext.textSecondary),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            when (task.status) {
-                TaskStatus.RUNNING -> RunningIndicator()
-                TaskStatus.WAITING_APPROVAL -> Box(Modifier.size(8.dp).clip(CircleShape).background(ext.accent))
-                else -> AirText(
-                    formatRelativeTime(task.updatedAt),
+                Spacer(Modifier.width(6.dp))
+                AirText(
+                    projectName,
                     style = AirCodeType.secondary.copy(color = ext.textSecondary),
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        AirAnchoredPopup(menu, { menu = false }, "Conversation actions", alignEnd = true, maxHeight = 240.dp) {
-            AirPopupItem("Rename") { menu = false; onRename() }
-            AirPopupItem(if (task.isPinned) "Unpin" else "Pin") { menu = false; onTogglePin() }
-            AirPopupItem("Archive") { menu = false; onArchive() }
-            AirPopupItem("Delete", icon = Icons.Outlined.Delete, destructive = true) { menu = false; onDelete() }
+        Spacer(Modifier.width(8.dp))
+        when (task.status) {
+            TaskStatus.RUNNING -> RunningIndicator()
+            TaskStatus.WAITING_APPROVAL -> AirText(
+                "Needs you",
+                style = AirCodeType.secondary.copy(color = ext.statusWarning, fontWeight = FontWeight.Medium),
+                maxLines = 1
+            )
+            else -> AirText(
+                formatRelativeTime(task.updatedAt),
+                style = AirCodeType.secondary.copy(color = ext.textSecondary),
+                maxLines = 1
+            )
+        }
+        Box {
+            AirIconButton(
+                contentDescription = "Conversation actions for ${task.title}",
+                onClick = { menu = true }
+            ) {
+                Image(
+                    painter = rememberVectorPainter(Icons.Outlined.MoreVert),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    colorFilter = ColorFilter.tint(ext.textSecondary)
+                )
+            }
+            AirAnchoredPopup(menu, { menu = false }, "Conversation actions", alignEnd = true, maxHeight = 240.dp) {
+                AirPopupItem("Rename") { menu = false; onRename() }
+                AirPopupItem(if (task.isPinned) "Unpin" else "Pin") { menu = false; onTogglePin() }
+                AirPopupItem("Archive") { menu = false; onArchive() }
+                AirPopupItem("Delete", icon = Icons.Outlined.Delete, destructive = true) { menu = false; onDelete() }
+            }
         }
     }
 }

@@ -52,6 +52,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
@@ -93,7 +95,7 @@ private object SettingsTypography {
     val bodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
     val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
     val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
-    val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+    val labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
 }
 
 @Composable
@@ -143,8 +145,10 @@ private fun AirChoiceChip(label: String, selected: Boolean, onClick: () -> Unit,
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(if (selected) ext.accentBlueTint else ext.subtleSurface, RoundedCornerShape(14.dp))
             .border(1.dp, if (selected) ext.accentBlue.copy(alpha = 0.3f) else ext.hairlineBorder, RoundedCornerShape(14.dp))
+            .semantics { this.selected = selected }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
@@ -272,7 +276,7 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AirIconButton(contentDescription = "Back", onClick = { if (category != null) category = null else backDispatcher?.onBackPressed() }) {
-                AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = ext.textPrimary)
+                AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = ext.textPrimary)
             }
             AirText(
                 category?.title ?: "Settings",
@@ -492,7 +496,7 @@ fun SettingsScreen(
             Column(modifier = Modifier.fillMaxSize().background(ext.canvas).statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).align(Alignment.CenterHorizontally).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     AirIconButton(contentDescription = "Back to models", onClick = { editingProviderId = null }) {
-                        AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = ext.textPrimary)
+                        AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = ext.textPrimary)
                     }
                     Column(Modifier.weight(1f)) {
                         AirText(provider.displayName, style = SettingsTypography.titleMedium, color = ext.textPrimary)
@@ -509,7 +513,16 @@ fun SettingsScreen(
                         style = SettingsTypography.labelMedium,
                         color = ext.textSecondary
                     )
-                    Row(modifier = Modifier.fillMaxWidth().background(ext.insetSurface, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ext.insetSurface, RoundedCornerShape(12.dp))
+                            .border(1.dp, ext.hairlineBorder, RoundedCornerShape(12.dp))
+                            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         BasicTextField(
                             value = apiKey,
                             onValueChange = { apiKey = it; testMessage = null },
@@ -656,7 +669,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     AirIconButton(contentDescription = "Back to settings", onClick = { showLicenses = false }) {
-                        AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = ext.textPrimary)
+                        AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = ext.textPrimary)
                     }
                     AirText("Open-source licences", style = SettingsTypography.titleLarge, color = ext.textPrimary)
                 }

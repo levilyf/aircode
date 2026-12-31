@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.Arrangement
@@ -17,10 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AirCodeType
 import com.example.ui.theme.LocalAirCodeColors
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -58,12 +58,7 @@ fun AirThinking(
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
-    val context = LocalContext.current
-    val motionReduced = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) <= 0f
-        }.getOrDefault(false)
-    }
+    val motionReduced = rememberReducedMotion()
     var elapsedMillis by remember(startedAtMillis) { mutableLongStateOf(0L) }
     LaunchedEffect(startedAtMillis) {
         while (true) {
@@ -78,9 +73,12 @@ fun AirThinking(
         }
     }
     val t = if (motionReduced) 0f else (frameMillis % 1_000_000L) / 1000f
+    val path = remember { Path() }
 
     Row(
-        modifier = modifier,
+        modifier = modifier.semantics(mergeDescendants = true) {
+            liveRegion = LiveRegionMode.Polite
+        },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
@@ -94,7 +92,7 @@ fun AirThinking(
             val c = cos(rotation)
             val s = sin(rotation)
             val scale = size.minDimension / 48f
-            val path = Path()
+            path.reset()
             for (j in 0 until POINTS) {
                 val x = from[j].x + (to[j].x - from[j].x) * eased
                 val y = from[j].y + (to[j].y - from[j].y) * eased
@@ -108,7 +106,7 @@ fun AirThinking(
         val elapsed = elapsedSecondsText(elapsedMillis)?.let { " · $it" } ?: ""
         BasicText(
             text = status + elapsed,
-            style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = ext.textSecondary)
+            style = AirCodeType.body.copy(color = ext.textSecondary)
         )
     }
 }

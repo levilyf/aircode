@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +41,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
@@ -75,7 +78,7 @@ private object ReviewTypography {
     val bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
     val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
     val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
-    val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+    val labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
 }
 
 @Composable
@@ -106,7 +109,8 @@ private fun DiffSurface(
         modifier = modifier
             .clip(shape)
             .background(color)
-                        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
     ) {
         content()
     }
@@ -152,7 +156,7 @@ fun ReviewChangesScreen(
                     Box(contentAlignment = Alignment.Center) {
                         AirIcon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = null,
                             tint = ext.textPrimary,
                             modifier = Modifier.size(20.dp)
                         )
@@ -167,7 +171,7 @@ fun ReviewChangesScreen(
                 modifier = Modifier.weight(1f)
             )
             AirIconButton(contentDescription = "Refresh diffs", onClick = onRefresh, modifier = Modifier.testTag("review_refresh_button")) {
-                AirIcon(Icons.Outlined.Refresh, contentDescription = "Refresh diffs", tint = ext.textPrimary)
+                AirIcon(Icons.Outlined.Refresh, contentDescription = null, tint = ext.textPrimary)
             }
         }
 
@@ -315,6 +319,7 @@ fun ReviewChangesScreen(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .then(if (canCommit) Modifier.clickable(role = Role.Button) {
                         onCommit(commitMessage.trim())
                         commitMessage = ""
@@ -328,7 +333,7 @@ fun ReviewChangesScreen(
                     AirText(
                         text = "Commit",
                         style = ReviewTypography.titleMedium,
-                        color = if (canCommit) Color.White else ext.textSecondary
+                        color = if (canCommit) ext.onAccent else ext.textSecondary
                     )
                 }
             }
@@ -355,7 +360,11 @@ private fun ExpandableFileDiffCard(
     ) {
         Column {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+                    .clickable(role = Role.Button) { expanded = !expanded }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -410,7 +419,7 @@ private fun ExpandableFileDiffCard(
                 Spacer(modifier = Modifier.width(4.dp))
                 AirIcon(
                     imageVector = if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = "Toggle diff",
+                    contentDescription = null,
                     tint = ext.textSecondary,
                     modifier = Modifier.size(18.dp)
                 )
@@ -454,7 +463,7 @@ private fun ExpandableFileDiffCard(
                                         text = lineNumStr.padStart(4),
                                         fontFamily = CodeFontFamily,
                                         fontSize = 11.sp,
-                                        color = ext.textSecondary.copy(alpha = 0.7f),
+                                        color = ext.textSecondary,
                                         modifier = Modifier.width(34.dp)
                                     )
                                     AirText(
@@ -477,17 +486,25 @@ private fun ExpandableFileDiffCard(
                     }
 
                     if (diff.lines.size > limit) {
-                        AirText(
-                            text = "Show more (${diff.lines.size - limit} lines left)",
-                            color = ext.accentBlue,
-                            modifier = Modifier.fillMaxWidth().clickable { limit += 250 }.padding(16.dp)
-                        )
+                        Box(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .clickable(role = Role.Button) { limit += 250 }
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            AirText(
+                                text = "Show more (${diff.lines.size - limit} lines left)",
+                                color = ext.accentBlue,
+                                style = ReviewTypography.bodyMedium
+                            )
+                        }
                     }
 
                     if (diff.changeType != "DELETED") {
                         AirDivider()
                         Row(
-                            modifier = Modifier.fillMaxWidth().clickable(onClick = onViewFile)
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .clickable(role = Role.Button, onClick = onViewFile)
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                                 .testTag("view_file_${diff.relativePath}"),
                             verticalAlignment = Alignment.CenterVertically

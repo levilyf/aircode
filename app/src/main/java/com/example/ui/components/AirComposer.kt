@@ -58,12 +58,16 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.security.ComposerMode
+import com.example.ui.theme.AirCodeType
 import com.example.ui.theme.LocalAirCodeColors
 
 enum class AirComposerAction(val label: String) {
@@ -152,15 +156,29 @@ fun AirComposer(
             Row(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                     .background(colors.subtleSurface).border(1.dp, colors.hairlineBorder, RoundedCornerShape(12.dp))
-                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
+                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    BasicText("Queued", style = TextStyle(color = colors.accentBlue, fontSize = 10.sp, fontWeight = FontWeight.SemiBold))
-                    BasicText(item.text, style = TextStyle(color = colors.textPrimary, fontSize = 12.sp, lineHeight = 16.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText("Queued", style = AirCodeType.secondary.copy(color = colors.accentBlue, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold))
+                    BasicText(item.text, style = AirCodeType.secondary.copy(color = colors.textPrimary), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                BasicText("Edit", modifier = Modifier.clickable { onEditQueued(item) }.padding(8.dp), style = TextStyle(color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium))
-                Image(painter = rememberVectorPainter(Icons.Outlined.Close), contentDescription = "Remove queued message", modifier = Modifier.size(36.dp).clip(CircleShape).clickable { onDeleteQueued(item) }.padding(9.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
+                Box(
+                    modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Button) { onEditQueued(item) }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BasicText("Edit", style = AirCodeType.secondary.copy(color = colors.textPrimary, fontWeight = FontWeight.Medium))
+                }
+                Box(
+                    modifier = Modifier.size(48.dp).clip(CircleShape)
+                        .semantics { contentDescription = "Remove queued message" }
+                        .clickable(role = Role.Button) { onDeleteQueued(item) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(painter = rememberVectorPainter(Icons.Outlined.Close), contentDescription = null, modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
+                }
             }
         }
 
@@ -172,7 +190,7 @@ fun AirComposer(
             ) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(colors.accentBlue))
                 Spacer(Modifier.width(8.dp))
-                BasicText(statusText, style = TextStyle(color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium))
+                BasicText(statusText, style = TextStyle(color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium))
             }
         }
 
@@ -184,12 +202,12 @@ fun AirComposer(
             ) {
                 suggestions.take(8).forEach { suggestion ->
                     Column(
-                        modifier = Modifier.fillMaxWidth().clickable { onSuggestionClick(suggestion) }
+                        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { onSuggestionClick(suggestion) }
                             .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        BasicText(suggestion.value, style = TextStyle(color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium))
-                        BasicText(suggestion.description, style = TextStyle(color = colors.textSecondary, fontSize = 11.sp))
+                        BasicText(suggestion.value, style = AirCodeType.secondary.copy(color = colors.textPrimary, fontWeight = FontWeight.Medium))
+                        BasicText(suggestion.description, style = TextStyle(color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp))
                     }
                 }
             }
@@ -239,13 +257,13 @@ fun AirComposer(
                         value = modelQuery,
                         onValueChange = { modelQuery = it },
                         singleLine = true,
-                        textStyle = TextStyle(color = colors.textPrimary, fontSize = 13.sp),
+                        textStyle = AirCodeType.secondary.copy(color = colors.textPrimary),
                         cursorBrush = SolidColor(colors.accentBlue),
                         modifier = Modifier.fillMaxWidth().focusRequester(modelSearchFocusRequester).clip(RoundedCornerShape(12.dp))
                             .background(colors.subtleSurface).padding(horizontal = 12.dp, vertical = 13.dp),
                         decorationBox = { inner ->
                             Box {
-                                if (modelQuery.isBlank()) BasicText("Search providers or models", style = TextStyle(color = colors.textSecondary, fontSize = 13.sp))
+                                if (modelQuery.isBlank()) BasicText("Search providers or models", style = AirCodeType.secondary.copy(color = colors.textSecondary))
                                 inner()
                             }
                         }
@@ -255,7 +273,7 @@ fun AirComposer(
                             it.modelId.contains(modelQuery, true) || it.fullName.contains(modelQuery, true)
                     }.groupBy { it.providerId }
                     filtered.forEach { (_, options) ->
-                        BasicText(options.first().providerName, modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp), style = TextStyle(color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
+                        BasicText(options.first().providerName, modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp), style = TextStyle(color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold))
                         options.forEach { option ->
                             AirPopupItem(option.fullName, selected = option.providerId == selectedProviderId && option.modelId == selectedModelId) {
                                 onSelectModel(option.providerId, option.modelId)
@@ -263,7 +281,7 @@ fun AirComposer(
                             }
                         }
                     }
-                    if (filtered.isEmpty()) BasicText("No matching providers or models.", modifier = Modifier.padding(12.dp), style = TextStyle(color = colors.textSecondary, fontSize = 12.sp))
+                    if (filtered.isEmpty()) BasicText("No matching providers or models.", modifier = Modifier.padding(12.dp), style = TextStyle(color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp))
                     AirPopupItem("Configure providers and models") { showModels = false; onOpenModelSettings() }
                 }
             }
@@ -279,17 +297,29 @@ fun AirComposer(
         ) {
             if (attachmentLabels.isNotEmpty()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     attachmentLabels.forEachIndexed { index, label ->
                         Row(
-                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(colors.accentBlueTint)
-                                .padding(start = 9.dp, end = 3.dp, top = 4.dp, bottom = 4.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            BasicText(label, modifier = Modifier.widthIn(max = 150.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = colors.textPrimary, fontSize = 11.sp))
-                            Image(painter = rememberVectorPainter(Icons.Outlined.Close), contentDescription = "Remove attachment", modifier = Modifier.size(32.dp).clip(CircleShape).clickable { onRemoveAttachment(index) }.padding(8.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
+                            Row(
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(colors.accentBlueTint)
+                                    .padding(start = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BasicText(label, modifier = Modifier.widthIn(max = 150.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = colors.textPrimary, fontSize = 12.sp, lineHeight = 16.sp))
+                                Box(
+                                    modifier = Modifier.size(48.dp).clip(CircleShape)
+                                        .semantics { contentDescription = "Remove attachment $label" }
+                                        .clickable(role = Role.Button) { onRemoveAttachment(index) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(painter = rememberVectorPainter(Icons.Outlined.Close), contentDescription = null, modifier = Modifier.size(16.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
+                                }
+                            }
                         }
                     }
                 }
@@ -303,7 +333,7 @@ fun AirComposer(
                 Box {
                     ComposerIconButton("Add", onClick = { showActions = true }, modifier = Modifier.testTag("air_composer_add")) {
                         Box(Modifier.size(36.dp).clip(CircleShape).background(colors.fill), contentAlignment = Alignment.Center) {
-                            Image(painter = rememberVectorPainter(Icons.Rounded.Add), contentDescription = "Add", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(colors.text))
+                            Image(painter = rememberVectorPainter(Icons.Rounded.Add), contentDescription = null, modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(colors.text))
                         }
                     }
                     AirAnchoredPopup(showActions, { showActions = false }, "Add to message", maxHeight = 300.dp, preferAbove = true) {
@@ -316,7 +346,7 @@ fun AirComposer(
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
-                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 15.sp, lineHeight = 22.sp),
+                    textStyle = AirCodeType.body.copy(color = colors.textPrimary),
                     cursorBrush = SolidColor(colors.accentBlue),
                     keyboardOptions = KeyboardOptions.Default,
                     singleLine = false,
@@ -341,19 +371,21 @@ fun AirComposer(
                     }
                     val modeTint = if (mode == ComposerMode.AUTO) colors.statusWarning else colors.textSecondary
                     Box(
-                        Modifier.size(48.dp).clip(CircleShape).clickable {
-                            confirmAuto = false
-                            showModes = true
-                        }.testTag("air_composer_mode"),
+                        Modifier.size(48.dp).clip(CircleShape)
+                            .semantics { contentDescription = mode.label }
+                            .clickable(role = Role.Button) {
+                                confirmAuto = false
+                                showModes = true
+                            }.testTag("air_composer_mode"),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(Modifier.size(36.dp).clip(CircleShape).background(colors.fill), contentAlignment = Alignment.Center) {
-                            Image(painter = rememberVectorPainter(modeIcon), contentDescription = mode.label, modifier = Modifier.size(24.dp), colorFilter = ColorFilter.tint(modeTint))
+                            Image(painter = rememberVectorPainter(modeIcon), contentDescription = null, modifier = Modifier.size(22.dp), colorFilter = ColorFilter.tint(modeTint))
                         }
                     }
                     AirAnchoredPopup(showModes, { showModes = false; confirmAuto = false }, if (confirmAuto) "Confirm Auto mode" else "Agent mode", maxHeight = 360.dp, preferAbove = true) {
                         if (confirmAuto) {
-                            BasicText("Auto mode can run tools without asking for approval.", modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = TextStyle(color = colors.textSecondary, fontSize = 12.sp, lineHeight = 17.sp))
+                            BasicText("Auto mode can run tools without asking for approval.", modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = AirCodeType.secondary.copy(color = colors.textSecondary))
                             AirPopupItem("Cancel") { confirmAuto = false }
                             AirPopupItem("Enable Auto") { confirmAuto = false; showModes = false; onModeChange(ComposerMode.AUTO) }
                         } else {
@@ -377,8 +409,9 @@ fun AirComposer(
                     },
                     modifier = Modifier.testTag("air_composer_send")
                 ) {
+                    val stopForeground = if (colors.isDark) colors.onAccent else Color.White
                     Box(Modifier.size(36.dp).clip(CircleShape).background(if (running && !canSend) colors.statusDanger else if (canSend) colors.accentBlue else colors.fill), contentAlignment = Alignment.Center) {
-                        Image(painter = rememberVectorPainter(if (running && !canSend) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward), contentDescription = if (running && !canSend) "Stop" else "Send", modifier = Modifier.size(19.dp), colorFilter = ColorFilter.tint(if (running && !canSend) Color.White else if (canSend) colors.onAccent else colors.textSecondary))
+                        Image(painter = rememberVectorPainter(if (running && !canSend) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward), contentDescription = null, modifier = Modifier.size(19.dp), colorFilter = ColorFilter.tint(if (running && !canSend) stopForeground else if (canSend) colors.onAccent else colors.textSecondary))
                     }
                 }
             }
@@ -395,11 +428,15 @@ private fun SelectorChip(
     readOnly: Boolean
 ) {
     val colors = LocalAirCodeColors.current
-    Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.fillMaxWidth().height(48.dp)
+            .clip(CircleShape)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(32.dp).clip(CircleShape)
                 .background(colors.fill)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -407,7 +444,7 @@ private fun SelectorChip(
             if (icon != null) {
                 Image(painter = rememberVectorPainter(icon), contentDescription = null, modifier = Modifier.size(16.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
             }
-            BasicText(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = colors.text, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium))
+            BasicText(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = AirCodeType.secondary.copy(color = colors.text, fontWeight = FontWeight.Medium))
             if (!readOnly) Image(painter = rememberVectorPainter(Icons.Outlined.KeyboardArrowDown), contentDescription = null, modifier = Modifier.size(16.dp), colorFilter = ColorFilter.tint(colors.textSecondary))
         }
     }
@@ -416,7 +453,9 @@ private fun SelectorChip(
 @Composable
 private fun ComposerIconButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
-        modifier = modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick),
+        modifier = modifier.size(48.dp).clip(CircleShape)
+            .semantics { contentDescription = label }
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) { content() }
 }

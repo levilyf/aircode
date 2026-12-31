@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import com.example.ui.components.AirText
 import android.net.Uri
-import android.provider.Settings
 import android.provider.OpenableColumns
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -103,6 +102,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -137,6 +137,7 @@ import com.example.ui.components.AirThinking
 import com.example.ui.components.AirButton
 import com.example.ui.components.AirIconButton
 import com.example.ui.components.AirButtonStyle
+import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
 import com.example.workspace.WorkspaceDiffReport
@@ -156,10 +157,10 @@ import java.io.InputStreamReader
 
 private object AgentWorkspaceTypography {
     val titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-    val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
+    val bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
     val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
-    val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
-    val bodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 22.sp)
+    val labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+    val bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 22.sp)
     val bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
     val labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
 }
@@ -192,7 +193,8 @@ private fun AirWorkspaceSurface(
         modifier = modifier
             .clip(shape)
             .background(color)
-                        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
     ) {
         content()
     }
@@ -200,14 +202,9 @@ private fun AirWorkspaceSurface(
 
 @Composable
 private fun AirSpinner(modifier: Modifier = Modifier, color: Color) {
-    val context = LocalContext.current
-    val motionReduced = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) <= 0f
-        }.getOrDefault(false)
-    }
-    val transition = rememberInfiniteTransition(label = "tool-progress")
+    val motionReduced = rememberReducedMotion()
     val rotation = if (motionReduced) 0f else {
+        val transition = rememberInfiniteTransition(label = "tool-progress")
         val animated by transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
@@ -659,18 +656,28 @@ fun AgentWorkspaceScreen(
             }
 
             if (!follow && listState.canScrollForward) {
-                AirWorkspaceSurface(
-                    onClick = {
-                        follow = true
-                        scope.launch { scrollToEnd() }
-                    },
-                    shape = CircleShape,
-                    color = ext.raisedSurface,
-                    border = BorderStroke(1.dp, ext.hairlineBorder),
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(36.dp)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 2.dp)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = "Scroll to latest message" }
+                        .clickable(role = Role.Button) {
+                            follow = true
+                            scope.launch { scrollToEnd() }
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                        AirIcon(Icons.Rounded.KeyboardArrowDown, "Latest", Modifier.size(18.dp), ext.textPrimary)
+                    AirWorkspaceSurface(
+                        shape = CircleShape,
+                        color = ext.raisedSurface,
+                        border = BorderStroke(1.dp, ext.hairlineBorder),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                            AirIcon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp), ext.textPrimary)
+                        }
                     }
                 }
             }
@@ -894,10 +901,12 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>) {
             onClick = { choice = !expanded },
             shape = RoundedCornerShape(10.dp),
             color = Color.Transparent,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics {
+                stateDescription = if (expanded) "Expanded" else "Collapsed"
+            }
         ) {
             Row(
-                modifier = Modifier.heightIn(min = 40.dp).padding(horizontal = 4.dp),
+                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (running) AirSpinner(Modifier.size(14.dp), ext.accentBlue)
@@ -962,7 +971,8 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .clickable { expanded = !expanded }
+                .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+                .clickable(role = Role.Button) { expanded = !expanded }
                 .heightIn(min = 48.dp)
                 .padding(horizontal = 8.dp)
                 .testTag("tool_row_${entry.id}"),
@@ -1000,7 +1010,7 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
             Spacer(Modifier.width(4.dp))
             AirIcon(
                 imageVector = if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = if (expanded) "Collapse tool details" else "Expand tool details",
+                contentDescription = null,
                 tint = ext.textSecondary,
                 modifier = Modifier.size(16.dp)
             )
@@ -1177,15 +1187,24 @@ private fun AssistantMessageBlock(
         )
     ) {
         if (entry.thinking.isNotBlank()) {
-            AirText(
-                text = if (showThinking) "Thought process  ˅" else "Thought process  ›",
-                style = AgentWorkspaceTypography.labelMedium,
-                color = ext.textSecondary,
+            Box(
                 modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .semantics {
+                        contentDescription = if (showThinking) "Hide thought process" else "Show thought process"
+                        stateDescription = if (showThinking) "Expanded" else "Collapsed"
+                    }
                     .clickable(role = Role.Button) { showThinking = !showThinking }
-                    .semantics { contentDescription = if (showThinking) "Hide thought process" else "Show thought process" }
-                    .padding(vertical = 5.dp)
-            )
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                AirText(
+                    text = if (showThinking) "Thought process  ˅" else "Thought process  ›",
+                    style = AgentWorkspaceTypography.labelMedium,
+                    color = ext.textSecondary
+                )
+            }
             AnimatedVisibility(visible = showThinking) {
                 AirWorkspaceSurface(
                     shape = RoundedCornerShape(12.dp),

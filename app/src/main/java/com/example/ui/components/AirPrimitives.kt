@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -15,7 +19,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -23,6 +30,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
@@ -59,6 +67,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -76,22 +86,55 @@ import com.example.ui.theme.LocalAirCodeColors
  * behaviour, dimensions and states remain owned by Air Design.
  */
 
+@Composable
+fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    fun readScale(): Boolean = runCatching {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) <= 0f
+    }.getOrDefault(false)
+
+    var reduced by remember(context) { mutableStateOf(readScale()) }
+    DisposableEffect(context) {
+        val resolver = context.contentResolver
+        val uri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                reduced = readScale()
+            }
+        }
+        runCatching { resolver.registerContentObserver(uri, false, observer) }
+        onDispose { runCatching { resolver.unregisterContentObserver(observer) } }
+    }
+    return reduced
+}
 
 @Composable
 fun AirLoadingIndicator(
     modifier: Modifier = Modifier,
     color: Color,
     size: androidx.compose.ui.unit.Dp = 24.dp,
-    strokeWidth: androidx.compose.ui.unit.Dp = 2.dp
+    strokeWidth: androidx.compose.ui.unit.Dp = 2.dp,
+    contentDescription: String? = "Loading"
 ) {
-    val transition = rememberInfiniteTransition(label = "air-loading")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-        label = "air-loading-rotation"
-    )
-    Canvas(modifier.size(size).graphicsLayer { rotationZ = rotation }) {
+    val reducedMotion = rememberReducedMotion()
+    val rotation = if (reducedMotion) {
+        0f
+    } else {
+        val transition = rememberInfiniteTransition(label = "air-loading")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+            label = "air-loading-rotation"
+        )
+        animated
+    }
+    val semanticsModifier = if (contentDescription != null) {
+        modifier.semantics { this.contentDescription = contentDescription }
+    } else {
+        modifier
+    }
+    Canvas(semanticsModifier.size(size).graphicsLayer { rotationZ = rotation }) {
         drawArc(
             color = color,
             startAngle = 35f,
@@ -183,10 +226,17 @@ fun AirAnchoredPopup(
     val imeBottom = with(density) { imeBottomPx.toDp() }
     val usableHeight = (configuration.screenHeightDp.dp - imeBottom - 32.dp).coerceAtLeast(120.dp)
     val popupMaxHeight = minOf(maxHeight, usableHeight * 0.6f)
-    var entered by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { entered = true }
-    val scale by animateFloatAsState(if (entered) 1f else 0.96f, animationSpec = tween(150), label = "air-popup-scale")
-    val alpha by animateFloatAsState(if (entered) 1f else 0f, animationSpec = tween(150), label = "air-popup-alpha")
+    val reducedMotion = rememberReducedMotion()
+    var entered by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(reducedMotion) }
+    androidx.compose.runtime.LaunchedEffect(reducedMotion) { entered = true }
+    val scale = if (reducedMotion) 1f else {
+        val animated by animateFloatAsState(if (entered) 1f else 0.96f, animationSpec = tween(150), label = "air-popup-scale")
+        animated
+    }
+    val alpha = if (reducedMotion) 1f else {
+        val animated by animateFloatAsState(if (entered) 1f else 0f, animationSpec = tween(150), label = "air-popup-alpha")
+        animated
+    }
     Popup(
         popupPositionProvider = androidx.compose.runtime.remember(density, alignEnd, imeBottomPx, preferAbove) {
             AirPopupPositionProvider(with(density) { 8.dp.roundToPx() }, alignEnd, imeBottomPx, preferAbove)
@@ -196,6 +246,7 @@ fun AirAnchoredPopup(
     ) {
         Box(
             modifier = modifier
+                .semantics { if (title.isNotBlank()) paneTitle = title }
                 .widthIn(min = width, max = minOf(width, screenWidth - 24.dp))
                 .heightIn(max = popupMaxHeight)
                 .graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
@@ -225,6 +276,7 @@ fun AirPopupItem(
     Box(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .clip(RoundedCornerShape(10.dp))
+            .semantics { this.selected = selected }
             .clickable(role = Role.Button) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -246,8 +298,8 @@ fun AirPopupItem(
             androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            BasicText(label, style = TextStyle(color = if (destructive) colors.statusDanger else colors.textPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium))
-            if (description != null) BasicText(description, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle(color = colors.textSecondary, fontSize = 13.sp, lineHeight = 18.sp))
+            BasicText(label, style = AirCodeType.rowTitle.copy(color = if (destructive) colors.statusDanger else colors.textPrimary))
+            if (description != null) BasicText(description, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = AirCodeType.secondary.copy(color = colors.textSecondary))
         }
         if (selected) {
             Image(painter = rememberVectorPainter(Icons.Outlined.Check), contentDescription = "Selected", modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(colors.accentBlue))
@@ -277,7 +329,7 @@ fun AirButton(
         AirButtonStyle.DANGER -> colors.statusDanger.copy(alpha = 0.12f)
     }
     val foreground = when (style) {
-        AirButtonStyle.PRIMARY -> if (colors.isDark) Color(0xFF08182B) else Color.White
+        AirButtonStyle.PRIMARY -> colors.onAccent
         AirButtonStyle.QUIET -> colors.textPrimary
         AirButtonStyle.DANGER -> colors.statusDanger
     }

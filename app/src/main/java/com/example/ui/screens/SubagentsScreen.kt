@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,7 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
@@ -24,13 +25,12 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.ui.components.AirButton
 import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirIconButton
+import com.example.ui.theme.AirCodeType
 import com.example.ui.theme.LocalAirCodeColors
 
 @Composable
@@ -41,7 +41,7 @@ fun SubagentsScreen(
 ) {
     val colors = LocalAirCodeColors.current
     Column(
-        modifier = modifier.fillMaxSize().background(colors.canvas).statusBarsPadding(),
+        modifier = modifier.fillMaxSize().background(colors.canvas).statusBarsPadding().navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -49,12 +49,12 @@ fun SubagentsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AirIconButton("Back", onBack) {
-                Image(painter = rememberVectorPainter(Icons.Rounded.ArrowBack), contentDescription = null, colorFilter = ColorFilter.tint(colors.textPrimary))
+                Image(painter = rememberVectorPainter(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = null, colorFilter = ColorFilter.tint(colors.textPrimary))
             }
             Spacer(Modifier.width(8.dp))
-            Column {
-                BasicText("Subagents", style = TextStyle(color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.SemiBold))
-                BasicText(taskTitle, style = TextStyle(color = colors.textSecondary, fontSize = 12.sp))
+            Column(Modifier.weight(1f)) {
+                BasicText("Subagents", style = AirCodeType.title.copy(color = colors.textPrimary))
+                BasicText(taskTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = AirCodeType.secondary.copy(color = colors.textSecondary))
             }
         }
 
@@ -85,12 +85,12 @@ fun SubagentsScreen(
                 }
                 BasicText(
                     "Subagent activity isn't available yet",
-                    style = TextStyle(color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                    style = AirCodeType.title.copy(color = colors.textPrimary),
                     modifier = Modifier.padding(top = 18.dp)
                 )
                 BasicText(
                     "This runtime does not expose subagent lifecycle events or configured-agent definitions. Nothing is displayed here until Air Code can report real agent activity.",
-                    style = TextStyle(color = colors.textSecondary, fontSize = 13.sp, lineHeight = 19.sp),
+                    style = AirCodeType.secondary.copy(color = colors.textSecondary),
                     modifier = Modifier.padding(top = 8.dp)
                 )
                 AirButton("Back to conversation", onClick = onBack, style = AirButtonStyle.QUIET, modifier = Modifier.padding(top = 12.dp))

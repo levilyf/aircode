@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -20,7 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
@@ -30,17 +31,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.local.AgentTaskEntity
 import com.example.data.local.ProjectEntity
 import com.example.ui.components.AirButton
 import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirIconButton
 import com.example.ui.components.formatRelativeTime
+import com.example.ui.theme.AirCodeType
 import com.example.ui.theme.LocalAirCodeColors
 
 @Composable
@@ -56,7 +56,7 @@ fun ArchivedConversationsScreen(
     val projectNames = remember(projects) { projects.associate { it.id to it.name } }
 
     Column(
-        modifier = modifier.fillMaxSize().background(colors.canvas).statusBarsPadding(),
+        modifier = modifier.fillMaxSize().background(colors.canvas).statusBarsPadding().navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -64,18 +64,18 @@ fun ArchivedConversationsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AirIconButton("Back", onBack) {
-                Image(painter = rememberVectorPainter(Icons.Rounded.ArrowBack), contentDescription = null, colorFilter = ColorFilter.tint(colors.textPrimary))
+                Image(painter = rememberVectorPainter(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = null, colorFilter = ColorFilter.tint(colors.textPrimary))
             }
             Spacer(Modifier.width(8.dp))
-            BasicText("Archived conversations", style = TextStyle(color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.SemiBold))
+            BasicText("Archived conversations", style = AirCodeType.title.copy(color = colors.textPrimary))
         }
 
         if (tasks.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Image(painter = rememberVectorPainter(Icons.Outlined.Archive), contentDescription = null, colorFilter = ColorFilter.tint(colors.textSecondary))
-                    BasicText("No archived conversations", style = TextStyle(color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium))
-                    BasicText("Conversations you archive from Home will appear here.", style = TextStyle(color = colors.textSecondary, fontSize = 13.sp))
+                    BasicText("No archived conversations", style = AirCodeType.title.copy(color = colors.textPrimary))
+                    BasicText("Conversations you archive from Home will appear here.", style = AirCodeType.secondary.copy(color = colors.textSecondary))
                     AirButton("Back to conversations", onBack, style = AirButtonStyle.QUIET)
                 }
             }
@@ -93,15 +93,15 @@ fun ArchivedConversationsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { onOpenTask(task) },
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button) { onOpenTask(task) },
+                            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
                         ) {
-                            BasicText(task.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium))
+                            BasicText(task.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = AirCodeType.rowTitle.copy(color = colors.textPrimary))
                             BasicText(
                                 "${projectNames[task.projectId] ?: "No project"} · ${formatRelativeTime(task.updatedAt)}",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                style = TextStyle(color = colors.textSecondary, fontSize = 12.sp)
+                                style = AirCodeType.secondary.copy(color = colors.textSecondary)
                             )
                         }
                         Spacer(Modifier.width(8.dp))

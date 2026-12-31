@@ -371,7 +371,16 @@ fun NewTaskScreen(
             if (!modelConfigured) {
                 Spacer(Modifier.height(8.dp))
                 AirText("Configure a provider and API key before starting.", style = NewTaskTypography.bodySmall, color = ext.textSecondary, modifier = Modifier.padding(horizontal = 8.dp))
-                AirText("Configure model", style = NewTaskTypography.labelLarge, color = ext.accentBlue, modifier = Modifier.clickable(onClick = onOpenModelSettings).heightIn(min = 48.dp).padding(horizontal = 8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Button, onClick = onOpenModelSettings)
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AirText("Configure model", style = NewTaskTypography.labelLarge, color = ext.accentBlue)
+                }
             }
         }
     }

@@ -19,25 +19,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.AirCodeMark
 import com.example.ui.components.AirIconButton
+import com.example.ui.theme.AirCodeType
 import com.example.ui.theme.LocalAirCodeColors
 
 // Only shows what exists today: no account or billing backend, so none is invented.
@@ -71,13 +71,13 @@ fun ProfileScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AirIconButton("Back", onBack) {
-                Image(painter = rememberVectorPainter(Icons.Rounded.ArrowBack), contentDescription = null, colorFilter = ColorFilter.tint(ext.textPrimary))
+                Image(painter = rememberVectorPainter(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = null, colorFilter = ColorFilter.tint(ext.textPrimary))
             }
-            BasicText("Profile", style = TextStyle(color = ext.textPrimary, fontSize = 20.sp))
+            BasicText("Profile", style = AirCodeType.title.copy(color = ext.textPrimary))
         }
 
         AirCodeMark(size = 56.dp)
-        BasicText("Air Code", style = TextStyle(color = ext.textPrimary, fontSize = 16.sp))
+        BasicText("Air Code", style = AirCodeType.title.copy(color = ext.textPrimary))
 
         ProfileRow("Settings", Icons.Outlined.Settings, onOpenSettings)
         ProfileRow("Archived conversations", Icons.Outlined.Archive, onOpenArchived)
@@ -88,8 +88,8 @@ fun ProfileScreen(
         ) {
             Image(painter = rememberVectorPainter(Icons.Outlined.Info), contentDescription = null, colorFilter = ColorFilter.tint(ext.textSecondary))
             Spacer(Modifier.width(12.dp))
-            BasicText("Version", style = TextStyle(color = ext.textPrimary, fontSize = 14.sp), modifier = Modifier.weight(1f))
-            BasicText(version, style = TextStyle(color = ext.textSecondary, fontSize = 13.sp))
+            BasicText("Version", style = AirCodeType.body.copy(color = ext.textPrimary), modifier = Modifier.weight(1f))
+            BasicText(version, style = AirCodeType.secondary.copy(color = ext.textSecondary))
         }
     }
 }
@@ -101,13 +101,13 @@ private fun ProfileRow(label: String, icon: androidx.compose.ui.graphics.vector.
     Row(
         modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)
             .heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
-.background(colors.raisedSurface)
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .background(colors.raisedSurface)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Image(painter = rememberVectorPainter(icon), contentDescription = null, colorFilter = ColorFilter.tint(colors.textSecondary))
         Spacer(Modifier.width(12.dp))
-        BasicText(label, style = TextStyle(color = colors.textPrimary, fontSize = 14.sp))
+        BasicText(label, style = AirCodeType.rowTitle.copy(color = colors.textPrimary))
     }
 }

@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,7 +80,7 @@ import com.example.ui.components.AirDivider
 private object CodeEditorTypography {
     val titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
     val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
-    val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+    val labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
 }
 
 @Composable
@@ -109,7 +111,8 @@ private fun EditorSurface(
         modifier = modifier
             .clip(shape)
             .background(color)
-                        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
     ) {
         content()
     }
@@ -171,7 +174,7 @@ fun CodeEditorScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AirIconButton(contentDescription = "Back", onClick = onBack, modifier = Modifier.testTag("editor_back_button")) {
-                AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = ext.textPrimary)
+                AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = ext.textPrimary)
             }
             Column(modifier = Modifier.weight(1f)) {
                 AirText(
@@ -198,7 +201,7 @@ fun CodeEditorScreen(
             ) {
                 AirIcon(
                     Icons.Outlined.Search,
-                    contentDescription = "Search in file",
+                    contentDescription = null,
                     tint = if (showSearch) ext.accentBlue else ext.textPrimary
                 )
             }
@@ -210,15 +213,15 @@ fun CodeEditorScreen(
             ) {
                 AirIcon(
                     Icons.Outlined.Save,
-                    contentDescription = "Save file",
+                    contentDescription = null,
                     tint = if (activeTab?.isDirty == true) ext.accentBlue else ext.textSecondary
                 )
             }
             AirIconButton(contentDescription = "Open Terminal", onClick = onOpenTerminal, modifier = Modifier.testTag("editor_terminal_button")) {
-                AirIcon(Icons.Outlined.Terminal, contentDescription = "Open Terminal", tint = ext.textPrimary)
+                AirIcon(Icons.Outlined.Terminal, contentDescription = null, tint = ext.textPrimary)
             }
             AirIconButton(contentDescription = "Open Agent Workspace", onClick = onOpenAgent, modifier = Modifier.testTag("editor_agent_button")) {
-                AirIcon(Icons.Outlined.AutoAwesome, contentDescription = "Open Agent Workspace", tint = ext.accentBlue)
+                AirIcon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = ext.accentBlue)
             }
         }
 
@@ -239,10 +242,11 @@ fun CodeEditorScreen(
                 EditorSurface(
                     onClick = { onSelectTab(idx) },
                     shape = RoundedCornerShape(8.dp),
-                    color = if (selected) ext.accentBlueTint else ext.raisedSurface
+                    color = if (selected) ext.accentBlueTint else ext.raisedSurface,
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { this.selected = selected }
                 ) {
                     Row(
-                        modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (tab.isDirty) {
@@ -260,7 +264,7 @@ fun CodeEditorScreen(
                             fontSize = 12.sp,
                             color = if (selected) ext.accentBlue else ext.textPrimary
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         AirIconButton(
                             contentDescription = "Close ${tab.name}",
                             onClick = { if (tab.isDirty) closingTab = idx else onCloseTab(idx) },
@@ -268,16 +272,16 @@ fun CodeEditorScreen(
                         ) {
                             AirIcon(
                                 Icons.Rounded.Close,
-                                contentDescription = "Close ${tab.name}",
+                                contentDescription = null,
                                 tint = ext.textSecondary,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
                 }
             }
             AirIconButton(contentDescription = "Open another file", onClick = onOpenExplorer, modifier = Modifier.testTag("editor_add_tab_button")) {
-                AirIcon(Icons.Rounded.Add, contentDescription = "Open another file", tint = ext.textPrimary)
+                AirIcon(Icons.Rounded.Add, contentDescription = null, tint = ext.textPrimary)
             }
         }
 
@@ -295,26 +299,34 @@ fun CodeEditorScreen(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
+                Row(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(ext.insetSurface)
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.CenterStart
+                        .border(1.dp, ext.hairlineBorder, RoundedCornerShape(12.dp))
+                        .padding(start = 12.dp, end = if (searchQuery.isNotEmpty()) 0.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (searchQuery.isEmpty()) {
-                        AirText("Find in file...", color = ext.textSecondary)
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) {
+                            AirText("Find in file...", color = ext.textSecondary)
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(fontSize = 14.sp, color = ext.textPrimary),
+                            cursorBrush = SolidColor(ext.accentBlue),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
-                        textStyle = TextStyle(fontSize = 14.sp, color = ext.textPrimary),
-                        cursorBrush = SolidColor(ext.accentBlue),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (searchQuery.isNotEmpty()) {
+                        AirIconButton(contentDescription = "Clear search", onClick = { searchQuery = "" }) {
+                            AirIcon(Icons.Rounded.Close, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(18.dp))
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 AirText(
@@ -392,7 +404,7 @@ fun CodeEditorScreen(
                             fontFamily = CodeFontFamily,
                             fontSize = fontSize,
                             lineHeight = lineHeight,
-                            color = ext.textSecondary.copy(alpha = 0.65f)
+                            color = ext.textSecondary
                         ),
                         modifier = Modifier
                             .background(gutterBg)

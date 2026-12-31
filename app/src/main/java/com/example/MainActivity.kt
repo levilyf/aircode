@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -31,6 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -517,15 +522,16 @@ fun AirCodeAppRoot(
                         .clip(RoundedCornerShape(16.dp))
                         .background(colors.raisedSurface)
                         .border(1.dp, colors.hairlineBorder, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .padding(start = 16.dp, end = if (undoArchiveTaskId != null) 8.dp else 16.dp, top = 4.dp, bottom = 4.dp)
                 ) {
                     androidx.compose.foundation.layout.Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         BasicText(
                             text = message,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                             style = TextStyle(
                                 color = colors.textPrimary,
                                 fontSize = 14.sp,
@@ -534,23 +540,28 @@ fun AirCodeAppRoot(
                             )
                         )
                         if (undoArchiveTaskId != null) {
-                            BasicText(
-                                text = "Undo",
+                            Box(
                                 modifier = Modifier
-                                    .padding(start = 16.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
+                                    .padding(start = 8.dp)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(role = Role.Button) {
                                         vm.undoArchiveTask()
                                         snackbarMessage = null
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                style = TextStyle(
-                                    color = colors.accentBlue,
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                BasicText(
+                                    text = "Undo",
+                                    style = TextStyle(
+                                        color = colors.accentBlue,
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
                 }

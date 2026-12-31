@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -58,6 +59,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
@@ -90,6 +94,7 @@ import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirIconButton
 import com.example.ui.components.AirDivider
 import com.example.ui.components.AirSurface
+import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.CodeFontFamily
 import com.example.ui.theme.LocalAirCodeColors
 import com.example.workspace.FileTreeNode
@@ -108,7 +113,7 @@ private object ProjectsTypography {
     val bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
     val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
     val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
-    val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+    val labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
 }
 
 @Composable
@@ -139,7 +144,8 @@ private fun ProjectSurface(
         modifier = modifier
             .clip(shape)
             .background(color)
-                        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
     ) {
         content()
     }
@@ -356,7 +362,7 @@ fun ProjectsScreen(
                                     AirText("$chatCount ${if (chatCount == 1) "chat" else "chats"}", style = ProjectsTypography.bodySmall, color = ext.textSecondary)
                                 }
                                 AirIconButton(contentDescription = "Delete project", onClick = { projectPendingDeletion = project }, modifier = Modifier.testTag("delete_project_${project.id}")) {
-                                    AirIcon(Icons.Outlined.DeleteOutline, "Delete project", tint = ext.textSecondary, modifier = Modifier.size(19.dp))
+                                    AirIcon(Icons.Outlined.DeleteOutline, null, tint = ext.textSecondary, modifier = Modifier.size(19.dp))
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -464,12 +470,16 @@ fun ProjectsScreen(
             if (cloneInProgress) {
                 AirText("Cloning repository…", style = ProjectsTypography.bodyMedium, color = ext.textPrimary)
                 AirText("This may take a while. Keep Air Code open until it finishes.", style = ProjectsTypography.bodySmall, color = ext.textSecondary)
-                val cloneProgress by rememberInfiniteTransition(label = "clone_progress").animateFloat(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
-                    label = "clone_progress"
-                )
+                val reducedMotion = rememberReducedMotion()
+                val cloneProgress = if (reducedMotion) 0.5f else {
+                    val animated by rememberInfiniteTransition(label = "clone_progress").animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
+                        label = "clone_progress"
+                    )
+                    animated
+                }
                 androidx.compose.foundation.Canvas(
                     modifier = Modifier.fillMaxWidth().height(4.dp)
                 ) {
@@ -658,7 +668,7 @@ fun ProjectExplorerScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AirIconButton(contentDescription = "Back", onClick = onBack, modifier = Modifier.testTag("explorer_back_button")) {
-                AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = ext.textPrimary)
+                AirIcon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = ext.textPrimary)
             }
             Column(modifier = Modifier.weight(1f)) {
                 AirText(
@@ -679,21 +689,21 @@ fun ProjectExplorerScreen(
                 onClick = { if (project != null) showCreateFileDialog = false },
                 modifier = Modifier.testTag("explorer_new_file_button")
             ) {
-                AirIcon(Icons.Outlined.NoteAdd, contentDescription = "New file", tint = ext.textPrimary)
+                AirIcon(Icons.Outlined.NoteAdd, contentDescription = null, tint = ext.textPrimary)
             }
             AirIconButton(
                 contentDescription = "New folder",
                 onClick = { if (project != null) showCreateFileDialog = true },
                 modifier = Modifier.testTag("explorer_new_folder_button")
             ) {
-                AirIcon(Icons.Outlined.CreateNewFolder, contentDescription = "New folder", tint = ext.textPrimary)
+                AirIcon(Icons.Outlined.CreateNewFolder, contentDescription = null, tint = ext.textPrimary)
             }
             AirIconButton(
                 contentDescription = "Import file",
                 onClick = { picker.launch(arrayOf("*/*")) },
                 modifier = Modifier.testTag("explorer_import_button")
             ) {
-                AirIcon(Icons.Outlined.UploadFile, contentDescription = "Import file", tint = ext.textPrimary)
+                AirIcon(Icons.Outlined.UploadFile, contentDescription = null, tint = ext.textPrimary)
             }
         }
 
@@ -715,6 +725,7 @@ fun ProjectExplorerScreen(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .background(if (selectedTab == index) ext.raisedSurface else Color.Transparent)
+                        .semantics { selected = selectedTab == index }
                         .clickable(role = Role.Tab) { selectedTab = index }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
@@ -748,7 +759,13 @@ fun ProjectExplorerScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .heightIn(min = 48.dp)
+                            .semantics {
+                                if (node.isDirectory) {
+                                    stateDescription = if (isExpanded) "Expanded" else "Collapsed"
+                                }
+                            }
+                            .clickable(role = Role.Button) {
                                 if (node.isDirectory) {
                                     expandedDirPaths = if (isExpanded) {
                                         expandedDirPaths - node.absolutePath
@@ -761,9 +778,9 @@ fun ProjectExplorerScreen(
                             }
                             .padding(
                                 start = (16 + node.depth * 16).dp,
-                                end = 16.dp,
-                                top = 8.dp,
-                                bottom = 8.dp
+                                end = 4.dp,
+                                top = 4.dp,
+                                bottom = 4.dp
                             )
                             .testTag("explorer_node_${node.relativePath}"),
                         verticalAlignment = Alignment.CenterVertically
@@ -827,43 +844,46 @@ fun ProjectExplorerScreen(
                             onClick = { entryPendingRename = node },
                             modifier = Modifier.testTag("explorer_rename_${node.relativePath}")
                         ) {
-                            AirIcon(Icons.Outlined.Edit, contentDescription = "Rename", tint = ext.textSecondary, modifier = Modifier.size(17.dp))
+                            AirIcon(Icons.Outlined.Edit, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(17.dp))
                         }
                         AirIconButton(
                             contentDescription = "Delete ${node.name}",
                             onClick = { entryPendingDeletion = node },
                             modifier = Modifier.testTag("explorer_delete_${node.relativePath}")
                         ) {
-                            AirIcon(Icons.Outlined.DeleteOutline, contentDescription = "Delete", tint = ext.textSecondary, modifier = Modifier.size(17.dp))
+                            AirIcon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(17.dp))
                         }
                     }
                 }
             }
         } else {
             Column(modifier = Modifier.weight(1f).widthIn(max = 1080.dp).align(Alignment.CenterHorizontally).padding(16.dp)) {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(ext.insetSurface)
                         .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.CenterStart
+                        .padding(start = 12.dp, end = if (searchQuery.isNotEmpty()) 0.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AirIcon(Icons.Outlined.Search, null, Modifier.size(18.dp), ext.textSecondary)
-                        Spacer(Modifier.width(8.dp))
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                            if (searchQuery.isEmpty()) AirText("Search filenames or code...", color = ext.textSecondary)
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                singleLine = true,
-                                textStyle = TextStyle(fontSize = 14.sp, color = ext.textPrimary),
-                                cursorBrush = SolidColor(ext.accentBlue),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                    AirIcon(Icons.Outlined.Search, null, Modifier.size(18.dp), ext.textSecondary)
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) AirText("Search filenames or code...", color = ext.textSecondary)
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(fontSize = 14.sp, color = ext.textPrimary),
+                            cursorBrush = SolidColor(ext.accentBlue),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        AirIconButton(contentDescription = "Clear search", onClick = { searchQuery = "" }) {
+                            AirIcon(Icons.Rounded.Close, contentDescription = null, tint = ext.textSecondary, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -905,8 +925,10 @@ fun ProjectExplorerScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onOpenFile(match.absolutePath) }
-                                .padding(vertical = 10.dp)
+                                .heightIn(min = 48.dp)
+                                .clickable(role = Role.Button) { onOpenFile(match.absolutePath) }
+                                .padding(vertical = 10.dp),
+                            verticalArrangement = Arrangement.Center
                         ) {
                             AirText(
                                 text = "${match.relativePath}:${match.lineNumber}",
