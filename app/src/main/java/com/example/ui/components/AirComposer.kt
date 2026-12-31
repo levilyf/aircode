@@ -113,7 +113,8 @@ fun AirComposer(
     onOpenModelSettings: () -> Unit = onModelClick,
     entryOnly: Boolean = false,
     onEntryClick: () -> Unit = {},
-    autoFocus: Boolean = false
+    autoFocus: Boolean = false,
+    alwaysExpanded: Boolean = false
 ) {
     val colors = LocalAirCodeColors.current
     val haptic = LocalHapticFeedback.current
@@ -129,11 +130,11 @@ fun AirComposer(
     val canSend = value.isNotBlank() || attachmentLabels.isNotEmpty()
     var composerFocused by remember { mutableStateOf(false) }
     var composerExpanded by rememberSaveable { mutableStateOf(false) }
-    val isCompactComposer = !entryOnly && !composerExpanded && !composerFocused && value.isBlank() &&
+    val isCompactComposer = !alwaysExpanded && !entryOnly && !composerExpanded && !composerFocused && value.isBlank() &&
         attachmentLabels.isEmpty() && queuedMessages.isEmpty() && !running
 
     LaunchedEffect(autoFocus, entryOnly) {
-        if (autoFocus && !entryOnly) {
+        if (autoFocus) {
             androidx.compose.runtime.withFrameNanos { }
             focusRequester.requestFocus()
         }
@@ -152,66 +153,6 @@ fun AirComposer(
         }
     }
 
-    if (isCompactComposer) {
-        Row(
-            modifier = modifier.fillMaxWidth().heightIn(min = 52.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(colors.raisedSurface)
-                .border(1.dp, colors.hairlineBorder, RoundedCornerShape(26.dp))
-                .padding(start = 6.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box {
-                ComposerIconButton("Add", onClick = { showActions = true }) {
-                    Box(Modifier.size(36.dp).clip(CircleShape).background(colors.subtleSurface), contentAlignment = Alignment.Center) {
-                        Image(painter = rememberVectorPainter(Icons.Rounded.Add), contentDescription = "Add", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(colors.textPrimary))
-                    }
-                }
-                AirAnchoredPopup(showActions, { showActions = false }, "Add to message", maxHeight = 300.dp) {
-                    AirComposerAction.entries.forEach { action ->
-                        AirPopupItem(action.label) { showActions = false; onAction(action) }
-                    }
-                }
-            }
-            Box(
-                modifier = Modifier.weight(1f).heightIn(min = 40.dp)
-                    .clickable { composerExpanded = true },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = true,
-                    maxLines = 1,
-                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp),
-                    cursorBrush = SolidColor(colors.accentBlue),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                        .focusRequester(focusRequester)
-                        .onFocusChanged { composerFocused = it.isFocused },
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (value.isEmpty()) BasicText(placeholder, style = TextStyle(color = colors.textSecondary, fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            inner()
-                        }
-                    }
-                )
-            }
-            Box(
-                modifier = Modifier.size(36.dp).clip(CircleShape)
-                    .background(if (canSend) colors.accentBlue else colors.subtleSurface)
-                    .clickable(enabled = canSend) { onSend() },
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = rememberVectorPainter(Icons.Rounded.ArrowUpward),
-                    contentDescription = "Send",
-                    modifier = Modifier.size(19.dp),
-                    colorFilter = ColorFilter.tint(if (canSend) colors.onAccent else colors.textSecondary)
-                )
-            }
-        }
-    } else {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         queuedMessages.forEach { item ->
             Row(
@@ -452,7 +393,6 @@ fun AirComposer(
                 }
             }
         }
-    }
     }
 }
 
