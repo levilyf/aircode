@@ -53,4 +53,33 @@ class AirSlimComposerFocusTest {
         field.assertIsFocused()
         field.assertTextEquals("what can you do?")
     }
+    @Test
+    fun compactComposerKeepsSameFieldFocusedWhenExpandedAndAcceptsTyping() {
+        composeRule.setContent {
+            var value by remember { mutableStateOf("") }
+            AirCodeTheme(themeMode = ThemeMode.DARK) {
+                AirComposer(
+                    value = value,
+                    onValueChange = { value = it },
+                    modelLabel = "Test model",
+                    mode = ComposerMode.ASK,
+                    onModeChange = {},
+                    onModelClick = {},
+                    onAction = {},
+                    onSend = {},
+                    onStop = {}
+                )
+            }
+        }
+
+        val field = composeRule.onNodeWithTag("air_composer_field")
+        field.performClick()
+        composeRule.waitForIdle()
+        field.assertIsFocused()
+        field.performTextInput("what can you do?")
+        composeRule.waitForIdle()
+        field.assertIsFocused()
+        field.assertTextEquals("what can you do?")
+    }
+
 }
