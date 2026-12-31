@@ -498,7 +498,7 @@ fun AirSlimComposer(
         ) {
             // One persistent message field. It remains in this exact slot in both layouts.
             Row(
-                modifier = Modifier.fillMaxWidth().then(if (expanded) Modifier.heightIn(min = 48.dp, max = 142.dp) else Modifier.height(52.dp)),
+                modifier = Modifier.fillMaxWidth().testTag("air_slim_composer_row").then(if (expanded) Modifier.heightIn(min = 48.dp, max = 142.dp) else Modifier.height(52.dp)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (expanded) 0.dp else 2.dp)
             ) {
@@ -556,7 +556,7 @@ fun AirSlimComposer(
 
             if (expanded) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("air_slim_expanded_controls"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
