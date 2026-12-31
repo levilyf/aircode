@@ -384,7 +384,7 @@ fun TerminalScreen(
                         }
                     },
                     shape = CircleShape,
-                    color = if (commandInput.isNotBlank()) Color(0xFF5B9DFF) else Color(0xFF262B36),
+                    color = if (commandInput.isNotBlank()) LocalAirCodeColors.current.accent else LocalAirCodeColors.current.fill,
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("terminal_run_button")
