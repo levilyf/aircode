@@ -104,8 +104,53 @@ class MarketplaceDiscoveryClient(
         }
     }
 
+    suspend fun searchAnthropicSkills(query: String): Result<List<RemoteSkillListing>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val clean = query.trim()
+            require(clean.length >= 2) { "Enter at least 2 characters to search skills." }
+            val root = getJson("https://api.github.com/repos/anthropics/skills/git/trees/main?recursive=1")
+            val paths = root["tree"]?.jsonArray ?: JsonArray(emptyList())
+            paths.mapNotNull { element ->
+                val obj = element as? JsonObject ?: return@mapNotNull null
+                val path = obj.string("path") ?: return@mapNotNull null
+                if (!path.startsWith("skills/") || !path.endsWith("/SKILL.md")) return@mapNotNull null
+                val folder = path.substringBeforeLast("/")
+                val slug = folder.substringAfterLast("/")
+                if (!slug.contains(clean, ignoreCase = true)) return@mapNotNull null
+                RemoteSkillListing(
+                    id = "github:anthropics/skills:$path",
+                    name = slug.split('-', '_').joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } },
+                    description = "Official Anthropic example skill. Review its instructions before enabling.",
+                    source = "anthropics/skills",
+                    installs = 0,
+                    pageUrl = "https://github.com/anthropics/skills/tree/main/$folder"
+                )
+            }.take(20)
+        }
+    }
+
     suspend fun fetchSkillMarkdown(skillId: String): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
+            if (skillId.startsWith("github:anthropics/skills:")) {
+                val path = skillId.removePrefix("github:anthropics/skills:")
+                require(path.startsWith("skills/") && path.endsWith("/SKILL.md") && !path.contains("..")) {
+                    "Invalid Anthropic skill path."
+                }
+                val markdown = client.newCall(
+                    Request.Builder()
+                        .url("https://raw.githubusercontent.com/anthropics/skills/main/$path")
+                        .header("Accept", "text/markdown, text/plain")
+                        .get()
+                        .build()
+                ).execute().use { response ->
+                    if (!response.isSuccessful) error("GitHub returned HTTP ${response.code}.")
+                    response.body?.string().orEmpty()
+                }
+                require(markdown.isNotBlank() && markdown.length <= 512 * 1024) {
+                    "The Anthropic skill file was empty or too large."
+                }
+                return@runCatching markdown
+            }
             val segments = skillId.split('/')
             require(segments.size >= 3 && segments.all { it.isNotBlank() }) { "Invalid skills.sh skill ID." }
             val url = "https://skills.sh/api/v1/skills/" + segments.joinToString("/") { encode(it) }
