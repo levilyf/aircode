@@ -21,6 +21,8 @@ class ChatStreamingUiTest {
 
     @Test
     fun waitingProgressIsOneStatusRowWithoutRotatingCopy() {
+        // Freeze the test clock so the live spinner cannot keep the test idler busy.
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             AirCodeTheme(themeMode = ThemeMode.DARK) {
                 AirThinking(
