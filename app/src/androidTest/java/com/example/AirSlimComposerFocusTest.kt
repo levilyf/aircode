@@ -175,9 +175,14 @@ class AirSlimComposerFocusTest {
     @Test
     fun composerDoesNotCollapseWhileMenuIsOpen() {
         var setMenuOpen: ((Boolean) -> Unit)? = null
+        var clearFocusAction: (() -> Unit)? = null
         composeRule.setContent {
+            val focusManager = LocalFocusManager.current
             var menuOpen by remember { mutableStateOf(false) }
-            SideEffect { setMenuOpen = { menuOpen = it } }
+            SideEffect {
+                setMenuOpen = { menuOpen = it }
+                clearFocusAction = { focusManager.clearFocus() }
+            }
             AirCodeTheme(themeMode = ThemeMode.DARK) {
                 AirSlimComposer(
                     value = "",
@@ -200,7 +205,7 @@ class AirSlimComposerFocusTest {
         composeRule.waitForIdle()
         composeRule.runOnIdle { setMenuOpen?.invoke(true) }
         composeRule.waitForIdle()
-        composeRule.runOnIdle { composeRule.activity.currentFocus?.clearFocus() }
+        composeRule.runOnIdle { clearFocusAction?.invoke() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("air_slim_expanded_controls").assertExists()
         composeRule.runOnIdle { setMenuOpen?.invoke(false) }
