@@ -4,12 +4,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertCountEquals
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.data.security.ComposerMode
 import com.example.data.security.ThemeMode
@@ -82,6 +87,56 @@ class AirSlimComposerFocusTest {
         composeRule.waitForIdle()
         field.assertIsFocused()
         field.assertTextEquals("what can you do?")
+    }
+
+    @Test
+    fun emptyComposerStartsCollapsedAndDoesNotAutoFocus() {
+        composeRule.setContent {
+            AirCodeTheme(themeMode = ThemeMode.DARK) {
+                AirSlimComposer(
+                    value = "",
+                    onValueChange = {},
+                    onSend = {},
+                    onStop = {},
+                    projectLabel = "No project",
+                    modelLabel = "No model",
+                    onProjectClick = {},
+                    onModelClick = {},
+                    modeLabel = "Ask",
+                    onModeClick = {},
+                    onAddClick = {}
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithTag("air_slim_composer_field").assertCountEquals(1)
+        composeRule.onNodeWithTag("air_slim_composer_field").assertIsNotFocused()
+        composeRule.onNodeWithTag("air_slim_expanded_controls").assertDoesNotExist()
+    }
+
+    @Test
+    fun draftStartsExpandedButDoesNotAutoFocus() {
+        composeRule.setContent {
+            AirCodeTheme(themeMode = ThemeMode.DARK) {
+                AirSlimComposer(
+                    value = "unfinished draft",
+                    onValueChange = {},
+                    onSend = {},
+                    onStop = {},
+                    projectLabel = "No project",
+                    modelLabel = "No model",
+                    onProjectClick = {},
+                    onModelClick = {},
+                    modeLabel = "Ask",
+                    onModeClick = {},
+                    onAddClick = {}
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithTag("air_slim_composer_field").assertCountEquals(1)
+        composeRule.onNodeWithTag("air_slim_composer_field").assertIsNotFocused()
+        composeRule.onNodeWithTag("air_slim_expanded_controls").assertExists()
     }
 
 }
