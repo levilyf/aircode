@@ -186,6 +186,7 @@ class AgentCoordinator(
                             content = message,
                             isError = true
                         )
+                        taskDao.updateStatus(event.taskId, TaskStatus.FAILED, message.take(80), unread = true)
                     }
                     activeAssistantEntryId = null
                     activeAssistantText.clear()
