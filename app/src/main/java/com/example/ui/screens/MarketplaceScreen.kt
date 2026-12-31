@@ -113,6 +113,11 @@ import com.example.ui.theme.AirCodeSpace
 import com.example.ui.theme.AirCodeType
 import com.example.ui.theme.LocalAirCodeColors
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import com.example.marketplace.MarketplaceDiscoveryClient
+import com.example.marketplace.RemoteMcpListing
+import com.example.marketplace.RemoteSkillListing
 
 private val MarketplaceEase = CubicBezierEasing(0.2f, 0.9f, 0.3f, 1f)
 
@@ -172,6 +177,43 @@ fun MarketplaceScreen(
     var selectedCategory by rememberSaveable { mutableStateOf(MarketplaceCategory.ALL) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    var remoteMcpListings by remember { mutableStateOf<List<RemoteMcpListing>>(emptyList()) }
+    var remoteSkillListings by remember { mutableStateOf<List<RemoteSkillListing>>(emptyList()) }
+    var discoveryLoading by remember { mutableStateOf(false) }
+    var discoveryError by remember { mutableStateOf<String?>(null) }
+    var installingRemoteSkillId by remember { mutableStateOf<String?>(null) }
+    val discoveryClient = remember { MarketplaceDiscoveryClient() }
+    val screenScope = rememberCoroutineScope()
+
+    LaunchedEffect(searchQuery, selectedTab) {
+        val query = searchQuery.trim()
+        remoteMcpListings = emptyList()
+        remoteSkillListings = emptyList()
+        discoveryError = null
+        val minimumLength = if (selectedTab == MarketplaceTab.MCP) 3 else 2
+        if (query.length < minimumLength) {
+            discoveryLoading = false
+        } else {
+            delay(350)
+            discoveryLoading = true
+            val result = if (selectedTab == MarketplaceTab.MCP) {
+                discoveryClient.searchMcp(query).map { it to emptyList<RemoteSkillListing>() }
+            } else {
+                discoveryClient.searchSkills(query).map { emptyList<RemoteMcpListing>() to it }
+            }
+            result.fold(
+                onSuccess = { (servers, foundSkills) ->
+                    remoteMcpListings = servers
+                    remoteSkillListings = foundSkills
+                    discoveryError = null
+                },
+                onFailure = { error ->
+                    discoveryError = error.message ?: "Marketplace discovery failed."
+                }
+            )
+            discoveryLoading = false
+        }
+    }
 
     var filterPopup by remember { mutableStateOf(false) }
     var addPopup by remember { mutableStateOf(false) }
@@ -484,6 +526,51 @@ fun MarketplaceScreen(
                                 }
                             }
                         }
+
+                        if (searchQuery.trim().length >= 3) {
+                            item(key = "remote_mcp_header") {
+                                MarketplaceSectionLabel("Discover from MCP Registry")
+                            }
+                            if (discoveryLoading) {
+                                item(key = "remote_mcp_loading") {
+                                    AirText("Searching the official MCP Registry…", color = ext.textSecondary, style = AirCodeType.secondary)
+                                }
+                            }
+                            discoveryError?.let { message ->
+                                item(key = "remote_mcp_error") {
+                                    AirText(message, color = ext.statusDanger, style = AirCodeType.secondary)
+                                }
+                            }
+                            items(remoteMcpListings, key = { "remote-mcp-${it.id}" }) { listing ->
+                                RemoteMarketplaceRow(
+                                    title = listing.name,
+                                    description = listing.description,
+                                    source = "Official MCP Registry",
+                                    actionLabel = "Add",
+                                    onAction = {
+                                        onAddCustomMcp(
+                                            listing.name,
+                                            listing.description,
+                                            listing.transport,
+                                            listing.endpoint,
+                                            "",
+                                            "",
+                                            "",
+                                            ""
+                                        ) { result ->
+                                            if (result.isFailure) {
+                                                discoveryError = result.exceptionOrNull()?.message ?: "Could not add MCP server."
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                            if (!discoveryLoading && discoveryError == null && remoteMcpListings.isEmpty()) {
+                                item(key = "remote_mcp_empty") {
+                                    AirText("No compatible remote HTTP servers found for this search.", color = ext.textSecondary, style = AirCodeType.secondary)
+                                }
+                            }
+                        }
                     } else {
                         val installedSkills = filteredSkills.filter { it.installed }
                         val catalogSkills = filteredSkills.filterNot { it.installed }
@@ -525,6 +612,57 @@ fun MarketplaceScreen(
                                         onToggle = { },
                                         modifier = Modifier.animateItem(itemFadeIn, itemPlace, itemFadeOut)
                                     )
+                                }
+                            }
+                        }
+
+                        if (searchQuery.trim().length >= 2) {
+                            item(key = "remote_skills_header") {
+                                MarketplaceSectionLabel("Discover from skills.sh")
+                            }
+                            if (discoveryLoading) {
+                                item(key = "remote_skills_loading") {
+                                    AirText("Searching skills.sh…", color = ext.textSecondary, style = AirCodeType.secondary)
+                                }
+                            }
+                            discoveryError?.let { message ->
+                                item(key = "remote_skills_error") {
+                                    AirText(message, color = ext.statusDanger, style = AirCodeType.secondary)
+                                }
+                            }
+                            items(remoteSkillListings, key = { "remote-skill-${it.id}" }) { listing ->
+                                RemoteMarketplaceRow(
+                                    title = listing.name,
+                                    description = listing.description.ifBlank { "Community skill from ${listing.source}. ${listing.installs} installs." },
+                                    source = "${listing.source} · ${listing.installs} installs",
+                                    actionLabel = if (installingRemoteSkillId == listing.id) "Installing…" else "Install",
+                                    enabled = installingRemoteSkillId == null,
+                                    onAction = {
+                                        screenScope.launch {
+                                            installingRemoteSkillId = listing.id
+                                            discoveryClient.fetchSkillMarkdown(listing.id).fold(
+                                                onSuccess = { markdown ->
+                                                    onSaveCustomSkill(null, listing.name, listing.description, markdown) { result ->
+                                                        if (result.isSuccess) {
+                                                            selectedTab = MarketplaceTab.SKILLS
+                                                        } else {
+                                                            discoveryError = result.exceptionOrNull()?.message ?: "Skill installation failed."
+                                                        }
+                                                        installingRemoteSkillId = null
+                                                    }
+                                                },
+                                                onFailure = { error ->
+                                                    discoveryError = error.message ?: "Could not download skill."
+                                                    installingRemoteSkillId = null
+                                                }
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+                            if (!discoveryLoading && discoveryError == null && remoteSkillListings.isEmpty()) {
+                                item(key = "remote_skills_empty") {
+                                    AirText("No community skills found for this search.", color = ext.textSecondary, style = AirCodeType.secondary)
                                 }
                             }
                         }
@@ -606,6 +744,42 @@ fun MarketplaceScreen(
             }
         }
     )
+}
+
+@Composable
+private fun RemoteMarketplaceRow(
+    title: String,
+    description: String,
+    source: String,
+    actionLabel: String,
+    enabled: Boolean = true,
+    onAction: () -> Unit
+) {
+    val ext = LocalAirCodeColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(ext.surface)
+            .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            AirText(title, color = ext.textPrimary, style = AirCodeType.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (description.isNotBlank()) {
+                AirText(description, color = ext.textSecondary, style = AirCodeType.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            AirText(source, color = ext.textSecondary, style = AirCodeType.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        AirButton(
+            label = actionLabel,
+            onClick = onAction,
+            enabled = enabled,
+            modifier = Modifier.widthIn(min = 76.dp)
+        )
+    }
 }
 
 @Composable
