@@ -203,12 +203,16 @@ fun MarketplaceScreen(
                 discoveryClient.searchMcp(query).map { it to emptyList<RemoteSkillListing>() }
             } else {
                 val community = discoveryClient.searchSkills(query)
-                val anthropic = discoveryClient.searchSkills(query, owner = "anthropics")
-                if (community.isFailure && anthropic.isFailure) {
-                    Result.failure(community.exceptionOrNull() ?: anthropic.exceptionOrNull() ?: IllegalStateException("Skills search failed."))
+                val anthropicIndex = discoveryClient.searchSkills(query, owner = "anthropics")
+                val anthropicGithub = discoveryClient.searchAnthropicSkills(query)
+                if (community.isFailure && anthropicIndex.isFailure && anthropicGithub.isFailure) {
+                    Result.failure(community.exceptionOrNull() ?: anthropicIndex.exceptionOrNull() ?: anthropicGithub.exceptionOrNull() ?: IllegalStateException("Skills search failed."))
                 } else {
-                    val merged = (community.getOrDefault(emptyList()) + anthropic.getOrDefault(emptyList()))
-                        .distinctBy { it.id }
+                    val merged = (
+                        community.getOrDefault(emptyList()) +
+                        anthropicIndex.getOrDefault(emptyList()) +
+                        anthropicGithub.getOrDefault(emptyList())
+                    ).distinctBy { it.id }
                     Result.success(emptyList<RemoteMcpListing>() to merged)
                 }
             }
