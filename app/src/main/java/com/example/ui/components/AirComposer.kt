@@ -514,9 +514,19 @@ fun AirSlimComposer(
 ) {
     val colors = LocalAirCodeColors.current
     val haptic = LocalHapticFeedback.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusRequester = remember { FocusRequester() }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val canSend = value.isNotBlank()
-    val expanded = focused
+
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            androidx.compose.runtime.withFrameNanos { }
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (expanded) {
@@ -541,77 +551,54 @@ fun AirSlimComposer(
                 .padding(horizontal = 12.dp, vertical = if (expanded) 12.dp else 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (expanded) {
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = false,
-                    maxLines = 6,
-                    textStyle = TextStyle(color = colors.text, fontSize = 15.sp, lineHeight = 22.sp),
-                    cursorBrush = SolidColor(colors.accent),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 126.dp)
-                        .onFocusChanged { focused = it.isFocused }
-                        .verticalScroll(rememberScrollState()),
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (value.isEmpty()) BasicText(placeholder, style = TextStyle(color = colors.textSecondary, fontSize = 15.sp, lineHeight = 22.sp))
-                            inner()
-                        }
+            // This is the only message field. Its identity and position never change.
+            BasicTextField(
+                value = value,
+                onValueChange = { onValueChange(it); if (it.isNotEmpty()) expanded = true },
+                singleLine = !expanded,
+                maxLines = if (expanded) 6 else 1,
+                textStyle = TextStyle(color = colors.text, fontSize = 15.sp, lineHeight = 22.sp),
+                cursorBrush = SolidColor(colors.accent),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp, max = if (expanded) 126.dp else 44.dp)
+                    .focusRequester(focusRequester)
+                    .onFocusChanged {
+                        focused = it.isFocused
+                        if (it.isFocused) expanded = true
                     }
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ComposerIconButton("Add", onClick = onAddClick) {
-                        Box(Modifier.size(36.dp).clip(CircleShape).background(colors.fill), contentAlignment = Alignment.Center) {
-                            Image(painter = rememberVectorPainter(Icons.Rounded.Add), contentDescription = "Add", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(colors.text))
-                        }
+                    .verticalScroll(rememberScrollState()),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) BasicText(placeholder, style = TextStyle(color = colors.textSecondary, fontSize = 15.sp, lineHeight = 22.sp), maxLines = if (expanded) 6 else 1, overflow = TextOverflow.Ellipsis)
+                        inner()
                     }
+                }
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ComposerIconButton("Add", onClick = { expanded = true; onAddClick() }) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(colors.fill), contentAlignment = Alignment.Center) {
+                        Image(painter = rememberVectorPainter(Icons.Rounded.Add), contentDescription = "Add", modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(colors.text))
+                    }
+                }
+                if (expanded) {
                     Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                         Box(Modifier.clip(CircleShape).background(colors.fill).clickable(onClick = onModeClick).padding(horizontal = 12.dp, vertical = 8.dp)) {
                             BasicText(modeLabel, style = TextStyle(color = colors.text, fontSize = 13.sp, lineHeight = 18.sp))
                         }
                     }
-                    Spacer(Modifier.weight(1f))
-                    ComposerIconButton(if (running && !canSend) "Stop" else "Send", onClick = {
-                        if (running && !canSend) onStop() else {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSend()
-                        }
-                    }) {
-                        Box(Modifier.size(36.dp).clip(CircleShape).background(if (running && !canSend) colors.danger else if (canSend) colors.accent else colors.fill), contentAlignment = Alignment.Center) {
-                            Image(painter = rememberVectorPainter(if (running && !canSend) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward), contentDescription = if (running && !canSend) "Stop" else "Send", modifier = Modifier.size(19.dp), colorFilter = ColorFilter.tint(if (canSend) colors.onAccent else if (running) Color.White else colors.textSecondary))
-                        }
-                    }
                 }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    BasicTextField(
-                        value = value,
-                        onValueChange = onValueChange,
-                        singleLine = true,
-                        maxLines = 1,
-                        textStyle = TextStyle(color = colors.text, fontSize = 15.sp, lineHeight = 22.sp),
-                        cursorBrush = SolidColor(colors.accent),
-                        modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
-                        decorationBox = { inner ->
-                            Box(contentAlignment = Alignment.CenterStart) {
-                                if (value.isEmpty()) BasicText(placeholder, style = TextStyle(color = colors.textSecondary, fontSize = 15.sp, lineHeight = 22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                inner()
-                            }
-                        }
-                    )
-                    Box(Modifier.size(36.dp).clip(CircleShape).background(if (canSend) colors.accent else colors.fill).clickable(enabled = canSend) {
+                Spacer(Modifier.weight(1f))
+                ComposerIconButton(if (running && !canSend) "Stop" else "Send", onClick = {
+                    if (running && !canSend) onStop() else {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSend()
-                    }, contentAlignment = Alignment.Center) {
-                        Image(painter = rememberVectorPainter(Icons.Rounded.ArrowUpward), contentDescription = "Send", modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(if (canSend) colors.onAccent else colors.textSecondary))
+                    }
+                }) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(if (running && !canSend) colors.danger else if (canSend) colors.accent else colors.fill), contentAlignment = Alignment.Center) {
+                        Image(painter = rememberVectorPainter(if (running && !canSend) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward), contentDescription = if (running && !canSend) "Stop" else "Send", modifier = Modifier.size(19.dp), colorFilter = ColorFilter.tint(if (canSend) colors.onAccent else if (running) Color.White else colors.textSecondary))
                     }
                 }
             }
