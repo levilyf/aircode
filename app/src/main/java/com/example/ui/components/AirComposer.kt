@@ -530,7 +530,6 @@ fun AirSlimComposer(
                             focused = it.isFocused
                             if (it.isFocused) expanded = true
                         }
-                        .clickable { expanded = true }
                         .verticalScroll(rememberScrollState()),
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
