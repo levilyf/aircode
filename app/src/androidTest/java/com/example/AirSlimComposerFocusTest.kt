@@ -11,7 +11,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.data.security.ComposerMode
 import com.example.data.security.ThemeMode
+import com.example.ui.components.AirComposer
 import com.example.ui.components.AirSlimComposer
 import com.example.ui.theme.AirCodeTheme
 import org.junit.Rule
