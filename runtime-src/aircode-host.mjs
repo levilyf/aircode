@@ -364,6 +364,47 @@ async function handleCommand(cmd) {
         sendResponse(id, type, true, model);
         return;
       }
+      case "cycle_model": {
+        if (!currentSession) throw new Error("No active session");
+        const direction = cmd.direction === "backward" ? "backward" : "forward";
+        const result = await currentSession.cycleModel(direction);
+        sendResponse(id, type, true, result ?? null);
+        return;
+      }
+      case "set_thinking_level": {
+        if (!currentSession) throw new Error("No active session");
+        const level = String(cmd.level || "off");
+        const available = currentSession.getAvailableThinkingLevels();
+        if (!available.includes(level)) {
+          throw new Error(`Unsupported thinking level '${level}'. Available: ${available.join(", ")}`);
+        }
+        currentSession.setThinkingLevel(level);
+        sendResponse(id, type, true, {
+          thinkingLevel: currentSession.thinkingLevel,
+          availableThinkingLevels: currentSession.getAvailableThinkingLevels(),
+          supportsThinking: currentSession.supportsThinking(),
+        });
+        return;
+      }
+      case "cycle_thinking_level": {
+        if (!currentSession) throw new Error("No active session");
+        const level = currentSession.cycleThinkingLevel();
+        sendResponse(id, type, true, {
+          thinkingLevel: currentSession.thinkingLevel,
+          availableThinkingLevels: currentSession.getAvailableThinkingLevels(),
+          supportsThinking: currentSession.supportsThinking(),
+        });
+        return;
+      }
+      case "get_thinking_levels": {
+        if (!currentSession) throw new Error("No active session");
+        sendResponse(id, type, true, {
+          thinkingLevel: currentSession.thinkingLevel,
+          availableThinkingLevels: currentSession.getAvailableThinkingLevels(),
+          supportsThinking: currentSession.supportsThinking(),
+        });
+        return;
+      }
       case "prompt": {
         if (!currentSession) throw new Error("No active session");
         if (cmd.taskId) currentTaskId = cmd.taskId;
