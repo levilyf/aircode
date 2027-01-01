@@ -152,6 +152,8 @@ data class AgentApprovalRequest(
 )
 
 sealed interface AgentStreamEvent {
+    /** Complete upstream Pi event, including event variants not yet interpreted by the Android UI. */
+    data class PiEvent(val taskId: String, val type: String, val rawEvent: JsonObject) : AgentStreamEvent
     data class AgentStart(val taskId: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
     data class AgentEnd(val taskId: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
     data class TurnStart(val taskId: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
