@@ -235,10 +235,50 @@ async function openOrCreateSession({ cwd, sessionFile, newSession = false, provi
     uiContext: createExtensionUIContext(taskId),
     commandContextActions: {
       waitForIdle: () => currentSession.agent.waitForIdle(),
-      newSession: async () => ({ cancelled: false }),
-      fork: async () => ({ cancelled: false }),
-      navigateTree: async () => ({ cancelled: false }),
-      switchSession: async () => ({ cancelled: false }),
+      newSession: async (options = {}) => {
+        if (currentSession.isStreaming || currentSession.isCompacting) {
+          throw new Error("Cannot create a session while the agent is busy");
+        }
+        const data = await openOrCreateSession({
+          cwd: options.cwd || currentCwd,
+          newSession: true,
+          taskId,
+        });
+        return { cancelled: false, ...data };
+      },
+      fork: async (entryId, options = {}) => {
+        if (currentSession.isStreaming || currentSession.isCompacting) {
+          throw new Error("Cannot fork a session while the agent is busy");
+        }
+        const forkedFile = currentSession.sessionManager.createBranchedSession(entryId);
+        if (!forkedFile) throw new Error("Pi could not persist the forked session");
+        const data = await openOrCreateSession({
+          cwd: options.cwd || currentCwd,
+          sessionFile: forkedFile,
+          taskId,
+        });
+        return { cancelled: false, ...data };
+      },
+      navigateTree: async (targetId, options = {}) => {
+        if (currentSession.isStreaming || currentSession.isCompacting) {
+          throw new Error("Cannot navigate the session tree while the agent is busy");
+        }
+        return currentSession.navigateTree(targetId, options);
+      },
+      switchSession: async (sessionPath, options = {}) => {
+        if (currentSession.isStreaming || currentSession.isCompacting) {
+          throw new Error("Cannot switch sessions while the agent is busy");
+        }
+        if (typeof sessionPath !== "string" || !sessionPath.trim()) {
+          throw new Error("A session file path is required");
+        }
+        const data = await openOrCreateSession({
+          cwd: options.cwd || currentCwd,
+          sessionFile: sessionPath,
+          taskId,
+        });
+        return { cancelled: false, ...data };
+      },
       reload: async () => currentSession.reload(),
     },
     shutdownHandler: () => {},
