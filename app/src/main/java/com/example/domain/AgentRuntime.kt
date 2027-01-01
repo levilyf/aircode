@@ -65,6 +65,16 @@ interface AgentRuntime {
         Result.failure(UnsupportedOperationException("Session state is not available from this runtime"))
     suspend fun getSessionMessages(): Result<JsonArray> =
         Result.failure(UnsupportedOperationException("Session messages are not available from this runtime"))
+    suspend fun getSessionTree(): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Session tree is not available from this runtime"))
+    suspend fun navigateSessionTree(
+        targetId: String,
+        summarize: Boolean = false,
+        customInstructions: String? = null,
+        replaceInstructions: Boolean = false,
+        label: String? = null
+    ): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Session tree navigation is not supported by this runtime"))
     suspend fun setModel(provider: String, modelId: String): Result<Unit>
     suspend fun cycleModel(direction: String = "forward"): Result<JsonObject> =
         Result.failure(UnsupportedOperationException("Model cycling is not supported by this runtime"))
