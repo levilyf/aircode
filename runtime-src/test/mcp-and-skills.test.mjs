@@ -17,6 +17,7 @@ import {
   createMcpExtension,
   discoverRemoteMcpTools,
   callRemoteMcpTool,
+  callStdioMcp,
   validateMcpRemoteUrl,
   redactSecrets,
   parseSseJsonRpc,
@@ -240,6 +241,62 @@ test("Legacy HTTP+SSE MCP transport discovers and executes tools over GET SSE + 
     for (const c of sseClients) c.end();
     await mock.close();
   }
+});
+
+
+test("Pi abort signal cancels in-flight remote and stdio MCP tool execution", async () => {
+  let toolCallStarted;
+  const started = new Promise((resolve) => { toolCallStarted = resolve; });
+  const mock = await startServer(async (req, res) => {
+    const rpc = await readJsonBody(req);
+    if (rpc.method === "initialize") {
+      res.writeHead(200, { "Content-Type": "application/json", "Mcp-Session-Id": "abort-session" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: rpc.id, result: { protocolVersion: "2024-11-05" } }));
+      return;
+    }
+    if (rpc.method === "notifications/initialized") {
+      res.writeHead(202);
+      res.end();
+      return;
+    }
+    if (rpc.method === "tools/call") {
+      toolCallStarted();
+      req.on("close", () => {
+        if (!res.writableEnded) res.destroy();
+      });
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  try {
+    const controller = new AbortController();
+    const pending = callRemoteMcpTool(
+      { id: "abort-server", slug: "abort", name: "Abort server", transport: "STREAMABLE_HTTP", url: mock.baseUrl },
+      {},
+      "slow_tool",
+      {},
+      controller.signal
+    );
+    await started;
+    controller.abort();
+    await assert.rejects(pending, /cancelled/i);
+  } finally {
+    await mock.close();
+  }
+
+  const stdioController = new AbortController();
+  const stdioPending = callStdioMcp(
+    { command: process.execPath, args: ["-e", "process.stdin.resume(); setTimeout(() => {}, 30000);"] },
+    {},
+    "tools/list",
+    {},
+    process.cwd(),
+    stdioController.signal
+  );
+  setTimeout(() => stdioController.abort(), 100);
+  await assert.rejects(stdioPending, /cancelled/i);
 });
 
 test("Real Pi AgentSession loads enabled external skills, reloads disabled skills, registers secret-free MCP tools, and executes tools under approval policy", async () => {
