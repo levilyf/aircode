@@ -630,6 +630,52 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         sessionId to sessionFile
     }
 
+    override suspend fun setSessionName(name: String): Result<Unit> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject {
+            put("type", "set_session_name")
+            put("name", name)
+        })
+        requireSuccess(response, "Failed to rename session")
+    }
+
+    override suspend fun setAutoCompactionEnabled(enabled: Boolean): Result<Unit> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject {
+            put("type", "set_auto_compaction")
+            put("enabled", enabled)
+        })
+        requireSuccess(response, "Failed to update automatic compaction")
+    }
+
+    override suspend fun setAutoRetryEnabled(enabled: Boolean): Result<Unit> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject {
+            put("type", "set_auto_retry")
+            put("enabled", enabled)
+        })
+        requireSuccess(response, "Failed to update automatic retry")
+    }
+
+    override suspend fun abortCompaction(): Result<Unit> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject { put("type", "abort_compaction") })
+        requireSuccess(response, "Failed to abort compaction")
+    }
+
+    override suspend fun abortBranchSummary(): Result<Unit> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject { put("type", "abort_branch_summary") })
+        requireSuccess(response, "Failed to abort branch summary")
+    }
+
+    override suspend fun getSessionTools(): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject { put("type", "get_tools") })
+        requireSuccess(response, "Failed to read session tools")
+        response["data"]?.jsonObject ?: error("Pi returned no session tool information")
+    }
+
     override suspend fun setModel(provider: String, modelId: String): Result<Unit> = runCatching {
         ensureStarted().getOrThrow()
         val resp = sendCommand(
