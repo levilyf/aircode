@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createAirCodeExtension } from "../aircode-approval-extension.mjs";
 
-function harness(getPolicy, cwd) {
+function harness(getPolicy, cwd, confirm = async () => true) {
   const handlers = new Map();
   const tools = new Map();
   let activeTools = [];
@@ -16,7 +16,7 @@ function harness(getPolicy, cwd) {
     setActiveTools: (names) => { activeTools = [...names]; },
   };
   createAirCodeExtension(getPolicy)(pi);
-  return { handlers, tools, getActiveTools: () => activeTools, ctx: { cwd } };
+  return { handlers, tools, getActiveTools: () => activeTools, ctx: { cwd, ui: { confirm } } };
 }
 
 test("Plan mode activates only the four read-only project tools and restores the normal toolset", async () => {
@@ -109,5 +109,44 @@ test("Filesystem tools stay inside the workspace in normal approval modes", asyn
   } finally {
     rmSync(root, { recursive: true, force: true });
     rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("Approval policies gate the intended Pi tools and preserve denial", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "aircode-approval-"));
+  try {
+    let confirmations = 0;
+    const h = harness(() => "ask_bash", root, async () => { confirmations++; return true; });
+    const guard = h.handlers.get("tool_call");
+
+    assert.equal(await guard({ toolName: "read", input: { path: "." } }, h.ctx), undefined);
+    assert.equal(await guard({ toolName: "write", input: { path: "new.txt" } }, h.ctx), undefined);
+    assert.equal(await guard({ toolName: "bash", input: { command: "echo safe" } }, h.ctx), undefined);
+    assert.equal(confirmations, 1);
+
+    const deny = harness(() => "ask_all", root, async () => false);
+    const denied = await deny.handlers.get("tool_call")({
+      toolName: "write",
+      input: { path: "new.txt" },
+    }, deny.ctx);
+    assert.equal(denied?.block, true);
+    assert.match(denied.reason, /User denied write execution/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Auto mode asks once per MCP tool and then reuses that approval", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "aircode-auto-"));
+  try {
+    let confirmations = 0;
+    const h = harness(() => "auto_all", root, async () => { confirmations++; return true; });
+    const guard = h.handlers.get("tool_call");
+    const call = { toolName: "mcp_demo_search", input: { query: "test" } };
+    assert.equal(await guard(call, h.ctx), undefined);
+    assert.equal(await guard(call, h.ctx), undefined);
+    assert.equal(confirmations, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
