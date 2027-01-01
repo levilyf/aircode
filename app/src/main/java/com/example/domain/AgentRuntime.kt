@@ -69,6 +69,8 @@ interface AgentRuntime {
         Result.failure(UnsupportedOperationException("Session naming is not supported by this runtime"))
     suspend fun setAutoCompactionEnabled(enabled: Boolean): Result<Unit> =
         Result.failure(UnsupportedOperationException("Automatic compaction settings are not supported by this runtime"))
+    suspend fun setQueueModes(steeringMode: String, followUpMode: String): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Pi queue modes are not supported by this runtime"))
     suspend fun setAutoRetryEnabled(enabled: Boolean): Result<Unit> =
         Result.failure(UnsupportedOperationException("Automatic retry settings are not supported by this runtime"))
     suspend fun abortCompaction(): Result<Unit> =
