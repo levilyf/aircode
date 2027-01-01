@@ -700,10 +700,13 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
     }
 
     override suspend fun respondToApproval(requestId: String, approved: Boolean) {
+        if (_pendingApproval.value?.id == requestId) {
+            _pendingApproval.value = null
+        }
         respondToExtensionUi(
             requestId,
             buildJsonObject { put("confirmed", approved) }
-        )
+        ).onFailure { Log.e(TAG, "Failed to respond to approval request", it) }
     }
 
 
