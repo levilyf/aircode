@@ -596,7 +596,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
     }
 
     override suspend fun setModel(provider: String, modelId: String): Result<Unit> = runCatching {
-        if (_status.value != AgentRuntimeStatus.READY) return@runCatching
+        ensureStarted().getOrThrow()
         val resp = sendCommand(
             buildJsonObject {
                 put("type", "set_model")
