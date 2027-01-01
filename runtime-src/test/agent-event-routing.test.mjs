@@ -27,3 +27,22 @@ test("session task id overrides any stale task id carried by an event", () => {
   });
   assert.equal(received[0].taskId, "task-owner");
 });
+
+
+test("pending extension dialogs are cancelled and removed on session teardown", async () => {
+  const { cancelPendingDialogs } = await import("../agent-event-routing.mjs");
+  const pending = new Map();
+  const results = [];
+  pending.set("confirm", (response) => results.push(["confirm", response]));
+  pending.set("input", (response) => results.push(["input", response]));
+
+  cancelPendingDialogs(pending);
+
+  assert.deepEqual(results, [
+    ["confirm", { cancelled: true }],
+    ["input", { cancelled: true }],
+  ]);
+  assert.equal(pending.size, 0);
+  cancelPendingDialogs(pending);
+  assert.equal(pending.size, 0);
+});
