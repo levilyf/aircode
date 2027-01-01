@@ -7,7 +7,7 @@ const MAX_SESSION_BYTES = 10 * 1024 * 1024;
  * Validate and normalize an imported Pi JSONL session.
  * Returns a fresh session identity while preserving the conversation tree.
  */
-export function normalizeImportedSession(content) {
+export function normalizeImportedSession(content, targetCwd) {
   if (typeof content !== "string" || content.length === 0) {
     throw new Error("Session content cannot be blank");
   }
@@ -34,7 +34,7 @@ export function normalizeImportedSession(content) {
 
   const sessionId = randomUUID();
   const normalized = entries.map((entry) => entry.type === "session"
-    ? { ...entry, id: sessionId, timestamp: new Date().toISOString(), parentSession: undefined }
+    ? { ...entry, id: sessionId, timestamp: new Date().toISOString(), cwd: targetCwd || entry.cwd, parentSession: undefined }
     : entry
   );
   return {
