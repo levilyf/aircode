@@ -40,7 +40,7 @@ class EmbeddedPiAgentLoopInstrumentedTest {
 
         val mock = startMockOpenAiProvider()
         try {
-            runtime.openSession(
+            val openedSession = runtime.openSession(
                 taskId = "pi-loop-smoke",
                 cwd = workspace.absolutePath,
                 sessionFile = null,
@@ -48,6 +48,10 @@ class EmbeddedPiAgentLoopInstrumentedTest {
                 provider = null,
                 modelId = null
             ).getOrThrow()
+            val originalSessionId = openedSession.first
+            val originalSessionFile = requireNotNull(openedSession.second) {
+                "Pi did not create a persistent session file"
+            }
 
             runtime.syncSingleCredential(
                 ProviderCredential(
@@ -107,6 +111,21 @@ class EmbeddedPiAgentLoopInstrumentedTest {
 
             val persistedMessages = runtime.getSessionMessages().getOrThrow()
             assertTrue("Tool result was not persisted", persistedMessages.toString().contains("hello from Pi tool"))
+
+            val reopenedSession = runtime.openSession(
+                taskId = "pi-loop-restore",
+                cwd = workspace.absolutePath,
+                sessionFile = originalSessionFile,
+                newSession = false,
+                provider = "openai-compatible",
+                modelId = "aircode-mock-model"
+            ).getOrThrow()
+            assertEquals("Reopening changed the Pi session identity", originalSessionId, reopenedSession.first)
+            val restoredMessages = runtime.getSessionMessages().getOrThrow()
+            assertTrue(
+                "Reopened Pi session did not restore its tool result",
+                restoredMessages.toString().contains("hello from Pi tool")
+            )
         } finally {
             mock.server.close()
             mock.worker.join(2_000)
