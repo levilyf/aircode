@@ -506,31 +506,35 @@ class AgentCoordinator(
         if (trimmed.isEmpty()) return Result.success(Unit)
 
         return runtimeLaunchMutex.withLock {
-            eventMutex.withLock eventLock@ {
+            val preflight = eventMutex.withLock {
                 val task = taskDao.getById(taskId)
-                    ?: return@eventLock Result.failure(IllegalStateException("Conversation no longer exists"))
+                    ?: return@withLock Result.failure<ChatTaskEntity>(
+                        IllegalStateException("Conversation no longer exists")
+                    )
                 if (activeRuntimeTaskId != taskId ||
                     (task.status != TaskStatus.RUNNING && task.status != TaskStatus.WAITING_APPROVAL)
                 ) {
-                    return@eventLock Result.failure(
+                    return@withLock Result.failure<ChatTaskEntity>(
                         IllegalStateException("A follow-up can only be queued while this conversation is running")
                     )
                 }
-
                 appendEntry(taskId, TimelineRole.USER, trimmed)
-                scope.launch {
-                    val result = agentRuntime.followUp(taskId = taskId, message = trimmed)
-                    if (result.isFailure) {
-                        val error = result.exceptionOrNull()?.message ?: "Failed to queue follow-up"
-                        appendEntry(taskId, TimelineRole.ERROR, error, isError = true)
-                        taskDao.updateStatus(taskId, TaskStatus.FAILED, error.take(80), unread = true)
-                        eventMutex.withLock {
-                            if (activeRuntimeTaskId == taskId) activeRuntimeTaskId = null
-                        }
-                    }
-                }
-                Result.success(Unit)
+                Result.success(task)
             }
+            if (preflight.isFailure) {
+                return@withLock Result.failure(preflight.exceptionOrNull()!!)
+            }
+
+            val task = preflight.getOrThrow()
+            val result = agentRuntime.followUp(taskId = taskId, message = trimmed)
+            if (result.isFailure) {
+                val error = result.exceptionOrNull()?.message ?: "Failed to queue follow-up"
+                eventMutex.withLock {
+                    appendEntry(taskId, TimelineRole.ERROR, error, isError = true)
+                    taskDao.updateStatus(taskId, task.status, error.take(80), unread = false)
+                }
+            }
+            result
         }
     }
 
