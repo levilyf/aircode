@@ -523,6 +523,12 @@ async function handleCommand(cmd) {
           sessionFile: currentSession.sessionFile,
           sessionId: currentSession.sessionId,
           messageCount: currentSession.messages?.length ?? 0,
+          sessionName: currentSession.sessionName,
+          sessionStats: currentSession.getSessionStats(),
+          contextUsage: currentSession.getContextUsage(),
+          activeToolNames: currentSession.getActiveToolNames(),
+          autoCompactionEnabled: currentSession.autoCompactionEnabled,
+          autoRetryEnabled: currentSession.autoRetryEnabled,
           pendingMessageCount: currentSession.pendingMessageCount,
           steeringMessages: currentSession.getSteeringMessages(),
           followUpMessages: currentSession.getFollowUpMessages(),
@@ -623,6 +629,44 @@ async function handleCommand(cmd) {
           taskId: cmd.taskId || currentTaskId,
         });
         sendResponse(id, type, true, data);
+        return;
+      }
+      case "set_session_name": {
+        if (!currentSession) throw new Error("No active session");
+        currentSession.setSessionName(String(cmd.name ?? ""));
+        sendResponse(id, type, true, { sessionName: currentSession.sessionName });
+        return;
+      }
+      case "set_auto_compaction": {
+        if (!currentSession) throw new Error("No active session");
+        currentSession.setAutoCompactionEnabled(Boolean(cmd.enabled));
+        sendResponse(id, type, true, { enabled: currentSession.autoCompactionEnabled });
+        return;
+      }
+      case "set_auto_retry": {
+        if (!currentSession) throw new Error("No active session");
+        currentSession.setAutoRetryEnabled(Boolean(cmd.enabled));
+        sendResponse(id, type, true, { enabled: currentSession.autoRetryEnabled });
+        return;
+      }
+      case "abort_compaction": {
+        if (!currentSession) throw new Error("No active session");
+        currentSession.abortCompaction();
+        sendResponse(id, type, true);
+        return;
+      }
+      case "abort_branch_summary": {
+        if (!currentSession) throw new Error("No active session");
+        currentSession.abortBranchSummary();
+        sendResponse(id, type, true);
+        return;
+      }
+      case "get_tools": {
+        if (!currentSession) throw new Error("No active session");
+        sendResponse(id, type, true, {
+          active: currentSession.getActiveToolNames(),
+          all: currentSession.getAllTools(),
+        });
         return;
       }
       case "clear_queue": {
