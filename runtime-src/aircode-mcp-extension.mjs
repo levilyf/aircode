@@ -787,6 +787,7 @@ export function createMcpExtension({ agentDir, getSecrets, onNotify }) {
                 : await callStdioMcp(server, secrets, "tools/list", {}, ctx?.cwd, signal);
               return { content: [{ type: "text", text: redactSecrets(JSON.stringify(result, null, 2), secrets) }], details: { mcpServer: server.name } };
             } catch (err) {
+              if (signal?.aborted) throw err;
               return { content: [{ type: "text", text: "Stdio MCP error: " + redactSecrets(err?.message || String(err), secrets) }], details: { error: true } };
             }
           },
@@ -821,6 +822,7 @@ export function createMcpExtension({ agentDir, getSecrets, onNotify }) {
                 : await callRemoteMcpTool(server, secrets, tool.name, params || {}, signal);
               return formatToolResult(server.name, tool.name, result, secrets);
             } catch (err) {
+              if (signal?.aborted) throw err;
               return {
                 content: [{ type: "text", text: `MCP error (${server.name}/${tool.name}): ${redactSecrets(err?.message || String(err), secrets)}` }],
                 details: { error: true },
