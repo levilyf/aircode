@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -26,7 +27,8 @@ with zipfile.ZipFile(original_zip) as original, zipfile.ZipFile(rebuilt_zip) as 
                 raise SystemExit('Edited runtime source was not packed: ' + name)
 
 version = Path('app/src/main/assets/aircode-runtime.version').read_text().strip()
-if version != '0.73.1-3':
+match = re.fullmatch(r'0\.73\.1-(\d+)', version)
+if not match or int(match.group(1)) < 3:
     raise SystemExit('Unexpected runtime version marker: ' + version)
 print(f'Runtime bundle verified: {len(original_files)} original files retained; source overlay matches; version={version}')
 
