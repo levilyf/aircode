@@ -122,7 +122,19 @@ data class AgentModelInfo(
     val provider: String,
     val reasoning: Boolean = false,
     val contextWindow: Int = 0,
-    val hasAuth: Boolean = false
+    val hasAuth: Boolean = false,
+    val input: List<String> = listOf("text"),
+    val maxTokens: Int = 0,
+    val cost: kotlinx.serialization.json.JsonObject? = null
+)
+
+/**
+ * Image content accepted by Pi's prompt, steering, and follow-up APIs.
+ * [data] is base64-encoded image bytes and [mimeType] is the original MIME type.
+ */
+data class AgentImageInput(
+    val data: String,
+    val mimeType: String
 )
 
 data class McpServerSecrets(
