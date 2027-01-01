@@ -493,14 +493,10 @@ async function handleCommand(cmd) {
         const sessionDir = path.join(agentDir, "sessions");
         fs.mkdirSync(sessionDir, { recursive: true });
         const importFile = path.join(sessionDir, `import_${crypto.randomUUID()}.jsonl`);
-        const importedContent = entries.map((entry) => entry.type === "session"
-          ? { ...entry, id: crypto.randomUUID(), timestamp: new Date().toISOString(), parentSession: undefined }
-          : entry
-        ).map((entry) => JSON.stringify(entry)).join("\n") + "\n";
         fs.writeFileSync(importFile, normalized.content, { encoding: "utf8", flag: "wx", mode: 0o600 });
         try {
           const imported = SessionManager.open(importFile, sessionDir, currentCwd);
-          if (imported.getEntries().length !== entries.filter((entry) => entry.type !== "session").length) {
+          if (imported.getEntries().length !== normalized.entryCount) {
             throw new Error("Imported session entries did not validate");
           }
         } catch (error) {
