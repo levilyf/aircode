@@ -190,6 +190,12 @@ sealed interface AgentStreamEvent {
         val rawResult: JsonObject? = null
     ) : AgentStreamEvent
     data class ApprovalNeeded(val request: AgentApprovalRequest) : AgentStreamEvent
+    data class ExtensionUiRequest(
+        val taskId: String,
+        val requestId: String,
+        val method: String,
+        val payload: JsonObject
+    ) : AgentStreamEvent
     data class ExtensionNotify(val message: String, val notifyType: String?) : AgentStreamEvent
     data class RuntimeError(val taskId: String?, val error: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
     data class SessionOpened(val taskId: String, val sessionId: String?, val sessionFile: String?) : AgentStreamEvent
