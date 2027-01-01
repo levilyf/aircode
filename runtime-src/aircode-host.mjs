@@ -58,6 +58,19 @@ function emit(obj) {
   }
 }
 
+function persistBranchedSessionIfNeeded(sessionManager, sessionFile) {
+  if (fs.existsSync(sessionFile)) return;
+  const header = sessionManager.getHeader();
+  if (!header) throw new Error("Pi fork did not produce a session header");
+  const entries = [header, ...sessionManager.getEntries()];
+  fs.writeFileSync(
+    sessionFile,
+    entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n",
+    { encoding: "utf8", flag: "wx", mode: 0o600 },
+  );
+  sessionManager.flushed = true;
+}
+
 function sendResponse(id, command, success, dataOrError) {
   if (success) {
     emit(dataOrError === undefined ? { id, type: "response", command, success: true } : { id, type: "response", command, success: true, data: dataOrError });
@@ -277,6 +290,7 @@ async function openOrCreateSession({ cwd, sessionFile, newSession = false, provi
         }
         const forkedFile = currentSession.sessionManager.createBranchedSession(entryId);
         if (!forkedFile) throw new Error("Pi could not persist the forked session");
+        persistBranchedSessionIfNeeded(currentSession.sessionManager, forkedFile);
         const data = await openOrCreateSession({
           cwd: options.cwd || currentCwd,
           sessionFile: forkedFile,
@@ -623,6 +637,7 @@ async function handleCommand(cmd) {
         if (!leafId) throw new Error("A session tree entry id is required");
         const forkedFile = currentSession.sessionManager.createBranchedSession(leafId);
         if (!forkedFile) throw new Error("Pi could not persist the forked session");
+        persistBranchedSessionIfNeeded(currentSession.sessionManager, forkedFile);
         const data = await openOrCreateSession({
           cwd: currentCwd,
           sessionFile: forkedFile,
