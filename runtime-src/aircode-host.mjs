@@ -17,11 +17,11 @@ import {
   SessionManager,
   SettingsManager,
   createAgentSession,
-  parseSessionEntries,
 } from "@mariozechner/pi-coding-agent";
 import { createAirCodeExtension } from "./aircode-approval-extension.mjs";
 import { createMcpExtension } from "./aircode-mcp-extension.mjs";
 import { createSessionEventForwarder } from "./agent-event-routing.mjs";
+import { normalizeImportedSession } from "./session-import.mjs";
 
 const args = process.argv.slice(2);
 const ipcInfoPath = args[0] || process.env.AIRCODE_IPC_INFO;
@@ -489,25 +489,7 @@ async function handleCommand(cmd) {
         if (currentSession?.isStreaming || currentSession?.isCompacting) {
           throw new Error("Cannot import a session while the agent is busy");
         }
-        const content = typeof cmd.content === "string" ? cmd.content : "";
-        if (!content || Buffer.byteLength(content, "utf8") > 10 * 1024 * 1024) {
-          throw new Error("Session import must contain between 1 byte and 10 MB");
-        }
-        const entries = parseSessionEntries(content);
-        const nonEmptyLines = content.trim().split(/\r?\n/).filter((line) => line.trim().length > 0);
-        const headers = entries.filter((entry) => entry.type === "session");
-        const header = entries[0];
-        if (entries.length !== nonEmptyLines.length ||
-            header?.type !== "session" ||
-            typeof header.id !== "string" ||
-            headers.length !== 1) {
-          throw new Error("Invalid Pi session file: malformed or missing session header");
-        }
-        const entryIds = entries.map((entry) => entry.id);
-        if (entryIds.some((entryId) => typeof entryId !== "string" || !entryId) ||
-            new Set(entryIds).size !== entryIds.length) {
-          throw new Error("Invalid Pi session file: missing or duplicate entry ids");
-        }
+        const normalized = normalizeImportedSession(cmd.content);
         const sessionDir = path.join(agentDir, "sessions");
         fs.mkdirSync(sessionDir, { recursive: true });
         const importFile = path.join(sessionDir, `import_${crypto.randomUUID()}.jsonl`);
@@ -515,7 +497,7 @@ async function handleCommand(cmd) {
           ? { ...entry, id: crypto.randomUUID(), timestamp: new Date().toISOString(), parentSession: undefined }
           : entry
         ).map((entry) => JSON.stringify(entry)).join("\n") + "\n";
-        fs.writeFileSync(importFile, importedContent, { encoding: "utf8", flag: "wx", mode: 0o600 });
+        fs.writeFileSync(importFile, normalized.content, { encoding: "utf8", flag: "wx", mode: 0o600 });
         try {
           const imported = SessionManager.open(importFile, sessionDir, currentCwd);
           if (imported.getEntries().length !== entries.filter((entry) => entry.type !== "session").length) {
