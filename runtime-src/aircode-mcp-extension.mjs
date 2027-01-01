@@ -485,7 +485,7 @@ export async function discoverRemoteMcpTools(server, secretBundle = {}) {
   };
 
   if (server.transport === "SSE") {
-    const sse = await openLegacySseSession(server.url, headers, secretBundle, 15_000, signal);
+    const sse = await openLegacySseSession(server.url, headers, secretBundle);
     try {
       const init = await sse.request(initPayload, signal);
       if (init?.error) throw new Error(redactSecrets(init.error.message || "MCP initialize failed", secretBundle));
@@ -499,7 +499,7 @@ export async function discoverRemoteMcpTools(server, secretBundle = {}) {
   }
 
   let sessionId = null;
-  const init = await rpcStreamableHttp(server.url, headers, sessionId, initPayload, secretBundle, signal);
+  const init = await rpcStreamableHttp(server.url, headers, sessionId, initPayload, secretBundle);
   sessionId = init.sessionId;
   if (init.data?.error) throw new Error(redactSecrets(init.data.error.message || "MCP initialize error", secretBundle));
   await safeFetch(
@@ -568,7 +568,7 @@ export async function callRemoteMcpTool(server, secretBundle, toolName, args, si
   };
 
   if (server.transport === "SSE") {
-    const sse = await openLegacySseSession(server.url, headers, secretBundle);
+    const sse = await openLegacySseSession(server.url, headers, secretBundle, 15_000, signal);
     try {
       const init = await sse.request(initPayload);
       if (init?.error) throw new Error(redactSecrets(init.error.message || "MCP initialize error", secretBundle));
@@ -582,7 +582,7 @@ export async function callRemoteMcpTool(server, secretBundle, toolName, args, si
   }
 
   let sessionId = null;
-  const init = await rpcStreamableHttp(server.url, headers, sessionId, initPayload, secretBundle);
+  const init = await rpcStreamableHttp(server.url, headers, sessionId, initPayload, secretBundle, signal);
   sessionId = init.sessionId;
   if (init.data?.error) throw new Error(redactSecrets(init.data.error.message || "MCP initialize error", secretBundle));
 
@@ -597,9 +597,12 @@ export async function callRemoteMcpTool(server, secretBundle, toolName, args, si
         ...(sessionId ? { "Mcp-Session-Id": sessionId } : {}),
       },
       body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+      signal,
     },
     secretBundle
-  ).catch(() => {});
+  ).catch((error) => {
+    if (signal?.aborted) throw error;
+  });
 
   const callRes = await rpcStreamableHttp(server.url, headers, sessionId, callPayload, secretBundle, signal);
   if (callRes.data?.error) {
@@ -623,6 +626,7 @@ export async function callStdioMcp(server, secretBundle, method, params, cwd, si
     let stdout = "";
     let stderr = "";
     let settled = false;
+    let timer;
     const finish = (callback, value) => {
       if (settled) return;
       settled = true;
@@ -634,14 +638,14 @@ export async function callStdioMcp(server, secretBundle, method, params, cwd, si
       child.kill();
       finish(reject, new Error("MCP request was cancelled."));
     };
-    signal?.addEventListener("abort", onAbort, { once: true });
-    if (signal?.aborted) onAbort();
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       if (!settled) {
         child.kill();
         finish(reject, new Error("Stdio MCP server timed out"));
       }
     }, 20_000);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) onAbort();
 
     child.stdout.on("data", (chunk) => {
       stdout += chunk.toString("utf8");
