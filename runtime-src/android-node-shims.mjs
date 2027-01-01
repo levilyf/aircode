@@ -1,6 +1,6 @@
 /**
- * Minimal Node.js 18 -> 20/22 compatibility shims for running upstream
- * @mariozechner/pi-coding-agent inside embedded nodejs-mobile (v18.20.4) on Android.
+ * Android compatibility shims for the embedded Node.js 24 runtime used by Air Code.
+ * Keep only feature fallbacks that are still needed by the supported Android runtime.
  */
 import * as nodeCrypto from "node:crypto";
 import * as nodeBuffer from "node:buffer";
