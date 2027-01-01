@@ -557,6 +557,32 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         sessionId to sessionFile
     }
 
+    override suspend fun exportSession(): Result<String> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject { put("type", "export_session") })
+        requireSuccess(response, "Failed to export session")
+        response["data"]?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
+            ?: error("Pi returned no exported session content")
+    }
+
+    override suspend fun importSession(taskId: String, content: String): Result<Pair<String?, String?>> = runCatching {
+        require(taskId.isNotBlank()) { "Task id cannot be blank" }
+        require(content.isNotBlank()) { "Session content cannot be blank" }
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject {
+            put("type", "import_session")
+            put("taskId", taskId)
+            put("content", content)
+        })
+        requireSuccess(response, "Failed to import session")
+        val data = response["data"]?.jsonObject ?: error("Pi returned no imported session")
+        val sessionId = data["sessionId"]?.jsonPrimitive?.contentOrNull
+        val sessionFile = data["sessionFile"]?.jsonPrimitive?.contentOrNull
+        activeTaskId = taskId
+        _events.tryEmit(AgentStreamEvent.SessionOpened(taskId, sessionId, sessionFile))
+        sessionId to sessionFile
+    }
+
     override suspend fun setModel(provider: String, modelId: String): Result<Unit> = runCatching {
         if (_status.value != AgentRuntimeStatus.READY) return@runCatching
         val resp = sendCommand(
