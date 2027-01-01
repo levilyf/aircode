@@ -369,7 +369,9 @@ async function handleCommand(cmd) {
         if (!currentSession) throw new Error("No active session");
         const direction = cmd.direction === "backward" ? "backward" : "forward";
         const result = await currentSession.cycleModel(direction);
-        sendResponse(id, type, true, result ?? null);
+        sendResponse(id, type, true, result
+          ? { changed: true, ...result }
+          : { changed: false, model: currentSession.model, thinkingLevel: currentSession.thinkingLevel });
         return;
       }
       case "set_thinking_level": {
