@@ -17,6 +17,7 @@ import {
   SessionManager,
   SettingsManager,
   createAgentSession,
+  parseSessionEntries,
 } from "@mariozechner/pi-coding-agent";
 import { createAirCodeExtension } from "./aircode-approval-extension.mjs";
 import { createMcpExtension } from "./aircode-mcp-extension.mjs";
@@ -461,6 +462,52 @@ async function handleCommand(cmd) {
       }
       case "get_messages": {
         sendResponse(id, type, true, { messages: currentSession?.messages ?? [] });
+        return;
+      }
+      case "export_session": {
+        if (!currentSession?.sessionFile || !fs.existsSync(currentSession.sessionFile)) {
+          throw new Error("The active session has no persisted session file");
+        }
+        const content = fs.readFileSync(currentSession.sessionFile, "utf8");
+        sendResponse(id, type, true, {
+          fileName: path.basename(currentSession.sessionFile),
+          content,
+        });
+        return;
+      }
+      case "import_session": {
+        if (currentSession?.isStreaming || currentSession?.isCompacting) {
+          throw new Error("Cannot import a session while the agent is busy");
+        }
+        const content = typeof cmd.content === "string" ? cmd.content : "";
+        if (!content || Buffer.byteLength(content, "utf8") > 10 * 1024 * 1024) {
+          throw new Error("Session import must contain between 1 byte and 10 MB");
+        }
+        const entries = parseSessionEntries(content);
+        const header = entries.find((entry) => entry.type === "session");
+        if (!header || typeof header.id !== "string") {
+          throw new Error("Invalid Pi session file: missing session header");
+        }
+        const sessionDir = path.join(agentDir, "sessions");
+        fs.mkdirSync(sessionDir, { recursive: true });
+        const importFile = path.join(sessionDir, `import_${crypto.randomUUID()}.jsonl`);
+        fs.writeFileSync(importFile, content, { encoding: "utf8", flag: "wx", mode: 0o600 });
+        try {
+          const imported = SessionManager.open(importFile, sessionDir, currentCwd);
+          if (imported.getEntries().length !== entries.filter((entry) => entry.type !== "session").length) {
+            throw new Error("Imported session entries did not validate");
+          }
+        } catch (error) {
+          fs.rmSync(importFile, { force: true });
+          throw error;
+        }
+        const data = await openOrCreateSession({
+          cwd: currentCwd,
+          sessionFile: importFile,
+          newSession: false,
+          taskId: cmd.taskId || currentTaskId,
+        });
+        sendResponse(id, type, true, data);
         return;
       }
       case "get_session_tree": {
