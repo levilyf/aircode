@@ -95,6 +95,7 @@ class AgentCoordinator(
 
     private suspend fun handleEventLocked(event: AgentStreamEvent) {
         val eventTaskId = when (event) {
+            is AgentStreamEvent.PiEvent -> event.taskId
             is AgentStreamEvent.SessionOpened -> event.taskId
             is AgentStreamEvent.AgentStart -> event.taskId
             is AgentStreamEvent.AgentEnd -> event.taskId
@@ -309,7 +310,8 @@ class AgentCoordinator(
             }
             is AgentStreamEvent.TurnStart,
             is AgentStreamEvent.TurnEnd,
-            is AgentStreamEvent.ExtensionNotify -> Unit
+            is AgentStreamEvent.ExtensionNotify,
+            is AgentStreamEvent.PiEvent -> Unit
         }
     }
 
