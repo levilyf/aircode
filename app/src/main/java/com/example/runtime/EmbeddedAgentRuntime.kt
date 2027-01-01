@@ -691,7 +691,9 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
 
     override suspend fun respondToExtensionUi(requestId: String, response: JsonObject): Result<Unit> = runCatching {
         require(requestId.isNotBlank()) { "Extension UI request id cannot be blank" }
-        ensureStarted().getOrThrow()
+        check(_status.value == AgentRuntimeStatus.READY && socket?.isConnected == true && socket?.isClosed == false) {
+            "The extension UI request is no longer connected to its Pi session"
+        }
         writeJsonLine(buildJsonObject {
             put("type", "extension_ui_response")
             put("id", requestId)
