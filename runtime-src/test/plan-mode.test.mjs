@@ -150,3 +150,36 @@ test("Auto mode asks once per MCP tool and then reuses that approval", async () 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("Android find and grep adapters return bounded, workspace-relative results", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "aircode-search-"));
+  try {
+    mkdirSync(path.join(root, "src", "nested"), { recursive: true });
+    writeFileSync(path.join(root, "src", "nested", "example.kt"), "first line\nneedle value\nlast line\n");
+    writeFileSync(path.join(root, "src", "other.txt"), "no hit here\n");
+    const h = harness(() => "ask_bash", root);
+
+    const find = await h.tools.get("find").execute(
+      "find-test",
+      { pattern: "**/*.kt", path: "." },
+      new AbortController().signal,
+      () => {},
+      h.ctx
+    );
+    const findText = find.content.map((part) => part.text ?? "").join("");
+    assert.match(findText, /src\/nested\/example[.]kt/);
+
+    const grep = await h.tools.get("grep").execute(
+      "grep-test",
+      { pattern: "needle", path: ".", literal: true },
+      new AbortController().signal,
+      () => {},
+      h.ctx
+    );
+    const grepText = grep.content.map((part) => part.text ?? "").join("");
+    assert.match(grepText, /src\/nested\/example[.]kt:2: needle value/);
+    assert.equal(grep.details?.count, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
