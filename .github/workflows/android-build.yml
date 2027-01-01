@@ -23,7 +23,7 @@ jobs:
   build:
     name: Test & Build APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -146,6 +146,16 @@ jobs:
 
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Run embedded Pi runtime on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
 
       - name: Verify native JNI exports
         run: |
