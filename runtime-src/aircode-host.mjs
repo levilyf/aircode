@@ -457,6 +457,14 @@ async function handleCommand(cmd) {
           sessionFile: currentSession.sessionFile,
           sessionId: currentSession.sessionId,
           messageCount: currentSession.messages?.length ?? 0,
+          pendingMessageCount: currentSession.pendingMessageCount,
+          steeringMessages: currentSession.getSteeringMessages(),
+          followUpMessages: currentSession.getFollowUpMessages(),
+          steeringMode: currentSession.steeringMode,
+          followUpMode: currentSession.followUpMode,
+          thinkingLevel: currentSession.thinkingLevel,
+          availableThinkingLevels: currentSession.getAvailableThinkingLevels(),
+          supportsThinking: currentSession.supportsThinking(),
         });
         return;
       }
@@ -557,6 +565,12 @@ async function handleCommand(cmd) {
           taskId: cmd.taskId || currentTaskId,
         });
         sendResponse(id, type, true, data);
+        return;
+      }
+      case "clear_queue": {
+        if (!currentSession) throw new Error("No active session");
+        const cleared = currentSession.clearQueue();
+        sendResponse(id, type, true, cleared);
         return;
       }
       case "compact": {
