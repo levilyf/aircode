@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SessionManager } from "@mariozechner/pi-coding-agent";
+import { SessionManager } from "../node_modules/@mariozechner/pi-coding-agent/dist/core/session-manager.js";
 
 test("Pi session tree preserves branches and navigation leaf", () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "aircode-session-tree-"));
