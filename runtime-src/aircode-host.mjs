@@ -95,28 +95,28 @@ function createDialogPromise(opts, defaultValue, request, parseResponse) {
   });
 }
 
-function createExtensionUIContext() {
+function createExtensionUIContext(taskId) {
   return {
     select: (title, options, opts) =>
-      createDialogPromise(opts, undefined, { method: "select", title, options, timeout: opts?.timeout }, (r) =>
+      createDialogPromise(opts, undefined, { taskId, method: "select", title, options, timeout: opts?.timeout }, (r) =>
         r?.cancelled ? undefined : r?.value
       ),
     confirm: (title, message, opts) =>
-      createDialogPromise(opts, false, { method: "confirm", title, message, timeout: opts?.timeout }, (r) =>
+      createDialogPromise(opts, false, { taskId, method: "confirm", title, message, timeout: opts?.timeout }, (r) =>
         r?.cancelled ? false : Boolean(r?.confirmed)
       ),
     input: (title, placeholder, opts) =>
-      createDialogPromise(opts, undefined, { method: "input", title, placeholder, timeout: opts?.timeout }, (r) =>
+      createDialogPromise(opts, undefined, { taskId, method: "input", title, placeholder, timeout: opts?.timeout }, (r) =>
         r?.cancelled ? undefined : r?.value
       ),
     notify(message, notifyType) {
-      emit({ type: "extension_ui_request", id: crypto.randomUUID(), method: "notify", message, notifyType });
+      emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "notify", message, notifyType });
     },
     onTerminalInput() {
       return () => {};
     },
     setStatus(statusKey, statusText) {
-      emit({ type: "extension_ui_request", id: crypto.randomUUID(), method: "setStatus", statusKey, statusText });
+      emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "setStatus", statusKey, statusText });
     },
     setWorkingMessage() {},
     setWorkingVisible() {},
@@ -124,13 +124,13 @@ function createExtensionUIContext() {
     setHiddenThinkingLabel() {},
     setWidget(widgetKey, content, options) {
       if (content === undefined || Array.isArray(content)) {
-        emit({ type: "extension_ui_request", id: crypto.randomUUID(), method: "setWidget", widgetKey, widgetLines: content, widgetPlacement: options?.placement });
+        emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "setWidget", widgetKey, widgetLines: content, widgetPlacement: options?.placement });
       }
     },
     setFooter() {},
     setHeader() {},
     setTitle(title) {
-      emit({ type: "extension_ui_request", id: crypto.randomUUID(), method: "setTitle", title });
+      emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "setTitle", title });
     },
     async custom() {
       return undefined;
@@ -207,7 +207,7 @@ async function openOrCreateSession({ cwd, sessionFile, newSession = false, provi
         agentDir,
         getSecrets: (serverId) => mcpSecrets.get(serverId),
         onNotify: (message, notifyType) => {
-          emit({ type: "extension_ui_request", id: crypto.randomUUID(), method: "notify", message, notifyType });
+          emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "notify", message, notifyType });
         },
       }),
     ],
@@ -232,7 +232,7 @@ async function openOrCreateSession({ cwd, sessionFile, newSession = false, provi
 
   currentSession = result.session;
   await currentSession.bindExtensions({
-    uiContext: createExtensionUIContext(),
+    uiContext: createExtensionUIContext(taskId),
     commandContextActions: {
       waitForIdle: () => currentSession.agent.waitForIdle(),
       newSession: async () => ({ cancelled: false }),
@@ -243,7 +243,7 @@ async function openOrCreateSession({ cwd, sessionFile, newSession = false, provi
     },
     shutdownHandler: () => {},
     onError: (err) => {
-      emit({ type: "extension_error", extensionPath: err.extensionPath, event: err.event, error: err.error });
+      emit({ type: "extension_error", taskId, extensionPath: err.extensionPath, event: err.event, error: err.error });
     },
   });
 
@@ -419,7 +419,7 @@ async function handleCommand(cmd) {
             streamingBehavior: cmd.streamingBehavior,
           })
           .catch((err) => {
-            emit({ type: "aircode_error", error: err?.message || String(err) });
+            emit({ type: "aircode_error", taskId: cmd.taskId || currentTaskId, error: err?.message || String(err) });
           });
         return;
       }
