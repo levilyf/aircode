@@ -659,6 +659,19 @@ async function handleCommand(cmd) {
         sendResponse(id, type, true, { sessionName: currentSession.sessionName });
         return;
       }
+      case "set_queue_modes": {
+        if (!currentSession) throw new Error("No active session");
+        const steeringMode = cmd.steeringMode || currentSession.steeringMode;
+        const followUpMode = cmd.followUpMode || currentSession.followUpMode;
+        if (!["one-at-a-time", "all"].includes(steeringMode) ||
+            !["one-at-a-time", "all"].includes(followUpMode)) {
+          throw new Error("Queue mode must be 'one-at-a-time' or 'all'");
+        }
+        currentSession.setSteeringMode(steeringMode);
+        currentSession.setFollowUpMode(followUpMode);
+        sendResponse(id, type, true, { steeringMode: currentSession.steeringMode, followUpMode: currentSession.followUpMode });
+        return;
+      }
       case "set_auto_compaction": {
         if (!currentSession) throw new Error("No active session");
         currentSession.setAutoCompactionEnabled(Boolean(cmd.enabled));
