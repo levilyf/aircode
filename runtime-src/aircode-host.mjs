@@ -463,6 +463,37 @@ async function handleCommand(cmd) {
         sendResponse(id, type, true, { messages: currentSession?.messages ?? [] });
         return;
       }
+      case "get_session_tree": {
+        if (!currentSession) throw new Error("No active session");
+        sendResponse(id, type, true, {
+          sessionId: currentSession.sessionId,
+          leafId: currentSession.sessionManager.getLeafId(),
+          tree: currentSession.sessionManager.getTree(),
+        });
+        return;
+      }
+      case "navigate_tree": {
+        if (!currentSession) throw new Error("No active session");
+        if (currentSession.isStreaming || currentSession.isCompacting) {
+          throw new Error("Cannot navigate the session tree while the agent is busy");
+        }
+        const targetId = String(cmd.targetId || "");
+        if (!targetId) throw new Error("A session tree entry id is required");
+        const result = await currentSession.navigateTree(targetId, {
+          summarize: Boolean(cmd.summarize),
+          customInstructions: cmd.customInstructions,
+          replaceInstructions: Boolean(cmd.replaceInstructions),
+          label: cmd.label,
+        });
+        sendResponse(id, type, true, {
+          ...result,
+          sessionId: currentSession.sessionId,
+          sessionFile: currentSession.sessionFile,
+          leafId: currentSession.sessionManager.getLeafId(),
+          messageCount: currentSession.messages.length,
+        });
+        return;
+      }
       case "compact": {
         if (!currentSession) throw new Error("No active session");
         const result = await currentSession.compact(cmd.customInstructions);
