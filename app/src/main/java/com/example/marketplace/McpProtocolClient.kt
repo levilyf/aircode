@@ -112,10 +112,11 @@ object MarketplaceSecurity {
                 }
                 validateRemoteUrl(resolved.toString(), requireHttps = requireHttps)
                 val nextBuilder = currentReq.newBuilder().url(resolved)
-                if (resolved.host != currentReq.url.host || resolved.port != currentReq.url.port) {
-                    // Strip sensitive auth headers across origin redirects.
-                    nextBuilder.removeHeader("Authorization")
-                    nextBuilder.removeHeader("x-api-key")
+                if (resolved.scheme != currentReq.url.scheme || resolved.host != currentReq.url.host || resolved.port != currentReq.url.port) {
+                    // Another origin gets only the basic headers, never credentials.
+                    currentReq.headers.names()
+                        .filterNot { it.equals("Accept", true) || it.equals("Content-Type", true) }
+                        .forEach { nextBuilder.removeHeader(it) }
                 }
                 currentReq = nextBuilder.build()
                 hops++

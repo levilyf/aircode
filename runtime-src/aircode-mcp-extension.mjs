@@ -169,6 +169,10 @@ async function safeFetch(url, init, secretBundle) {
           throw new Error("Blocked insecure HTTPS-to-HTTP redirect.");
         }
         validateMcpRemoteUrl(nextUrl);
+        if (new URL(nextUrl).origin !== new URL(currentUrl).origin) {
+          const basic = Object.entries(init.headers || {}).filter(([k]) => /^(accept|content-type)$/i.test(k));
+          init = { ...init, headers: Object.fromEntries(basic) };
+        }
         currentUrl = nextUrl;
         continue;
       }
