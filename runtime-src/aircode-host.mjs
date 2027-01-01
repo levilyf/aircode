@@ -696,6 +696,24 @@ async function handleCommand(cmd) {
         sendResponse(id, type, true);
         return;
       }
+      case "set_active_tools": {
+        if (!currentSession) throw new Error("No active session");
+        if (!Array.isArray(cmd.toolNames) || cmd.toolNames.some((name) => typeof name !== "string")) {
+          throw new Error("toolNames must be an array of tool names");
+        }
+        currentSession.setActiveToolsByName(cmd.toolNames);
+        sendResponse(id, type, true, { active: currentSession.getActiveToolNames() });
+        return;
+      }
+      case "get_extension_commands": {
+        if (!currentSession) throw new Error("No active session");
+        const runner = currentSession.extensionRunner;
+        sendResponse(id, type, true, {
+          commands: runner?.resolveRegisteredCommands?.() ?? [],
+          diagnostics: runner?.getCommandDiagnostics?.() ?? [],
+        });
+        return;
+      }
       case "get_tools": {
         if (!currentSession) throw new Error("No active session");
         sendResponse(id, type, true, {
