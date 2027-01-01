@@ -647,6 +647,12 @@ export async function callStdioMcp(server, secretBundle, method, params, cwd, si
     signal?.addEventListener("abort", onAbort, { once: true });
     if (signal?.aborted) onAbort();
 
+    let initialized = false;
+    const sendToolRequest = () => {
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method, params }) + "\n");
+    };
+
     child.stdout.on("data", (chunk) => {
       stdout += chunk.toString("utf8");
       if (Buffer.byteLength(stdout, "utf8") > MAX_RESPONSE_BYTES) {
@@ -661,7 +667,17 @@ export async function callStdioMcp(server, secretBundle, method, params, cwd, si
         if (!trimmed) continue;
         try {
           const msg = JSON.parse(trimmed);
-          if (msg.id === 2) {
+          if (msg.id === 1) {
+            if (msg.error) {
+              child.kill();
+              finish(reject, new Error(redactSecrets(msg.error.message || "Stdio MCP initialization failed", secretBundle)));
+              return;
+            }
+            if (!initialized) {
+              initialized = true;
+              sendToolRequest();
+            }
+          } else if (msg.id === 2) {
             child.kill();
             if (msg.error) finish(reject, new Error(redactSecrets(msg.error.message || "Stdio MCP error", secretBundle)));
             else finish(resolve, msg.result || {});
@@ -700,8 +716,6 @@ export async function callStdioMcp(server, secretBundle, method, params, cwd, si
         },
       }) + "\n"
     );
-    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
-    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method, params }) + "\n");
   });
 }
 
