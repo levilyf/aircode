@@ -83,7 +83,7 @@ class EmbeddedPiAgentLoopInstrumentedTest {
             try {
                 runtime.sendPrompt(
                     taskId = "pi-loop-smoke",
-                    message = "Read probe.txt and report its exact contents."
+                    message = "Read probe.txt, then search it for the word hello, and report the exact matching line."
                 ).getOrThrow()
                 withTimeout(60_000) { completed.await() }
             } finally {
@@ -94,12 +94,16 @@ class EmbeddedPiAgentLoopInstrumentedTest {
             assertFalse("Mock provider did not finish both requests", mock.worker.isAlive)
             mock.failure.get()?.let { throw AssertionError("Mock provider failed", it) }
 
-            val toolStart = events.filterIsInstance<AgentStreamEvent.ToolExecutionStart>()
-                .single { it.toolName == "read" }
-            val toolEnd = events.filterIsInstance<AgentStreamEvent.ToolExecutionEnd>()
-                .single { it.toolCallId == toolStart.toolCallId }
-            assertFalse("Pi read tool returned an error", toolEnd.isError)
-            assertTrue(toolEnd.output.contains("hello from Pi tool"))
+            val toolStarts = events.filterIsInstance<AgentStreamEvent.ToolExecutionStart>()
+            val readStart = toolStarts.single { it.toolName == "read" }
+            val grepStart = toolStarts.single { it.toolName == "grep" }
+            val toolEnds = events.filterIsInstance<AgentStreamEvent.ToolExecutionEnd>()
+            val readEnd = toolEnds.single { it.toolCallId == readStart.toolCallId }
+            val grepEnd = toolEnds.single { it.toolCallId == grepStart.toolCallId }
+            assertFalse("Pi read tool returned an error", readEnd.isError)
+            assertTrue(readEnd.output.contains("hello from Pi tool"))
+            assertFalse("Pi grep tool returned an error", grepEnd.isError)
+            assertTrue(grepEnd.output.contains("hello from Pi tool"))
 
             val finalAssistant = events.filterIsInstance<AgentStreamEvent.MessageEnd>()
                 .last { it.role == "assistant" }
@@ -152,9 +156,17 @@ private fun startMockOpenAiProvider(): MockProvider {
 
         """.trimIndent(),
         """
-        data: {"id":"chatcmpl-aircode-2","object":"chat.completion.chunk","created":2,"model":"aircode-mock-model","choices":[{"index":0,"delta":{"role":"assistant","content":"Verified file contents: hello from Pi tool"},"finish_reason":null}]}
+        data: {"id":"chatcmpl-aircode-2","object":"chat.completion.chunk","created":2,"model":"aircode-mock-model","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_grep_probe","type":"function","function":{"name":"grep","arguments":"{\"pattern\":\"hello\",\"path\":\"probe.txt\",\"literal\":true}"}}]},"finish_reason":null}]}
 
-        data: {"id":"chatcmpl-aircode-2","object":"chat.completion.chunk","created":2,"model":"aircode-mock-model","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+        data: {"id":"chatcmpl-aircode-2","object":"chat.completion.chunk","created":2,"model":"aircode-mock-model","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+        data: [DONE]
+
+        """.trimIndent(),
+        """
+        data: {"id":"chatcmpl-aircode-3","object":"chat.completion.chunk","created":3,"model":"aircode-mock-model","choices":[{"index":0,"delta":{"role":"assistant","content":"Verified matching line: hello from Pi tool"},"finish_reason":null}]}
+
+        data: {"id":"chatcmpl-aircode-3","object":"chat.completion.chunk","created":3,"model":"aircode-mock-model","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
 
         data: [DONE]
 
