@@ -494,7 +494,7 @@ async function handleCommand(cmd) {
           throw new Error("Session import must contain between 1 byte and 10 MB");
         }
         const entries = parseSessionEntries(content);
-        const nonEmptyLines = content.trim().split(/\\r?\\n/).filter((line) => line.trim().length > 0);
+        const nonEmptyLines = content.trim().split(/\r?\n/).filter((line) => line.trim().length > 0);
         const headers = entries.filter((entry) => entry.type === "session");
         const header = entries[0];
         if (entries.length !== nonEmptyLines.length ||
