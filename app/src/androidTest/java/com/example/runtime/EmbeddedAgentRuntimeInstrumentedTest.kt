@@ -82,5 +82,31 @@ class EmbeddedAgentRuntimeInstrumentedTest {
         val forkState = runtime.getSessionState().getOrThrow()
         assertEquals(forked.first, forkState["sessionId"]?.jsonPrimitive?.content)
         runtime.clearQueuedMessages().getOrThrow()
+
+        // A second Kotlin runtime instance must reconnect to the existing Node
+        // host rather than starting a competing embedded process.
+        val reconnectedRuntime = EmbeddedAgentRuntime(context)
+        val reconnected = reconnectedRuntime.ensureStarted()
+        assertTrue(
+            reconnected.exceptionOrNull()?.stackTraceToString() ?: "IPC reconnect failed",
+            reconnected.isSuccess
+        )
+        val reopened = reconnectedRuntime.openSession(
+            taskId = "instrumented-runtime-reopen",
+            cwd = workspace.absolutePath,
+            sessionFile = forked.second,
+            newSession = false,
+            provider = null,
+            modelId = null
+        )
+        assertTrue(
+            reopened.exceptionOrNull()?.stackTraceToString() ?: "Persisted Pi session failed to reopen",
+            reopened.isSuccess
+        )
+        assertEquals(forked.first, reopened.getOrThrow().first)
+        assertEquals(
+            "Runtime smoke session",
+            reconnectedRuntime.getSessionState().getOrThrow()["sessionName"]?.jsonPrimitive?.content
+        )
     }
 }
