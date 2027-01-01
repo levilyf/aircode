@@ -79,3 +79,35 @@ test("Android inspection adapter contains no shell or filesystem mutation APIs",
   assert.match(ls, /lstatSync/);
   assert.match(ls, /stat:\s*lstatSync/);
 });
+
+test("Filesystem tools stay inside the workspace in normal approval modes", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "aircode-workspace-"));
+  const outside = mkdtempSync(path.join(os.tmpdir(), "aircode-outside-"));
+  try {
+    writeFileSync(path.join(outside, "secret.txt"), "private");
+    symlinkSync(outside, path.join(root, "escape"), "dir");
+    const h = harness(() => "ask_bash", root);
+    const guard = h.handlers.get("tool_call");
+
+    const allowedNewWrite = await guard({
+      toolName: "write",
+      input: { path: "new-folder/new-file.txt" },
+    }, h.ctx);
+    assert.equal(allowedNewWrite, undefined);
+
+    for (const [toolName, candidate] of [
+      ["read", path.join(outside, "secret.txt")],
+      ["edit", "escape/secret.txt"],
+      ["write", "escape/new-file.txt"],
+      ["grep", "../" + path.basename(outside)],
+      ["find", path.join(outside)],
+      ["ls", "escape"],
+    ]) {
+      const result = await guard({ toolName, input: { path: candidate } }, h.ctx);
+      assert.equal(result?.block, true, `${toolName} must reject ${candidate}`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
