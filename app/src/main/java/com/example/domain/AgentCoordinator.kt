@@ -473,11 +473,11 @@ class AgentCoordinator(
                             return@launch
                         }
                     }
-                    val result = agentRuntime.sendPrompt(
-                        taskId = taskId,
-                        message = trimmed,
-                        streamingBehavior = if (wasRunning) "steer" else null
-                    )
+                    val result = if (wasRunning) {
+                        agentRuntime.steer(taskId = taskId, message = trimmed)
+                    } else {
+                        agentRuntime.sendPrompt(taskId = taskId, message = trimmed)
+                    }
                     if (result.isFailure) {
                         val msg = result.exceptionOrNull()?.message ?: "Failed to send message"
                         appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
