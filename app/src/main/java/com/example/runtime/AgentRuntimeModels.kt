@@ -1,6 +1,7 @@
 package com.example.runtime
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 data class ModelProviderDescriptor(
     val id: String,
@@ -151,34 +152,43 @@ data class AgentApprovalRequest(
 )
 
 sealed interface AgentStreamEvent {
-    data class AgentStart(val taskId: String) : AgentStreamEvent
-    data class AgentEnd(val taskId: String) : AgentStreamEvent
-    data class TurnStart(val taskId: String) : AgentStreamEvent
-    data class TurnEnd(val taskId: String) : AgentStreamEvent
-    data class TextDelta(val taskId: String, val delta: String) : AgentStreamEvent
-    data class ThinkingDelta(val taskId: String, val delta: String) : AgentStreamEvent
-    data class MessageEnd(val taskId: String, val role: String, val fullText: String, val errorMessage: String?) : AgentStreamEvent
+    data class AgentStart(val taskId: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
+    data class AgentEnd(val taskId: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
+    data class TurnStart(val taskId: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
+    data class TurnEnd(val taskId: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
+    data class TextDelta(val taskId: String, val delta: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
+    data class ThinkingDelta(val taskId: String, val delta: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
+    data class MessageEnd(
+        val taskId: String,
+        val role: String,
+        val fullText: String,
+        val errorMessage: String?,
+        val rawMessage: JsonObject? = null
+    ) : AgentStreamEvent
     data class ToolExecutionStart(
         val taskId: String,
         val toolCallId: String,
         val toolName: String,
-        val argsSummary: String
+        val argsSummary: String,
+        val rawArgs: JsonObject? = null
     ) : AgentStreamEvent
     data class ToolExecutionUpdate(
         val taskId: String,
         val toolCallId: String,
         val toolName: String,
-        val partialOutput: String
+        val partialOutput: String,
+        val rawPartialResult: JsonObject? = null
     ) : AgentStreamEvent
     data class ToolExecutionEnd(
         val taskId: String,
         val toolCallId: String,
         val toolName: String,
         val output: String,
-        val isError: Boolean
+        val isError: Boolean,
+        val rawResult: JsonObject? = null
     ) : AgentStreamEvent
     data class ApprovalNeeded(val request: AgentApprovalRequest) : AgentStreamEvent
     data class ExtensionNotify(val message: String, val notifyType: String?) : AgentStreamEvent
-    data class RuntimeError(val taskId: String?, val error: String) : AgentStreamEvent
+    data class RuntimeError(val taskId: String?, val error: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
     data class SessionOpened(val taskId: String, val sessionId: String?, val sessionFile: String?) : AgentStreamEvent
 }
