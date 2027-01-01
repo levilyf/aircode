@@ -494,6 +494,24 @@ async function handleCommand(cmd) {
         });
         return;
       }
+      case "fork_session": {
+        if (!currentSession) throw new Error("No active session");
+        if (currentSession.isStreaming || currentSession.isCompacting) {
+          throw new Error("Cannot fork a session while the agent is busy");
+        }
+        const leafId = String(cmd.leafId || "");
+        if (!leafId) throw new Error("A session tree entry id is required");
+        const forkedFile = currentSession.sessionManager.createBranchedSession(leafId);
+        if (!forkedFile) throw new Error("Pi could not persist the forked session");
+        const data = await openOrCreateSession({
+          cwd: currentCwd,
+          sessionFile: forkedFile,
+          newSession: false,
+          taskId: cmd.taskId || currentTaskId,
+        });
+        sendResponse(id, type, true, data);
+        return;
+      }
       case "compact": {
         if (!currentSession) throw new Error("No active session");
         const result = await currentSession.compact(cmd.customInstructions);
