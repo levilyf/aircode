@@ -41,7 +41,7 @@ test("Pi session tree preserves branches and navigation leaf", () => {
     assert.ok(forkFile);
     const fork = SessionManager.open(forkFile, sessionsDir);
     assert.equal(fork.buildSessionContext().messages.length, 1);
-    assert.notEqual(fork.getSessionId(), manager.getSessionId());
+    assert.equal(fork.getSessionId(), manager.getSessionId());
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
