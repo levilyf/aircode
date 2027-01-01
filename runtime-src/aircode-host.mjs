@@ -230,7 +230,7 @@ async function openOrCreateSession({ cwd, sessionFile, newSession = false, provi
   fs.mkdirSync(sessionDir, { recursive: true });
 
   if (sessionFile && fs.existsSync(sessionFile) && !newSession) {
-    currentSessionManager = SessionManager.open(sessionFile, sessionDir);
+    currentSessionManager = SessionManager.open(sessionFile, sessionDir, currentCwd);
   } else {
     currentSessionManager = SessionManager.create(currentCwd, sessionDir);
   }
