@@ -20,7 +20,7 @@ import {
 } from "@mariozechner/pi-coding-agent";
 import { createAirCodeExtension } from "./aircode-approval-extension.mjs";
 import { createMcpExtension } from "./aircode-mcp-extension.mjs";
-import { createSessionEventForwarder } from "./agent-event-routing.mjs";
+import { cancelPendingDialogs, createSessionEventForwarder } from "./agent-event-routing.mjs";
 import { normalizeImportedSession } from "./session-import.mjs";
 
 const args = process.argv.slice(2);
@@ -203,6 +203,7 @@ function createExtensionUIContext(taskId) {
 }
 
 async function openOrCreateSession({ cwd, sessionFile, newSession = false, provider, modelId, taskId }) {
+  cancelPendingDialogs(pendingDialogs);
   currentTaskId = taskId || null;
   if (currentUnsubscribe) {
     currentUnsubscribe();
@@ -773,6 +774,7 @@ const server = net.createServer((socket) => {
   socket.on("close", () => {
     if (activeSocket === socket) {
       activeSocket = null;
+      cancelPendingDialogs(pendingDialogs);
     }
   });
 });
