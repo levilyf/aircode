@@ -22,6 +22,7 @@ import { createAirCodeExtension } from "./aircode-approval-extension.mjs";
 import { createMcpExtension } from "./aircode-mcp-extension.mjs";
 import { cancelPendingDialogs, createSessionEventForwarder } from "./agent-event-routing.mjs";
 import { normalizeImportedSession } from "./session-import.mjs";
+import { assertImageInputSupported } from "./image-input-validation.mjs";
 
 const args = process.argv.slice(2);
 const ipcInfoPath = args[0] || process.env.AIRCODE_IPC_INFO;
@@ -490,6 +491,7 @@ async function handleCommand(cmd) {
       }
       case "prompt": {
         if (!currentSession) throw new Error("No active session");
+        assertImageInputSupported(currentSession.model, cmd.images);
         if (cmd.taskId) currentTaskId = cmd.taskId;
         sendResponse(id, type, true);
         const promptMessage = approvalPolicy === "plan"
@@ -507,6 +509,7 @@ async function handleCommand(cmd) {
       }
       case "steer": {
         if (!currentSession) throw new Error("No active session");
+        assertImageInputSupported(currentSession.model, cmd.images);
         if (cmd.taskId) currentTaskId = cmd.taskId;
         await currentSession.steer(cmd.message, cmd.images);
         sendResponse(id, type, true);
@@ -514,6 +517,7 @@ async function handleCommand(cmd) {
       }
       case "follow_up": {
         if (!currentSession) throw new Error("No active session");
+        assertImageInputSupported(currentSession.model, cmd.images);
         if (cmd.taskId) currentTaskId = cmd.taskId;
         await currentSession.followUp(cmd.message, cmd.images);
         sendResponse(id, type, true);
