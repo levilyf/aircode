@@ -5,7 +5,7 @@
  * 2) Provides Android-safe pure-JS `find` and `grep` tools when native fd/rg
  *    binaries are unavailable under Android W^X / SELinux restrictions.
  */
-import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { Type } from "typebox";
 
@@ -17,10 +17,25 @@ function isWithinWorkspace(root, candidate) {
   return relative === "" || (relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative));
 }
 
-function resolveWorkspacePath(cwd, requestedPath = ".") {
+function resolveWorkspacePath(cwd, requestedPath = ".", options = {}) {
   const root = realpathSync(cwd);
   const lexicalPath = path.resolve(root, requestedPath || ".");
   if (!isWithinWorkspace(root, lexicalPath)) throw new Error("Path is outside the active project workspace.");
+
+  if (options.allowMissing) {
+    let existingAncestor = lexicalPath;
+    while (!existsSync(existingAncestor)) {
+      const parent = path.dirname(existingAncestor);
+      if (parent === existingAncestor) throw new Error("No existing workspace parent for target path.");
+      existingAncestor = parent;
+    }
+    const canonicalAncestor = realpathSync(existingAncestor);
+    if (!isWithinWorkspace(root, canonicalAncestor)) {
+      throw new Error("Path resolves outside the active project workspace (symlink blocked).");
+    }
+    return { root, target: lexicalPath };
+  }
+
   const canonicalPath = realpathSync(lexicalPath);
   if (!isWithinWorkspace(root, canonicalPath)) throw new Error("Path resolves outside the active project workspace (symlink blocked).");
   return { root, target: canonicalPath };
@@ -63,6 +78,16 @@ export function createAirCodeExtension(getPolicy) {
 
     pi.on("tool_call", async (event, ctx) => {
       const policy = getPolicy();
+      const fileTools = new Set(["read", "write", "edit", "grep", "find", "ls"]);
+      if (fileTools.has(event.toolName)) {
+        try {
+          resolveWorkspacePath(ctx.cwd, event.input?.path ?? ".", {
+            allowMissing: event.toolName === "write",
+          });
+        } catch (error) {
+          return { block: true, reason: error.message };
+        }
+      }
       if (policy === "plan") {
         if (!PLAN_TOOLS.includes(event.toolName)) {
           return { block: true, reason: "Plan mode only allows read, grep, find, and ls." };
