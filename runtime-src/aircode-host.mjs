@@ -332,6 +332,9 @@ async function handleCommand(cmd) {
           reasoning: m.reasoning,
           contextWindow: m.contextWindow,
           hasAuth: modelRegistry.hasConfiguredAuth(m),
+          input: m.input,
+          maxTokens: m.maxTokens,
+          cost: m.cost,
         }));
         sendResponse(id, type, true, { models });
         return;
