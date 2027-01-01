@@ -560,10 +560,16 @@ async function handleCommand(cmd) {
         return;
       }
       case "export_session": {
-        if (!currentSession?.sessionFile || !fs.existsSync(currentSession.sessionFile)) {
-          throw new Error("The active session has no persisted session file");
+        if (!currentSession?.sessionFile) {
+          throw new Error("The active session has no session file path");
         }
-        const content = fs.readFileSync(currentSession.sessionFile, "utf8");
+        const manager = currentSession.sessionManager;
+        const content = fs.existsSync(currentSession.sessionFile)
+          ? fs.readFileSync(currentSession.sessionFile, "utf8")
+          : [manager.getHeader(), ...manager.getEntries()]
+              .filter(Boolean)
+              .map((entry) => JSON.stringify(entry))
+              .join("\n") + "\n";
         sendResponse(id, type, true, {
           fileName: path.basename(currentSession.sessionFile),
           content,
