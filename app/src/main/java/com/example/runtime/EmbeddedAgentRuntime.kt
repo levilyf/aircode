@@ -121,6 +121,8 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                 runCatching { socket?.close() }
                 socket = null
                 writer = null
+                val reconnectFailure = IOException("Could not reconnect to the existing embedded agent host")
+                pendingResponses.values.forEach { it.completeExceptionally(reconnectFailure) }
                 pendingResponses.clear()
                 ipcInfoFile.delete()
             }
