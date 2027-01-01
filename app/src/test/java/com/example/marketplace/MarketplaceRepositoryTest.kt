@@ -4,6 +4,7 @@ import com.example.data.security.ApprovalPolicy
 import com.example.data.security.ProviderCredential
 import com.example.domain.AgentRuntime
 import com.example.runtime.AgentApprovalRequest
+import com.example.runtime.AgentImageInput
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.AgentRuntimeStatus
 import com.example.runtime.AgentStreamEvent
@@ -56,7 +57,7 @@ private class FakeAgentRuntime : AgentRuntime {
         provider: String?,
         modelId: String?
     ): Result<Pair<String?, String?>> = Result.success(null to null)
-    override suspend fun sendPrompt(taskId: String, message: String, streamingBehavior: String?): Result<Unit> = Result.success(Unit)
+    override suspend fun sendPrompt(taskId: String, message: String, streamingBehavior: String?, images: List<AgentImageInput>): Result<Unit> = Result.success(Unit)
     override suspend fun setModel(provider: String, modelId: String): Result<Unit> = Result.success(Unit)
     override suspend fun abortRun(): Result<Unit> = Result.success(Unit)
     override suspend fun respondToApproval(requestId: String, approved: Boolean) = Unit
