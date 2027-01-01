@@ -324,6 +324,15 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                     val failure = IOException(disconnectReason)
                     pendingResponses.values.forEach { it.completeExceptionally(failure) }
                     pendingResponses.clear()
+                    _pendingApproval.value = null
+                    // Blank task id: applies only to a run that is still active.
+                    _events.tryEmit(
+                        AgentStreamEvent.RuntimeError(
+                            "",
+                            "The agent stopped unexpectedly. Send your message again.",
+                            buildJsonObject {}
+                        )
+                    )
                 }
             }
         }
