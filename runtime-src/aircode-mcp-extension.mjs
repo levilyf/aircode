@@ -368,6 +368,7 @@ async function openLegacySseSession(endpoint, headers, secretBundle, timeoutMs =
   })();
 
   let endpointTimeout;
+  let abortWaiter;
   let postUrl;
   try {
     postUrl = await Promise.race([
@@ -375,11 +376,15 @@ async function openLegacySseSession(endpoint, headers, secretBundle, timeoutMs =
       new Promise((_, rej) => {
         endpointTimeout = setTimeout(() => rej(new Error("Timed out waiting for SSE endpoint event.")), 8000);
       }),
-      ...(signal ? [new Promise((_, rej) => signal.addEventListener("abort", () => rej(new Error("MCP request was cancelled.")), { once: true }))] : []),
+      ...(signal ? [new Promise((_, rej) => {
+        abortWaiter = () => rej(new Error("MCP request was cancelled."));
+        signal.addEventListener("abort", abortWaiter, { once: true });
+      })] : []),
     ]);
   } catch (error) {
     clearTimeout(timer);
     clearTimeout(endpointTimeout);
+    if (abortWaiter) signal?.removeEventListener("abort", abortWaiter);
     signal?.removeEventListener("abort", abortFromCaller);
     controller.abort();
     await reader.cancel().catch(() => {});
@@ -387,6 +392,7 @@ async function openLegacySseSession(endpoint, headers, secretBundle, timeoutMs =
     throw error;
   }
   clearTimeout(endpointTimeout);
+  if (abortWaiter) signal?.removeEventListener("abort", abortWaiter);
 
   return {
     postUrl,
@@ -425,6 +431,7 @@ async function openLegacySseSession(endpoint, headers, secretBundle, timeoutMs =
         } catch {}
       }
       let responseTimeout;
+      let abortWaiter;
       try {
         return await Promise.race([
           responsePromise,
@@ -434,14 +441,18 @@ async function openLegacySseSession(endpoint, headers, secretBundle, timeoutMs =
               rej(new Error("Timed out waiting for SSE JSON-RPC response."));
             }, 12_000);
           }),
-          ...(requestSignal ? [new Promise((_, rej) => requestSignal.addEventListener("abort", () => {
-            pendingWaiters.delete(payload.id);
-            rej(new Error("MCP request was cancelled."));
-          }, { once: true }))] : []),
+          ...(requestSignal ? [new Promise((_, rej) => {
+            abortWaiter = () => {
+              pendingWaiters.delete(payload.id);
+              rej(new Error("MCP request was cancelled."));
+            };
+            requestSignal.addEventListener("abort", abortWaiter, { once: true });
+          })] : []),
         ]);
       } finally {
         clearTimeout(responseTimeout);
         pendingWaiters.delete(payload.id);
+        if (abortWaiter) requestSignal?.removeEventListener("abort", abortWaiter);
       }
     },
     async notify(payload, requestSignal = signal) {
