@@ -81,12 +81,13 @@ function createDialogPromise(opts, defaultValue, request, parseResponse) {
       resolve(defaultValue);
     };
     opts?.signal?.addEventListener("abort", onAbort, { once: true });
-    if (opts?.timeout) {
-      timeoutId = setTimeout(() => {
-        cleanup();
-        resolve(defaultValue);
-      }, opts.timeout);
-    }
+    const timeoutMs = Number.isFinite(opts?.timeout) && opts.timeout > 0
+      ? opts.timeout
+      : 120_000;
+    timeoutId = setTimeout(() => {
+      cleanup();
+      resolve(defaultValue);
+    }, timeoutMs);
     pendingDialogs.set(id, (resp) => {
       cleanup();
       resolve(parseResponse(resp));
