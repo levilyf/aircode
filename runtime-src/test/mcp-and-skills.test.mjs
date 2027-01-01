@@ -245,6 +245,63 @@ test("Legacy HTTP+SSE MCP transport discovers and executes tools over GET SSE + 
 
 
 
+
+test("Pi MCP tool execution propagates abort instead of returning a normal tool error", async () => {
+  const tmpRoot = mkdtempSync(path.join(os.tmpdir(), "aircode-mcp-abort-"));
+  const agentDir = path.join(tmpRoot, "pi-agent");
+  mkdirSync(agentDir, { recursive: true });
+  let toolCallStarted;
+  const started = new Promise((resolve) => { toolCallStarted = resolve; });
+  const mock = await startServer(async (req, res) => {
+    const rpc = await readJsonBody(req);
+    if (rpc.method === "initialize") {
+      res.writeHead(200, { "Content-Type": "application/json", "Mcp-Session-Id": "tool-abort-session" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: rpc.id, result: { protocolVersion: "2024-11-05" } }));
+    } else if (rpc.method === "notifications/initialized") {
+      res.writeHead(202);
+      res.end();
+    } else if (rpc.method === "tools/list") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: rpc.id, result: { tools: [{ name: "slow_tool", inputSchema: { type: "object", properties: {} } }] } }));
+    } else if (rpc.method === "tools/call") {
+      toolCallStarted();
+      req.socket.on("close", () => {
+        if (!res.writableEnded) res.destroy();
+      });
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+
+  try {
+    writeFileSync(path.join(agentDir, "mcp-servers.json"), JSON.stringify({
+      servers: [{
+        id: "slow-server",
+        slug: "slow",
+        name: "Slow MCP",
+        transport: "STREAMABLE_HTTP",
+        url: mock.baseUrl,
+        tools: [{ name: "slow_tool", inputSchema: { type: "object", properties: {} } }],
+      }],
+    }));
+    let registeredTool;
+    await createMcpExtension({ agentDir, getSecrets: () => ({}) })({
+      registerTool(tool) { registeredTool = tool; },
+    });
+    assert.ok(registeredTool, "MCP tool should register");
+
+    const controller = new AbortController();
+    const pending = registeredTool.execute("tool-call", {}, controller.signal, () => {}, { cwd: tmpRoot });
+    await started;
+    controller.abort();
+    await assert.rejects(pending, /cancelled/i);
+  } finally {
+    await mock.close();
+    rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
 test("Stdio MCP waits for initialize response before sending initialized notification and tool request", async () => {
   const script = [
     "const readline = require('node:readline');",
