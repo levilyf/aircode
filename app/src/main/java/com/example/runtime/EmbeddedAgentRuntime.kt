@@ -511,6 +511,34 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
             ?: error("Pi returned no session messages")
     }
 
+    override suspend fun getSessionTree(): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject { put("type", "get_session_tree") })
+        requireSuccess(response, "Failed to read session tree")
+        response["data"]?.jsonObject ?: error("Pi returned no session tree")
+    }
+
+    override suspend fun navigateSessionTree(
+        targetId: String,
+        summarize: Boolean,
+        customInstructions: String?,
+        replaceInstructions: Boolean,
+        label: String?
+    ): Result<JsonObject> = runCatching {
+        require(targetId.isNotBlank()) { "Session tree entry id cannot be blank" }
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject {
+            put("type", "navigate_tree")
+            put("targetId", targetId)
+            put("summarize", summarize)
+            if (!customInstructions.isNullOrBlank()) put("customInstructions", customInstructions)
+            put("replaceInstructions", replaceInstructions)
+            if (!label.isNullOrBlank()) put("label", label)
+        })
+        requireSuccess(response, "Failed to navigate session tree")
+        response["data"]?.jsonObject ?: error("Pi returned no session navigation result")
+    }
+
     override suspend fun setModel(provider: String, modelId: String): Result<Unit> = runCatching {
         if (_status.value != AgentRuntimeStatus.READY) return@runCatching
         val resp = sendCommand(
