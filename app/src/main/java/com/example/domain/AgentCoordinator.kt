@@ -506,32 +506,33 @@ class AgentCoordinator(
         if (trimmed.isEmpty()) return Result.success(Unit)
 
         return runtimeLaunchMutex.withLock {
+            var originalStatus = TaskStatus.RUNNING
             val preflight = eventMutex.withLock {
                 val task = taskDao.getById(taskId)
-                    ?: return@withLock Result.failure<ChatTaskEntity>(
+                    ?: return@withLock Result.failure(
                         IllegalStateException("Conversation no longer exists")
                     )
                 if (activeRuntimeTaskId != taskId ||
                     (task.status != TaskStatus.RUNNING && task.status != TaskStatus.WAITING_APPROVAL)
                 ) {
-                    return@withLock Result.failure<ChatTaskEntity>(
+                    return@withLock Result.failure(
                         IllegalStateException("A follow-up can only be queued while this conversation is running")
                     )
                 }
+                originalStatus = task.status
                 appendEntry(taskId, TimelineRole.USER, trimmed)
-                Result.success(task)
+                Result.success(Unit)
             }
             if (preflight.isFailure) {
                 return@withLock Result.failure(preflight.exceptionOrNull()!!)
             }
 
-            val task = preflight.getOrThrow()
             val result = agentRuntime.followUp(taskId = taskId, message = trimmed)
             if (result.isFailure) {
                 val error = result.exceptionOrNull()?.message ?: "Failed to queue follow-up"
                 eventMutex.withLock {
                     appendEntry(taskId, TimelineRole.ERROR, error, isError = true)
-                    taskDao.updateStatus(taskId, task.status, error.take(80), unread = false)
+                    taskDao.updateStatus(taskId, originalStatus, error.take(80), unread = false)
                 }
             }
             result
