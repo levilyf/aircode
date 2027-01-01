@@ -494,9 +494,19 @@ async function handleCommand(cmd) {
           throw new Error("Session import must contain between 1 byte and 10 MB");
         }
         const entries = parseSessionEntries(content);
-        const header = entries.find((entry) => entry.type === "session");
-        if (!header || typeof header.id !== "string") {
-          throw new Error("Invalid Pi session file: missing session header");
+        const nonEmptyLines = content.trim().split(/\\r?\\n/).filter((line) => line.trim().length > 0);
+        const headers = entries.filter((entry) => entry.type === "session");
+        const header = entries[0];
+        if (entries.length !== nonEmptyLines.length ||
+            header?.type !== "session" ||
+            typeof header.id !== "string" ||
+            headers.length !== 1) {
+          throw new Error("Invalid Pi session file: malformed or missing session header");
+        }
+        const entryIds = entries.map((entry) => entry.id);
+        if (entryIds.some((entryId) => typeof entryId !== "string" || !entryId) ||
+            new Set(entryIds).size !== entryIds.length) {
+          throw new Error("Invalid Pi session file: missing or duplicate entry ids");
         }
         const sessionDir = path.join(agentDir, "sessions");
         fs.mkdirSync(sessionDir, { recursive: true });
