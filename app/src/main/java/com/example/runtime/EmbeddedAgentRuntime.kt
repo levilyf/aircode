@@ -287,7 +287,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         if (_status.value != AgentRuntimeStatus.READY) return
         credentials.values.forEach { cred ->
             runCatching {
-                sendCommand(
+                val response = sendCommand(
                     buildJsonObject {
                         put("type", "set_provider_auth")
                         put("provider", cred.providerId)
@@ -296,7 +296,8 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                         if (cred.customModelId.isNotBlank()) put("customModelId", cred.customModelId)
                     }
                 )
-            }
+                requireSuccess(response, "Failed to sync credentials for ${cred.providerId}")
+            }.onFailure { Log.e(TAG, "Credential sync failed for ${cred.providerId}", it) }
         }
         refreshModels()
     }
@@ -304,7 +305,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
     override suspend fun syncSingleCredential(cred: ProviderCredential) {
         if (_status.value != AgentRuntimeStatus.READY) return
         runCatching {
-            sendCommand(
+            val response = sendCommand(
                 buildJsonObject {
                     put("type", "set_provider_auth")
                     put("provider", cred.providerId)
@@ -313,8 +314,9 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                     if (cred.customModelId.isNotBlank()) put("customModelId", cred.customModelId)
                 }
             )
+            requireSuccess(response, "Failed to sync credentials for ${cred.providerId}")
             refreshModels()
-        }
+        }.onFailure { Log.e(TAG, "Credential sync failed for ${cred.providerId}", it) }
     }
 
     override suspend fun syncMcpSecrets(secretsByServerId: Map<String, McpServerSecrets>) {
@@ -332,13 +334,14 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                     })
                 }
             }
-            sendCommand(
+            val response = sendCommand(
                 buildJsonObject {
                     put("type", "sync_mcp_secrets")
                     put("servers", serversObj)
                 }
             )
-        }
+            requireSuccess(response, "Failed to sync MCP secrets")
+        }.onFailure { Log.e(TAG, "MCP secret sync failed", it) }
     }
 
     override suspend fun reloadAgentResources(): Result<Unit> = runCatching {
@@ -352,25 +355,27 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
     override suspend fun setApprovalPolicy(policy: ApprovalPolicy) {
         if (_status.value != AgentRuntimeStatus.READY) return
         runCatching {
-            sendCommand(
+            val response = sendCommand(
                 buildJsonObject {
                     put("type", "set_approval_policy")
                     put("policy", policy.wireValue)
                 }
             )
-        }
+            requireSuccess(response, "Failed to update approval policy")
+        }.onFailure { Log.e(TAG, "Approval policy update failed", it) }
     }
 
     override suspend fun setPlanMode(enabled: Boolean) {
         if (_status.value != AgentRuntimeStatus.READY) return
         runCatching {
-            sendCommand(
+            val response = sendCommand(
                 buildJsonObject {
                     put("type", "set_approval_policy")
                     put("policy", if (enabled) "plan" else "ask_all")
                 }
             )
-        }
+            requireSuccess(response, "Failed to update Plan mode")
+        }.onFailure { Log.e(TAG, "Plan mode update failed", it) }
     }
 
     override suspend fun refreshModels() {
