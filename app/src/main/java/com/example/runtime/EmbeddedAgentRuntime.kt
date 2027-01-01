@@ -702,6 +702,25 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         requireSuccess(response, "Failed to abort branch summary")
     }
 
+    override suspend fun setActiveTools(toolNames: List<String>): Result<JsonArray> = runCatching {
+        require(toolNames.none { it.isBlank() }) { "Tool names cannot be blank" }
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject {
+            put("type", "set_active_tools")
+            put("toolNames", buildJsonArray { toolNames.forEach { add(JsonPrimitive(it)) } })
+        })
+        requireSuccess(response, "Failed to update active tools")
+        response["data"]?.jsonObject?.get("active")?.jsonArray
+            ?: error("Pi returned no active tool list")
+    }
+
+    override suspend fun getExtensionCommands(): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject { put("type", "get_extension_commands") })
+        requireSuccess(response, "Failed to read extension commands")
+        response["data"]?.jsonObject ?: error("Pi returned no extension command inventory")
+    }
+
     override suspend fun getSessionTools(): Result<JsonObject> = runCatching {
         ensureStarted().getOrThrow()
         val response = sendCommand(buildJsonObject { put("type", "get_tools") })
