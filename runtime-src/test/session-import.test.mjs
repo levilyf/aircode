@@ -10,10 +10,11 @@ function validSession() {
 }
 
 test("import assigns a fresh session id and preserves message entries", () => {
-  const result = normalizeImportedSession(validSession());
+  const result = normalizeImportedSession(validSession(), "/target/workspace");
   const entries = result.content.trim().split(/\r?\n/).map((line) => JSON.parse(line));
   assert.notEqual(result.sessionId, "old-session");
   assert.equal(entries[0].id, result.sessionId);
+  assert.equal(entries[0].cwd, "/target/workspace");
   assert.equal(entries[1].id, "entry-1");
   assert.equal(result.entryCount, 1);
 });
