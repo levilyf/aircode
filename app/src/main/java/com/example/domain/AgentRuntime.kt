@@ -79,6 +79,10 @@ interface AgentRuntime {
         Result.failure(UnsupportedOperationException("Branch-summary cancellation is not supported by this runtime"))
     suspend fun getSessionTools(): Result<JsonObject> =
         Result.failure(UnsupportedOperationException("Session tool information is not available from this runtime"))
+    suspend fun setActiveTools(toolNames: List<String>): Result<JsonArray> =
+        Result.failure(UnsupportedOperationException("Active tool selection is not supported by this runtime"))
+    suspend fun getExtensionCommands(): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Extension command discovery is not supported by this runtime"))
     suspend fun getSessionMessages(): Result<JsonArray> =
         Result.failure(UnsupportedOperationException("Session messages are not available from this runtime"))
     suspend fun getSessionTree(): Result<JsonObject> =
