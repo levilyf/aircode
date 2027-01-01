@@ -539,6 +539,24 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         response["data"]?.jsonObject ?: error("Pi returned no session navigation result")
     }
 
+    override suspend fun forkSession(taskId: String, leafId: String): Result<Pair<String?, String?>> = runCatching {
+        require(taskId.isNotBlank()) { "Task id cannot be blank" }
+        require(leafId.isNotBlank()) { "Session tree entry id cannot be blank" }
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject {
+            put("type", "fork_session")
+            put("taskId", taskId)
+            put("leafId", leafId)
+        })
+        requireSuccess(response, "Failed to fork session")
+        val data = response["data"]?.jsonObject ?: error("Pi returned no forked session")
+        val sessionId = data["sessionId"]?.jsonPrimitive?.contentOrNull
+        val sessionFile = data["sessionFile"]?.jsonPrimitive?.contentOrNull
+        activeTaskId = taskId
+        _events.tryEmit(AgentStreamEvent.SessionOpened(taskId, sessionId, sessionFile))
+        sessionId to sessionFile
+    }
+
     override suspend fun setModel(provider: String, modelId: String): Result<Unit> = runCatching {
         if (_status.value != AgentRuntimeStatus.READY) return@runCatching
         val resp = sendCommand(
