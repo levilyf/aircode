@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -386,7 +387,10 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                     provider = provider,
                     reasoning = obj["reasoning"]?.jsonPrimitive?.booleanOrNull ?: false,
                     contextWindow = obj["contextWindow"]?.jsonPrimitive?.intOrNull ?: 0,
-                    hasAuth = obj["hasAuth"]?.jsonPrimitive?.booleanOrNull ?: false
+                    hasAuth = obj["hasAuth"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    input = obj["input"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: listOf("text"),
+                    maxTokens = obj["maxTokens"]?.jsonPrimitive?.intOrNull ?: 0,
+                    cost = obj["cost"]?.jsonObject
                 )
             }
             _availableModels.value = parsed
@@ -426,7 +430,8 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
     override suspend fun sendPrompt(
         taskId: String,
         message: String,
-        streamingBehavior: String?
+        streamingBehavior: String?,
+        images: List<AgentImageInput>
     ): Result<Unit> = runCatching {
         ensureStarted().getOrThrow()
         activeTaskId = taskId
@@ -435,11 +440,71 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                 put("type", "prompt")
                 put("message", message)
                 if (streamingBehavior != null) put("streamingBehavior", streamingBehavior)
+                if (images.isNotEmpty()) put("images", encodeImages(images))
             }
         )
-        if (resp["success"]?.jsonPrimitive?.booleanOrNull != true) {
-            error(resp["error"]?.jsonPrimitive?.contentOrNull ?: "Failed to submit prompt to agent")
-        }
+        requireSuccess(resp, "Failed to submit prompt to agent")
+    }
+
+    override suspend fun steer(
+        taskId: String,
+        message: String,
+        images: List<AgentImageInput>
+    ): Result<Unit> = runCatching {
+        ensureStarted().getOrThrow()
+        activeTaskId = taskId
+        val resp = sendCommand(
+            buildJsonObject {
+                put("type", "steer")
+                put("message", message)
+                if (images.isNotEmpty()) put("images", encodeImages(images))
+            }
+        )
+        requireSuccess(resp, "Failed to steer the active agent turn")
+    }
+
+    override suspend fun followUp(
+        taskId: String,
+        message: String,
+        images: List<AgentImageInput>
+    ): Result<Unit> = runCatching {
+        ensureStarted().getOrThrow()
+        activeTaskId = taskId
+        val resp = sendCommand(
+            buildJsonObject {
+                put("type", "follow_up")
+                put("message", message)
+                if (images.isNotEmpty()) put("images", encodeImages(images))
+            }
+        )
+        requireSuccess(resp, "Failed to queue agent follow-up")
+    }
+
+    override suspend fun compact(customInstructions: String?): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val resp = sendCommand(
+            buildJsonObject {
+                put("type", "compact")
+                if (!customInstructions.isNullOrBlank()) put("customInstructions", customInstructions)
+            }
+        )
+        requireSuccess(resp, "Failed to compact session")
+        resp["data"]?.jsonObject ?: error("Pi returned no compaction result")
+    }
+
+    override suspend fun getSessionState(): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val resp = sendCommand(buildJsonObject { put("type", "get_state") })
+        requireSuccess(resp, "Failed to read session state")
+        resp["data"]?.jsonObject ?: error("Pi returned no session state")
+    }
+
+    override suspend fun getSessionMessages(): Result<JsonArray> = runCatching {
+        ensureStarted().getOrThrow()
+        val resp = sendCommand(buildJsonObject { put("type", "get_messages") })
+        requireSuccess(resp, "Failed to read session messages")
+        resp["data"]?.jsonObject?.get("messages")?.jsonArray
+            ?: error("Pi returned no session messages")
     }
 
     override suspend fun setModel(provider: String, modelId: String): Result<Unit> = runCatching {
@@ -475,6 +540,22 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                 put("confirmed", approved)
             }
         )
+    }
+
+    private fun encodeImages(images: List<AgentImageInput>): JsonArray =
+        buildJsonArray {
+            images.forEach { image ->
+                add(buildJsonObject {
+                    put("data", image.data)
+                    put("mimeType", image.mimeType)
+                })
+            }
+        }
+
+    private fun requireSuccess(response: JsonObject, fallbackMessage: String) {
+        if (response["success"]?.jsonPrimitive?.booleanOrNull != true) {
+            error(response["error"]?.jsonPrimitive?.contentOrNull ?: fallbackMessage)
+        }
     }
 
     private suspend fun sendCommand(payload: JsonObject): JsonObject {
