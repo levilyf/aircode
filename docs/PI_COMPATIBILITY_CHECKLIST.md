@@ -6,12 +6,12 @@ This is an implementation and verification checklist, not a feature wish list. A
 
 ## Status rules
 
-- [ ] Not assessed or not implemented.
-- [~] Partially implemented, or implemented but not fully verified.
-- [x] Implemented and verified against the acceptance criteria.
-- [N/A] Not applicable to Android. Record why and the closest supported equivalent.
+Only two statuses are used:
 
-An item can be marked [x] only when the exact upstream API/behaviour is identified, a real implementation or justified Android equivalent exists, errors/cancellation/lifecycle are handled, automated tests pass, and the actual Kotlin ↔ Node bridge is tested where relevant. Record evidence (test, commit, or reproducible steps) and remaining limitations for every [~] or [N/A]. Never use fake-success stubs.
+- [ ] **NOT DONE** — implementation is missing, incomplete, or has not passed its required tests.
+- [x] **DONE** — the exact upstream API/behaviour is identified, a real implementation or justified Android equivalent exists, errors/cancellation/lifecycle are handled, automated tests pass, and the actual Kotlin ↔ Node bridge is tested where relevant.
+
+There is no partial or unverified status. If a capability is unsupported on Android, it remains **NOT DONE** until the Android limitation and supported alternative are documented and accepted as the intended scope. Record evidence (test, commit, or reproducible steps) for every [x]. Never use fake-success stubs.
 
 ---
 
