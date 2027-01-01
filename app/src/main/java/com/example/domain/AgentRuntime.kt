@@ -77,6 +77,10 @@ interface AgentRuntime {
         Result.failure(UnsupportedOperationException("Session tree navigation is not supported by this runtime"))
     suspend fun forkSession(taskId: String, leafId: String): Result<Pair<String?, String?>> =
         Result.failure(UnsupportedOperationException("Session forking is not supported by this runtime"))
+    suspend fun exportSession(): Result<String> =
+        Result.failure(UnsupportedOperationException("Session export is not supported by this runtime"))
+    suspend fun importSession(taskId: String, content: String): Result<Pair<String?, String?>> =
+        Result.failure(UnsupportedOperationException("Session import is not supported by this runtime"))
     suspend fun setModel(provider: String, modelId: String): Result<Unit>
     suspend fun cycleModel(direction: String = "forward"): Result<JsonObject> =
         Result.failure(UnsupportedOperationException("Model cycling is not supported by this runtime"))
