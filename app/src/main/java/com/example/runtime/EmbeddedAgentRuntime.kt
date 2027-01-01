@@ -530,7 +530,8 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         _pendingApproval.value?.let { pending ->
             respondToApproval(pending.id, approved = false)
         }
-        sendCommand(buildJsonObject { put("type", "abort") })
+        val response = sendCommand(buildJsonObject { put("type", "abort") })
+        requireSuccess(response, "Failed to stop the active agent run")
     }
 
     override suspend fun respondToApproval(requestId: String, approved: Boolean) {
