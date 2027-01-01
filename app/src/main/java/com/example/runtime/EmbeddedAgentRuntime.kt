@@ -659,6 +659,19 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         requireSuccess(response, "Failed to rename session")
     }
 
+    override suspend fun setQueueModes(steeringMode: String, followUpMode: String): Result<JsonObject> = runCatching {
+        require(steeringMode in setOf("one-at-a-time", "all")) { "Invalid steering queue mode" }
+        require(followUpMode in setOf("one-at-a-time", "all")) { "Invalid follow-up queue mode" }
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject {
+            put("type", "set_queue_modes")
+            put("steeringMode", steeringMode)
+            put("followUpMode", followUpMode)
+        })
+        requireSuccess(response, "Failed to update Pi queue modes")
+        response["data"]?.jsonObject ?: error("Pi returned no queue mode state")
+    }
+
     override suspend fun setAutoCompactionEnabled(enabled: Boolean): Result<Unit> = runCatching {
         ensureStarted().getOrThrow()
         val response = sendCommand(buildJsonObject {
