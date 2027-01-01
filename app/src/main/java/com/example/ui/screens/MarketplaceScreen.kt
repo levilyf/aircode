@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -39,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
@@ -56,11 +54,13 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,32 +69,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import com.example.marketplace.MarketplaceCategory
 import com.example.marketplace.MarketplaceTab
 import com.example.marketplace.McpConnectionStatus
 import com.example.marketplace.McpServerConfig
@@ -114,14 +101,31 @@ import com.example.ui.theme.AirCodeCorners
 import com.example.ui.theme.AirCodeSpace
 import com.example.ui.theme.AirCodeType
 import com.example.ui.theme.LocalAirCodeColors
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.example.marketplace.MarketplaceDiscoveryClient
 import com.example.marketplace.RemoteMcpListing
 import com.example.marketplace.RemoteSkillListing
+import com.example.marketplace.RemoteSkillPreview
 
 private val MarketplaceEase = CubicBezierEasing(0.2f, 0.9f, 0.3f, 1f)
+
+private enum class McpFeedFilter(val label: String) {
+    OFFICIAL("Official"),
+    ALL("All (incl. community)"),
+    INSTALLED("Installed"),
+    NO_AUTH("No auth"),
+    AUTH_REQUIRED("Auth required"),
+    STREAMABLE_HTTP("Streamable HTTP"),
+    SSE("SSE")
+}
+
+private enum class SkillFeedFilter(val label: String) {
+    ALL("All"),
+    INSTALLED("Installed"),
+    SKILLS_SH("skills.sh"),
+    ANTHROPIC("anthropics/skills")
+}
 
 @Composable
 fun MarketplaceScreen(
@@ -131,6 +135,13 @@ fun MarketplaceScreen(
     busyIds: Set<String>,
     onBack: () -> Unit,
     onInstallMcp: (String) -> Unit,
+    onInstallDiscoveredMcp: (
+        listing: RemoteMcpListing,
+        authHeaderName: String,
+        authHeaderValue: String,
+        trustedByUser: Boolean,
+        onComplete: (Result<McpServerConfig>) -> Unit
+    ) -> Unit = { _, _, _, _, _ -> },
     onToggleMcp: (String, Boolean) -> Unit,
     onTestMcp: (String) -> Unit,
     onUpdateMcpConfig: (
@@ -156,6 +167,12 @@ fun MarketplaceScreen(
     ) -> Unit,
     onUninstallMcp: (String) -> Unit,
     onInstallSkill: (String) -> Unit,
+    onInstallExternalSkill: (
+        preview: RemoteSkillPreview,
+        trustedByUser: Boolean,
+        onComplete: (Result<SkillItemConfig>) -> Unit
+    ) -> Unit = { _, _, _ -> },
+    onUpdateSkill: (String, (Result<SkillItemConfig>) -> Unit) -> Unit = { _, _ -> },
     onToggleSkill: (String, Boolean) -> Unit,
     onUninstallSkill: (String) -> Unit,
     onSaveCustomSkill: (
@@ -170,63 +187,144 @@ fun MarketplaceScreen(
 ) {
     val ext = LocalAirCodeColors.current
     val reducedMotion = rememberReducedMotion()
-    val uriHandler = LocalUriHandler.current
 
     var selectedTab by rememberSaveable(initialTab) {
         mutableStateOf(
             if (initialTab == MarketplaceTab.SKILLS.routeValue) MarketplaceTab.SKILLS else MarketplaceTab.MCP
         )
     }
-    var selectedCategory by rememberSaveable { mutableStateOf(MarketplaceCategory.ALL) }
+    var mcpFeedFilter by rememberSaveable { mutableStateOf(McpFeedFilter.OFFICIAL) }
+    var skillFeedFilter by rememberSaveable { mutableStateOf(SkillFeedFilter.ALL) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+
     var remoteMcpListings by remember { mutableStateOf<List<RemoteMcpListing>>(emptyList()) }
+    var mcpFeedCursor by remember { mutableStateOf<String?>(null) }
+    var mcpLoadingMore by remember { mutableStateOf(false) }
     var remoteSkillListings by remember { mutableStateOf<List<RemoteSkillListing>>(emptyList()) }
+    var unavailableProviders by remember { mutableStateOf<List<String>>(emptyList()) }
     var discoveryLoading by remember { mutableStateOf(false) }
     var discoveryError by remember { mutableStateOf<String?>(null) }
-    var installingRemoteSkillId by remember { mutableStateOf<String?>(null) }
+    var feedRefreshKey by remember { mutableIntStateOf(0) }
+
+    // Light session cache so switching between Official/All and MCP/Skills feels instant
+    var cachedOfficialMcpFeed by remember { mutableStateOf<Pair<List<RemoteMcpListing>, String?>?>(null) }
+    var cachedAllMcpFeed by remember { mutableStateOf<Pair<List<RemoteMcpListing>, String?>?>(null) }
+    var cachedSkillsFeed by remember { mutableStateOf<Pair<List<RemoteSkillListing>, List<String>>?>(null) }
+
+    var previewingMcpListing by remember { mutableStateOf<RemoteMcpListing?>(null) }
+    var installingDiscoveredMcp by remember { mutableStateOf(false) }
+    var previewMcpError by remember { mutableStateOf<String?>(null) }
+
+    var previewingSkillListing by remember { mutableStateOf<RemoteSkillListing?>(null) }
+    var previewingSkill by remember { mutableStateOf<RemoteSkillPreview?>(null) }
+    var previewSkillLoading by remember { mutableStateOf(false) }
+    var previewSkillError by remember { mutableStateOf<String?>(null) }
+
     val discoveryClient = remember { MarketplaceDiscoveryClient() }
     val screenScope = rememberCoroutineScope()
 
-    LaunchedEffect(searchQuery, selectedTab) {
+    var activeMcpQuery by remember { mutableStateOf("") }
+    var activeSkillsQuery by remember { mutableStateOf("") }
+
+    val mcpOfficialOnly = mcpFeedFilter == McpFeedFilter.OFFICIAL
+    LaunchedEffect(searchQuery, selectedTab, mcpOfficialOnly, feedRefreshKey) {
         val query = searchQuery.trim()
-        remoteMcpListings = emptyList()
-        remoteSkillListings = emptyList()
         discoveryError = null
-        val minimumLength = if (selectedTab == MarketplaceTab.MCP) 3 else 2
-        if (query.length < minimumLength) {
-            discoveryLoading = false
-        } else {
-            delay(350)
-            discoveryLoading = true
-            val result = if (selectedTab == MarketplaceTab.MCP) {
-                discoveryClient.searchMcp(query).map { it to emptyList<RemoteSkillListing>() }
+        mcpLoadingMore = false
+
+        if (selectedTab == MarketplaceTab.MCP) {
+            if (query.length < 3) {
+                activeMcpQuery = ""
+                val cached = if (mcpOfficialOnly) cachedOfficialMcpFeed else cachedAllMcpFeed
+                if (cached != null && feedRefreshKey == 0) {
+                    remoteMcpListings = cached.first
+                    mcpFeedCursor = cached.second
+                    discoveryLoading = false
+                    return@LaunchedEffect
+                }
+                discoveryLoading = true
+                discoveryClient.browseMcpFeed(officialOnly = mcpOfficialOnly).fold(
+                    onSuccess = { outcome ->
+                        remoteMcpListings = outcome.listings
+                        mcpFeedCursor = outcome.nextCursor
+                        if (mcpOfficialOnly) {
+                            cachedOfficialMcpFeed = outcome.listings to outcome.nextCursor
+                        } else {
+                            cachedAllMcpFeed = outcome.listings to outcome.nextCursor
+                        }
+                        discoveryError = null
+                    },
+                    onFailure = { error ->
+                        remoteMcpListings = emptyList()
+                        mcpFeedCursor = null
+                        discoveryError = error.message ?: "Could not load the Official MCP Registry feed."
+                    }
+                )
+                discoveryLoading = false
             } else {
-                val community = discoveryClient.searchSkills(query)
-                val anthropicIndex = discoveryClient.searchSkills(query, owner = "anthropics")
-                val anthropicGithub = discoveryClient.searchAnthropicSkills(query)
-                if (community.isFailure && anthropicIndex.isFailure && anthropicGithub.isFailure) {
-                    Result.failure(community.exceptionOrNull() ?: anthropicIndex.exceptionOrNull() ?: anthropicGithub.exceptionOrNull() ?: IllegalStateException("Skills search failed."))
-                } else {
-                    val merged = (
-                        community.getOrDefault(emptyList()) +
-                        anthropicIndex.getOrDefault(emptyList()) +
-                        anthropicGithub.getOrDefault(emptyList())
-                    ).distinctBy { it.id }
-                    Result.success(emptyList<RemoteMcpListing>() to merged)
-                }
+                mcpFeedCursor = null
+                delay(250)
+                discoveryLoading = true
+                discoveryClient.searchMcpFeed(query = query, officialOnly = mcpOfficialOnly).fold(
+                    onSuccess = { outcome ->
+                        remoteMcpListings = outcome.listings
+                        mcpFeedCursor = outcome.nextCursor
+                        activeMcpQuery = query
+                        discoveryError = null
+                    },
+                    onFailure = { error ->
+                        remoteMcpListings = emptyList()
+                        mcpFeedCursor = null
+                        activeMcpQuery = query
+                        discoveryError = error.message ?: "MCP Registry search failed."
+                    }
+                )
+                discoveryLoading = false
             }
-            result.fold(
-                onSuccess = { (servers, foundSkills) ->
-                    remoteMcpListings = servers
-                    remoteSkillListings = foundSkills
-                    discoveryError = null
-                },
-                onFailure = { error ->
-                    discoveryError = error.message ?: "Marketplace discovery failed."
+        } else {
+            if (query.length < 2) {
+                activeSkillsQuery = ""
+                val cached = cachedSkillsFeed
+                if (cached != null && feedRefreshKey == 0) {
+                    remoteSkillListings = cached.first
+                    unavailableProviders = cached.second
+                    discoveryLoading = false
+                    return@LaunchedEffect
                 }
-            )
-            discoveryLoading = false
+                discoveryLoading = true
+                discoveryClient.browseSkillsFeed().fold(
+                    onSuccess = { outcome ->
+                        remoteSkillListings = outcome.listings
+                        unavailableProviders = outcome.unavailableProviders
+                        cachedSkillsFeed = outcome.listings to outcome.unavailableProviders
+                        discoveryError = null
+                    },
+                    onFailure = { error ->
+                        remoteSkillListings = emptyList()
+                        unavailableProviders = emptyList()
+                        discoveryError = error.message ?: "Could not load the skills discovery feed."
+                    }
+                )
+                discoveryLoading = false
+            } else {
+                delay(250)
+                discoveryLoading = true
+                discoveryClient.searchSkillsCombined(query).fold(
+                    onSuccess = { outcome ->
+                        remoteSkillListings = outcome.listings
+                        unavailableProviders = outcome.unavailableProviders
+                        activeSkillsQuery = query
+                        discoveryError = null
+                    },
+                    onFailure = { error ->
+                        remoteSkillListings = emptyList()
+                        unavailableProviders = emptyList()
+                        activeSkillsQuery = query
+                        discoveryError = error.message ?: "Skills search failed."
+                    }
+                )
+                discoveryLoading = false
+            }
         }
     }
 
@@ -236,35 +334,72 @@ fun MarketplaceScreen(
     var inspectingSkillId by remember { mutableStateOf<String?>(null) }
     var customSheetInitialMode by remember { mutableStateOf<CustomCreateMode?>(null) }
 
-    val filteredServers = remember(mcpServers, selectedCategory, searchQuery) {
-        val q = searchQuery.trim()
+    val filteredServers = remember(mcpServers, mcpFeedFilter, searchQuery) {
+        val tokens = searchQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
         mcpServers.filter { server ->
-            val catOk = when (selectedCategory) {
-                MarketplaceCategory.ALL -> true
-                MarketplaceCategory.INSTALLED -> server.installed
-                else -> server.category == selectedCategory
+            val filterOk = when (mcpFeedFilter) {
+                McpFeedFilter.OFFICIAL, McpFeedFilter.ALL, McpFeedFilter.INSTALLED -> true
+                McpFeedFilter.NO_AUTH -> !server.requiresAuth
+                McpFeedFilter.AUTH_REQUIRED -> server.requiresAuth
+                McpFeedFilter.STREAMABLE_HTTP -> server.transport == McpTransport.STREAMABLE_HTTP
+                McpFeedFilter.SSE -> server.transport == McpTransport.SSE
             }
-            val qOk = q.isEmpty() ||
-                server.name.contains(q, ignoreCase = true) ||
-                server.summary.contains(q, ignoreCase = true) ||
-                server.discoveredTools.any { it.name.contains(q, ignoreCase = true) }
-            catOk && qOk
+            val qOk = tokens.isEmpty() || run {
+                val haystack = buildString {
+                    append(server.name).append(' ')
+                    append(server.slug).append(' ')
+                    append(server.summary).append(' ')
+                    append(server.publisher).append(' ')
+                    append(server.sourceProvider).append(' ')
+                    server.discoveredTools.forEach { append(it.name).append(' ') }
+                }.lowercase()
+                tokens.all { haystack.contains(it) }
+            }
+            filterOk && qOk
         }
     }
 
-    val filteredSkills = remember(skills, selectedCategory, searchQuery) {
-        val q = searchQuery.trim()
+    val filteredRemoteMcp = remember(remoteMcpListings, mcpFeedFilter) {
+        when (mcpFeedFilter) {
+            McpFeedFilter.OFFICIAL -> remoteMcpListings.filter { it.isFirstPartyOfficial }
+            McpFeedFilter.ALL -> remoteMcpListings
+            McpFeedFilter.INSTALLED -> emptyList()
+            McpFeedFilter.NO_AUTH -> remoteMcpListings.filterNot { it.requiresAuth }
+            McpFeedFilter.AUTH_REQUIRED -> remoteMcpListings.filter { it.requiresAuth }
+            McpFeedFilter.STREAMABLE_HTTP -> remoteMcpListings.filter { it.transport == McpTransport.STREAMABLE_HTTP }
+            McpFeedFilter.SSE -> remoteMcpListings.filter { it.transport == McpTransport.SSE }
+        }
+    }
+
+    val filteredSkills = remember(skills, skillFeedFilter, searchQuery) {
+        val tokens = searchQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
         skills.filter { skill ->
-            val catOk = when (selectedCategory) {
-                MarketplaceCategory.ALL -> true
-                MarketplaceCategory.INSTALLED -> skill.installed
-                else -> skill.category == selectedCategory
+            val filterOk = when (skillFeedFilter) {
+                SkillFeedFilter.ALL, SkillFeedFilter.INSTALLED -> true
+                SkillFeedFilter.SKILLS_SH -> skill.sourceProvider.contains("skills.sh", ignoreCase = true)
+                SkillFeedFilter.ANTHROPIC -> skill.sourceProvider.contains("anthropic", ignoreCase = true)
             }
-            val qOk = q.isEmpty() ||
-                skill.name.contains(q, ignoreCase = true) ||
-                skill.summary.contains(q, ignoreCase = true) ||
-                skill.tags.any { it.contains(q, ignoreCase = true) }
-            catOk && qOk
+            val qOk = tokens.isEmpty() || run {
+                val haystack = buildString {
+                    append(skill.name).append(' ')
+                    append(skill.slug).append(' ')
+                    append(skill.summary).append(' ')
+                    append(skill.author).append(' ')
+                    append(skill.sourceProvider).append(' ')
+                    skill.tags.forEach { append(it).append(' ') }
+                }.lowercase()
+                tokens.all { haystack.contains(it) }
+            }
+            filterOk && qOk
+        }
+    }
+
+    val filteredRemoteSkills = remember(remoteSkillListings, skillFeedFilter) {
+        when (skillFeedFilter) {
+            SkillFeedFilter.ALL -> remoteSkillListings
+            SkillFeedFilter.INSTALLED -> emptyList()
+            SkillFeedFilter.SKILLS_SH -> remoteSkillListings.filter { it.sourceProvider.contains("skills.sh", ignoreCase = true) }
+            SkillFeedFilter.ANTHROPIC -> remoteSkillListings.filter { it.sourceProvider.contains("anthropic", ignoreCase = true) }
         }
     }
 
@@ -322,10 +457,14 @@ fun MarketplaceScreen(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // Filter circle (just like HomeScreen)
+                // Filter circle (tab-specific real metadata filters)
                 Box {
                     val filterInteraction = remember { MutableInteractionSource() }
-                    val isFiltered = selectedCategory != MarketplaceCategory.ALL
+                    val isFiltered = if (selectedTab == MarketplaceTab.MCP) {
+                        mcpFeedFilter != McpFeedFilter.OFFICIAL
+                    } else {
+                        skillFeedFilter != SkillFeedFilter.ALL
+                    }
                     Box(
                         Modifier
                             .airPressScale(filterInteraction, pressedScale = 0.92f)
@@ -347,7 +486,7 @@ fun MarketplaceScreen(
                         ) {
                             Image(
                                 painter = rememberVectorPainter(Icons.Outlined.FilterList),
-                                contentDescription = "Filter category",
+                                contentDescription = "Filter results",
                                 modifier = Modifier.size(20.dp),
                                 colorFilter = ColorFilter.tint(if (isFiltered) ext.accentBlue else ext.text)
                             )
@@ -356,14 +495,23 @@ fun MarketplaceScreen(
                     AirAnchoredPopup(
                         expanded = filterPopup,
                         onDismiss = { filterPopup = false },
-                        title = "Category",
+                        title = "Filter",
                         alignEnd = true,
                         maxHeight = 360.dp
                     ) {
-                        MarketplaceCategory.entries.forEach { cat ->
-                            AirPopupItem(cat.label, selected = cat == selectedCategory) {
-                                selectedCategory = cat
-                                filterPopup = false
+                        if (selectedTab == MarketplaceTab.MCP) {
+                            McpFeedFilter.entries.forEach { option ->
+                                AirPopupItem(option.label, selected = option == mcpFeedFilter) {
+                                    mcpFeedFilter = option
+                                    filterPopup = false
+                                }
+                            }
+                        } else {
+                            SkillFeedFilter.entries.forEach { option ->
+                                AirPopupItem(option.label, selected = option == skillFeedFilter) {
+                                    skillFeedFilter = option
+                                    filterPopup = false
+                                }
                             }
                         }
                     }
@@ -438,11 +586,19 @@ fun MarketplaceScreen(
                     onClick = { selectedTab = MarketplaceTab.SKILLS },
                     modifier = Modifier.testTag("marketplace_tab_skills")
                 )
-                if (selectedCategory != MarketplaceCategory.ALL) {
+                val activeFilterLabel = if (selectedTab == MarketplaceTab.MCP) {
+                    mcpFeedFilter.takeIf { it != McpFeedFilter.OFFICIAL }?.label
+                } else {
+                    skillFeedFilter.takeIf { it != SkillFeedFilter.ALL }?.label
+                }
+                if (activeFilterLabel != null) {
                     QuietTabPill(
-                        label = selectedCategory.label,
+                        label = activeFilterLabel,
                         selected = true,
-                        onClick = { selectedCategory = MarketplaceCategory.ALL }
+                        onClick = {
+                            if (selectedTab == MarketplaceTab.MCP) mcpFeedFilter = McpFeedFilter.OFFICIAL
+                            else skillFeedFilter = SkillFeedFilter.ALL
+                        }
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -485,211 +641,330 @@ fun MarketplaceScreen(
                 ) {
                     if (activeTab == MarketplaceTab.MCP) {
                         val installedMcp = filteredServers.filter { it.installed }
-                        val catalogMcp = filteredServers.filterNot { it.installed }
+                        val isSearchingMcp = searchQuery.trim().length >= 3
 
-                        if (filteredServers.isEmpty()) {
-                            item(key = "mcp_empty") {
-                                MarketplaceEmptyColumn(
-                                    title = if (searchQuery.isNotBlank()) "No MCP servers found" else "No servers in this category",
-                                    body = "Try another filter or add a custom MCP server.",
-                                    showReset = searchQuery.isNotBlank() || selectedCategory != MarketplaceCategory.ALL,
-                                    onReset = { searchQuery = ""; selectedCategory = MarketplaceCategory.ALL },
-                                    modifier = Modifier.fillParentMaxSize()
+                        if (installedMcp.isNotEmpty()) {
+                            item(key = "mcp_section_installed") {
+                                MarketplaceSectionLabel("Installed", Modifier.animateItem(itemFadeIn, itemPlace, itemFadeOut))
+                            }
+                            items(installedMcp, key = { it.id }) { server ->
+                                McpServerRow(
+                                    server = server,
+                                    isBusy = server.id in busyIds,
+                                    onOpenConfig = { inspectingServerId = server.id },
+                                    onInstall = { onInstallMcp(server.id) },
+                                    onToggle = { next ->
+                                        if (next && server.requiresAuth && !server.hasRequiredAuth()) {
+                                            inspectingServerId = server.id
+                                        } else {
+                                            onToggleMcp(server.id, next)
+                                        }
+                                    },
+                                    modifier = Modifier.animateItem(itemFadeIn, itemPlace, itemFadeOut)
                                 )
-                            }
-                        } else {
-                            if (installedMcp.isNotEmpty()) {
-                                item(key = "mcp_section_installed") {
-                                    MarketplaceSectionLabel("Installed", Modifier.animateItem(itemFadeIn, itemPlace, itemFadeOut))
-                                }
-                                items(installedMcp, key = { it.id }) { server ->
-                                    McpServerRow(
-                                        server = server,
-                                        isBusy = server.id in busyIds,
-                                        onOpenConfig = { inspectingServerId = server.id },
-                                        onInstall = { onInstallMcp(server.id) },
-                                        onToggle = { next ->
-                                            if (next && server.requiresAuth && !server.hasRequiredAuth()) {
-                                                inspectingServerId = server.id
-                                            } else {
-                                                onToggleMcp(server.id, next)
-                                            }
-                                        },
-                                        modifier = Modifier.animateItem(itemFadeIn, itemPlace, itemFadeOut)
-                                    )
-                                }
-                            }
-                            if (catalogMcp.isNotEmpty()) {
-                                item(key = "mcp_section_catalog") {
-                                    MarketplaceSectionLabel("Available", Modifier.animateItem(itemFadeIn, itemPlace, itemFadeOut))
-                                }
-                                items(catalogMcp, key = { it.id }) { server ->
-                                    McpServerRow(
-                                        server = server,
-                                        isBusy = server.id in busyIds,
-                                        onOpenConfig = { inspectingServerId = server.id },
-                                        onInstall = {
-                                            if (server.requiresAuth && !server.hasRequiredAuth()) {
-                                                inspectingServerId = server.id
-                                            } else {
-                                                onInstallMcp(server.id)
-                                            }
-                                        },
-                                        onToggle = { },
-                                        modifier = Modifier.animateItem(itemFadeIn, itemPlace, itemFadeOut)
-                                    )
-                                }
                             }
                         }
 
-                        if (searchQuery.trim().length >= 3) {
+                        if (mcpFeedFilter == McpFeedFilter.INSTALLED) {
+                            if (installedMcp.isEmpty()) {
+                                item(key = "mcp_installed_empty") {
+                                    MarketplaceEmptyColumn(
+                                        title = "No MCP servers installed",
+                                        body = "Browse official MCP servers to preview and connect one.",
+                                        showReset = true,
+                                        onReset = { mcpFeedFilter = McpFeedFilter.OFFICIAL },
+                                        modifier = Modifier.fillParentMaxHeight(0.7f)
+                                    )
+                                }
+                            }
+                        } else {
+                            if (searchQuery.trim().length in 1..2) {
+                                item(key = "mcp_short_query_hint") {
+                                    AirText(
+                                        "Type 3+ characters to search the Official MCP Registry.",
+                                        color = ext.textSecondary,
+                                        style = AirCodeType.secondary
+                                    )
+                                }
+                            }
                             item(key = "remote_mcp_header") {
-                                MarketplaceSectionLabel("Discover from MCP Registry")
+                                val scopeTag = if (mcpOfficialOnly) "Official MCPs" else "Official MCP Registry"
+                                val label = when {
+                                    discoveryLoading && isSearchingMcp -> "Searching $scopeTag…"
+                                    isSearchingMcp && activeMcpQuery == searchQuery.trim() && discoveryError == null ->
+                                        "${filteredRemoteMcp.size} ${if (filteredRemoteMcp.size == 1) "result" else "results"} · $scopeTag"
+                                    isSearchingMcp -> "Search results · $scopeTag"
+                                    else -> if (mcpOfficialOnly) "Official MCPs · Live Registry" else "Discover · Official MCP Registry"
+                                }
+                                MarketplaceSectionLabel(label)
                             }
-                            item(key = "remote_mcp_glama") {
-                                RemoteMarketplaceRow(
-                                    title = "Browse Glama directory",
-                                    description = "Search Glama's curated server and connector catalog.",
-                                    source = "Glama · opens external directory",
-                                    actionLabel = "Browse",
-                                    onAction = {
-                                        uriHandler.openUri("https://glama.ai/mcp/servers?query=" + android.net.Uri.encode(searchQuery.trim()))
-                                    }
-                                )
-                            }
-                            if (discoveryLoading) {
+                            if (discoveryLoading && (filteredRemoteMcp.isEmpty() || (isSearchingMcp && activeMcpQuery != searchQuery.trim()))) {
                                 item(key = "remote_mcp_loading") {
-                                    AirText("Searching the official MCP Registry…", color = ext.textSecondary, style = AirCodeType.secondary)
+                                    MarketplaceFeedLoadingRow(
+                                        if (isSearchingMcp) "Searching for \"${searchQuery.trim()}\"…"
+                                        else if (mcpOfficialOnly) "Loading official MCP servers…"
+                                        else "Loading MCP servers from the Official Registry…"
+                                    )
                                 }
                             }
                             discoveryError?.let { message ->
                                 item(key = "remote_mcp_error") {
-                                    AirText(message, color = ext.statusDanger, style = AirCodeType.secondary)
+                                    MarketplaceFeedErrorRow(
+                                        message = message,
+                                        onRetry = { feedRefreshKey++ }
+                                    )
                                 }
                             }
-                            items(remoteMcpListings, key = { "remote-mcp-${it.id}" }) { listing ->
+                            items(filteredRemoteMcp, key = { "remote-mcp-${it.id}" }) { listing ->
+                                val existingServer = remember(mcpServers, listing) {
+                                    mcpServers.firstOrNull {
+                                        it.installed && (
+                                            it.url.equals(listing.endpoint, ignoreCase = true) ||
+                                                it.id == "mcp-reg-${listing.id.replace(Regex("[^a-zA-Z0-9_-]"), "-").lowercase()}"
+                                            )
+                                    }
+                                }
+                                val subtitle = listing.publisher.ifBlank { listing.sourceProvider }
+                                val metaParts = buildList {
+                                    add(listing.transport.label)
+                                    if (listing.requiresAuth) add("Auth required")
+                                    if (listing.version.isNotBlank()) add("v${listing.version}")
+                                }.joinToString(" · ")
                                 RemoteMarketplaceRow(
                                     title = listing.name,
+                                    publisher = subtitle,
                                     description = listing.description,
-                                    source = "Official MCP Registry · preview",
-                                    actionLabel = "Add",
+                                    metaLine = metaParts,
+                                    iconUrl = listing.iconUrl,
+                                    isSkill = false,
+                                    actionLabel = if (existingServer != null) "Installed" else "View",
+                                    accent = existingServer == null,
                                     onAction = {
-                                        onAddCustomMcp(
-                                            listing.name,
-                                            listing.description,
-                                            listing.transport,
-                                            listing.endpoint,
-                                            "",
-                                            "",
-                                            "",
-                                            ""
-                                        ) { result ->
-                                            if (result.isFailure) {
-                                                discoveryError = result.exceptionOrNull()?.message ?: "Could not add MCP server."
-                                            }
+                                        if (existingServer != null) {
+                                            inspectingServerId = existingServer.id
+                                        } else {
+                                            previewMcpError = null
+                                            previewingMcpListing = listing
                                         }
                                     }
                                 )
                             }
-                            if (!discoveryLoading && discoveryError == null && remoteMcpListings.isEmpty()) {
+                            if (!discoveryLoading && discoveryError == null && filteredRemoteMcp.isEmpty()) {
                                 item(key = "remote_mcp_empty") {
-                                    AirText("No compatible remote HTTP servers found for this search.", color = ext.textSecondary, style = AirCodeType.secondary)
+                                    MarketplaceEmptyInline(
+                                        message = when {
+                                            mcpFeedFilter == McpFeedFilter.OFFICIAL && isSearchingMcp ->
+                                                "No official MCP server found for \"${searchQuery.trim()}\"."
+                                            mcpFeedFilter != McpFeedFilter.OFFICIAL && mcpFeedFilter != McpFeedFilter.ALL ->
+                                                "No servers match the \"${mcpFeedFilter.label}\" filter."
+                                            isSearchingMcp ->
+                                                "No compatible remote HTTP/SSE servers found for \"${searchQuery.trim()}\"."
+                                            else -> "No remote MCP servers returned right now."
+                                        },
+                                        actionLabel = when {
+                                            mcpFeedFilter == McpFeedFilter.OFFICIAL && isSearchingMcp -> "Include community"
+                                            mcpFeedFilter != McpFeedFilter.OFFICIAL && mcpFeedFilter != McpFeedFilter.ALL -> "Show official"
+                                            else -> "Refresh"
+                                        },
+                                        onAction = {
+                                            when {
+                                                mcpFeedFilter == McpFeedFilter.OFFICIAL && isSearchingMcp ->
+                                                    mcpFeedFilter = McpFeedFilter.ALL
+                                                mcpFeedFilter != McpFeedFilter.OFFICIAL && mcpFeedFilter != McpFeedFilter.ALL ->
+                                                    mcpFeedFilter = McpFeedFilter.OFFICIAL
+                                                else -> feedRefreshKey++
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                            if (mcpFeedCursor != null && !discoveryLoading && mcpFeedFilter == McpFeedFilter.ALL) {
+                                item(key = "remote_mcp_load_more") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 12.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (mcpLoadingMore) {
+                                            AirLoadingIndicator(color = ext.accentBlue, size = 20.dp, strokeWidth = 2.dp)
+                                        } else {
+                                            AirButton(
+                                                label = "Load more servers",
+                                                style = AirButtonStyle.QUIET,
+                                                onClick = {
+                                                    val next = mcpFeedCursor ?: return@AirButton
+                                                    mcpLoadingMore = true
+                                                    val qSnapshot = activeMcpQuery
+                                                    screenScope.launch {
+                                                        val result = if (qSnapshot.length >= 3) {
+                                                            discoveryClient.searchMcpFeed(query = qSnapshot, cursor = next, officialOnly = false)
+                                                        } else {
+                                                            discoveryClient.browseMcpFeed(cursor = next, officialOnly = false)
+                                                        }
+                                                        result.fold(
+                                                            onSuccess = { outcome ->
+                                                                val mergedRaw = (remoteMcpListings + outcome.listings).distinctBy { it.id }
+                                                                val finalMerged = if (qSnapshot.length >= 3) {
+                                                                    discoveryClient.rankMcpListings(mergedRaw, qSnapshot)
+                                                                } else {
+                                                                    mergedRaw
+                                                                }
+                                                                remoteMcpListings = finalMerged
+                                                                mcpFeedCursor = outcome.nextCursor
+                                                                if (qSnapshot.isEmpty()) {
+                                                                    cachedAllMcpFeed = finalMerged to outcome.nextCursor
+                                                                }
+                                                            },
+                                                            onFailure = { error ->
+                                                                discoveryError = error.message ?: "Failed to load more MCP servers."
+                                                            }
+                                                        )
+                                                        mcpLoadingMore = false
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     } else {
                         val installedSkills = filteredSkills.filter { it.installed }
-                        val catalogSkills = filteredSkills.filterNot { it.installed }
+                        val isSearchingSkills = searchQuery.trim().length >= 2
 
-                        if (filteredSkills.isEmpty()) {
-                            item(key = "skills_empty") {
-                                MarketplaceEmptyColumn(
-                                    title = if (searchQuery.isNotBlank()) "No skills found" else "No skills in this category",
-                                    body = "Reset filters, import a SKILL.md URL, or write your own.",
-                                    showReset = searchQuery.isNotBlank() || selectedCategory != MarketplaceCategory.ALL,
-                                    onReset = { searchQuery = ""; selectedCategory = MarketplaceCategory.ALL },
-                                    modifier = Modifier.fillParentMaxSize()
+                        if (installedSkills.isNotEmpty()) {
+                            item(key = "skills_section_installed") {
+                                MarketplaceSectionLabel("Installed", Modifier.animateItem(itemFadeIn, itemPlace, itemFadeOut))
+                            }
+                            items(installedSkills, key = { it.id }) { skill ->
+                                SkillRow(
+                                    skill = skill,
+                                    onInspect = { inspectingSkillId = skill.id },
+                                    onInstall = { onInstallSkill(skill.id) },
+                                    onToggle = { next -> onToggleSkill(skill.id, next) },
+                                    modifier = Modifier.animateItem(itemFadeIn, itemPlace, itemFadeOut)
                                 )
-                            }
-                        } else {
-                            if (installedSkills.isNotEmpty()) {
-                                item(key = "skills_section_installed") {
-                                    MarketplaceSectionLabel("Installed", Modifier.animateItem(itemFadeIn, itemPlace, itemFadeOut))
-                                }
-                                items(installedSkills, key = { it.id }) { skill ->
-                                    SkillRow(
-                                        skill = skill,
-                                        onInspect = { inspectingSkillId = skill.id },
-                                        onInstall = { onInstallSkill(skill.id) },
-                                        onToggle = { next -> onToggleSkill(skill.id, next) },
-                                        modifier = Modifier.animateItem(itemFadeIn, itemPlace, itemFadeOut)
-                                    )
-                                }
-                            }
-                            if (catalogSkills.isNotEmpty()) {
-                                item(key = "skills_section_catalog") {
-                                    MarketplaceSectionLabel("Available", Modifier.animateItem(itemFadeIn, itemPlace, itemFadeOut))
-                                }
-                                items(catalogSkills, key = { it.id }) { skill ->
-                                    SkillRow(
-                                        skill = skill,
-                                        onInspect = { inspectingSkillId = skill.id },
-                                        onInstall = { onInstallSkill(skill.id) },
-                                        onToggle = { },
-                                        modifier = Modifier.animateItem(itemFadeIn, itemPlace, itemFadeOut)
-                                    )
-                                }
                             }
                         }
 
-                        if (searchQuery.trim().length >= 2) {
-                            item(key = "remote_skills_header") {
-                                MarketplaceSectionLabel("Discover from skills.sh")
+                        if (skillFeedFilter == SkillFeedFilter.INSTALLED) {
+                            if (installedSkills.isEmpty()) {
+                                item(key = "skills_installed_empty") {
+                                    MarketplaceEmptyColumn(
+                                        title = "No skills installed",
+                                        body = "Explore skills.sh and anthropics/skills below, import a SKILL.md URL, or write your own.",
+                                        showReset = true,
+                                        onReset = { skillFeedFilter = SkillFeedFilter.ALL },
+                                        modifier = Modifier.fillParentMaxHeight(0.7f)
+                                    )
+                                }
                             }
-                            if (discoveryLoading) {
+                        } else {
+                            item(key = "remote_skills_header") {
+                                val label = when {
+                                    discoveryLoading && isSearchingSkills -> "Searching skills.sh & GitHub…"
+                                    isSearchingSkills && activeSkillsQuery == searchQuery.trim() && discoveryError == null ->
+                                        "${filteredRemoteSkills.size} ${if (filteredRemoteSkills.size == 1) "result" else "results"} · skills.sh & GitHub"
+                                    isSearchingSkills -> "Search results · skills.sh & GitHub"
+                                    else -> "Discover · skills.sh & anthropics/skills"
+                                }
+                                MarketplaceSectionLabel(label)
+                            }
+                            if (unavailableProviders.isNotEmpty()) {
+                                item(key = "remote_skills_partial_warning") {
+                                    AirText(
+                                        "Temporarily unavailable: ${unavailableProviders.joinToString(", ")}",
+                                        color = ext.textSecondary,
+                                        style = AirCodeType.secondary
+                                    )
+                                }
+                            }
+                            if (discoveryLoading && (filteredRemoteSkills.isEmpty() || (isSearchingSkills && activeSkillsQuery != searchQuery.trim()))) {
                                 item(key = "remote_skills_loading") {
-                                    AirText("Searching skills.sh…", color = ext.textSecondary, style = AirCodeType.secondary)
+                                    MarketplaceFeedLoadingRow(
+                                        if (isSearchingSkills) "Searching skills.sh and anthropics/skills for \"${searchQuery.trim()}\"…"
+                                        else "Loading skills from skills.sh and anthropics/skills…"
+                                    )
                                 }
                             }
                             discoveryError?.let { message ->
                                 item(key = "remote_skills_error") {
-                                    AirText(message, color = ext.statusDanger, style = AirCodeType.secondary)
+                                    MarketplaceFeedErrorRow(
+                                        message = message,
+                                        onRetry = { feedRefreshKey++ }
+                                    )
                                 }
                             }
-                            items(remoteSkillListings, key = { "remote-skill-${it.id}" }) { listing ->
+                            items(filteredRemoteSkills, key = { "remote-skill-${it.id}" }) { listing ->
+                                val existingSkill = remember(skills, listing) {
+                                    skills.firstOrNull {
+                                        it.installed && (
+                                            it.remoteSkillId == listing.id ||
+                                                (!it.sourceUrl.isNullOrBlank() && it.sourceUrl == listing.pageUrl)
+                                            )
+                                    }
+                                }
+                                val metaParts = buildList {
+                                    add(listing.sourceProvider)
+                                    if (listing.installs > 0) add("${formatInstallCount(listing.installs)} installs")
+                                    if (listing.license.isNotBlank()) add(listing.license)
+                                }.joinToString(" · ")
                                 RemoteMarketplaceRow(
                                     title = listing.name,
-                                    description = listing.description.ifBlank { "Community skill from ${listing.source}. ${listing.installs} installs." },
-                                    source = "${listing.source} · ${listing.installs} installs",
-                                    actionLabel = if (installingRemoteSkillId == listing.id) "Installing…" else "Install",
-                                    enabled = installingRemoteSkillId == null,
+                                    publisher = listing.source,
+                                    description = listing.description.ifBlank { "External skill from ${listing.source}." },
+                                    metaLine = metaParts,
+                                    iconUrl = listing.iconUrl,
+                                    isSkill = true,
+                                    actionLabel = if (existingSkill != null) "Installed" else "View",
+                                    accent = existingSkill == null,
                                     onAction = {
-                                        screenScope.launch {
-                                            installingRemoteSkillId = listing.id
-                                            discoveryClient.fetchSkillMarkdown(listing.id).fold(
-                                                onSuccess = { markdown ->
-                                                    onSaveCustomSkill(null, listing.name, listing.description, markdown) { result ->
-                                                        if (result.isSuccess) {
-                                                            result.getOrNull()?.id?.let { onToggleSkill(it, false) }
-                                                            selectedTab = MarketplaceTab.SKILLS
-                                                        } else {
-                                                            discoveryError = result.exceptionOrNull()?.message ?: "Skill installation failed."
+                                        if (existingSkill != null) {
+                                            inspectingSkillId = existingSkill.id
+                                        } else {
+                                            previewingSkillListing = listing
+                                            previewingSkill = null
+                                            previewSkillLoading = true
+                                            previewSkillError = null
+                                            screenScope.launch {
+                                                discoveryClient.fetchSkillPreview(listing).fold(
+                                                    onSuccess = { preview ->
+                                                        if (previewingSkillListing?.id == listing.id) {
+                                                            previewingSkill = preview
+                                                            previewSkillError = null
                                                         }
-                                                        installingRemoteSkillId = null
+                                                    },
+                                                    onFailure = { error ->
+                                                        if (previewingSkillListing?.id == listing.id) {
+                                                            previewSkillError = error.message ?: "Could not load skill preview."
+                                                        }
                                                     }
-                                                },
-                                                onFailure = { error ->
-                                                    discoveryError = error.message ?: "Could not download skill."
-                                                    installingRemoteSkillId = null
+                                                )
+                                                if (previewingSkillListing?.id == listing.id) {
+                                                    previewSkillLoading = false
                                                 }
-                                            )
+                                            }
                                         }
                                     }
                                 )
                             }
-                            if (!discoveryLoading && discoveryError == null && remoteSkillListings.isEmpty()) {
+                            if (!discoveryLoading && discoveryError == null && filteredRemoteSkills.isEmpty()) {
                                 item(key = "remote_skills_empty") {
-                                    AirText("No community skills found for this search.", color = ext.textSecondary, style = AirCodeType.secondary)
+                                    MarketplaceEmptyInline(
+                                        message = if (skillFeedFilter != SkillFeedFilter.ALL) {
+                                            "No skills match the \"${skillFeedFilter.label}\" filter."
+                                        } else if (isSearchingSkills) {
+                                            "No external skills found for \"${searchQuery.trim()}\"."
+                                        } else {
+                                            "No external skills returned right now."
+                                        },
+                                        actionLabel = if (skillFeedFilter != SkillFeedFilter.ALL) "Reset filter" else "Refresh",
+                                        onAction = {
+                                            if (skillFeedFilter != SkillFeedFilter.ALL) skillFeedFilter = SkillFeedFilter.ALL
+                                            else feedRefreshKey++
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -697,20 +972,15 @@ fun MarketplaceScreen(
                 }
             }
 
-            // Bottom action bar matching HomeScreen's HomeBottomActionBar
+            // Bottom search bar
             MarketplaceBottomBar(
-                searchExpanded = searchExpanded,
                 query = searchQuery,
-                addLabel = if (selectedTab == MarketplaceTab.MCP) "Add MCP server" else "Import or write skill",
-                onExpandSearch = { searchExpanded = true },
-                onCollapseSearch = {
-                    searchQuery = ""
-                    searchExpanded = false
+                placeholder = if (selectedTab == MarketplaceTab.MCP) {
+                    "Search MCP servers…"
+                } else {
+                    "Search skills…"
                 },
-                onQueryChange = { searchQuery = it },
-                onAddCustom = {
-                    customSheetInitialMode = if (selectedTab == MarketplaceTab.MCP) CustomCreateMode.MCP else CustomCreateMode.IMPORT_SKILL
-                }
+                onQueryChange = { searchQuery = it }
             )
         }
     }
@@ -733,15 +1003,75 @@ fun MarketplaceScreen(
     val activeSkill = skills.firstOrNull { it.id == inspectingSkillId }
     SkillDetailSheet(
         skill = activeSkill,
+        isUpdating = activeSkill?.id in busyIds,
         onDismiss = { inspectingSkillId = null },
         onInstallOrToggle = { id, enable ->
             val target = skills.firstOrNull { it.id == id }
             if (target?.installed == true) onToggleSkill(id, enable) else onInstallSkill(id)
         },
+        onUpdateFromSource = { id ->
+            onUpdateSkill(id) { result ->
+                if (result.isFailure) {
+                    discoveryError = result.exceptionOrNull()?.message ?: "Could not update skill."
+                }
+            }
+        },
         onSaveEdit = { id, name, summary, body ->
             onSaveCustomSkill(id, name, summary, body) { }
         },
         onUninstall = onUninstallSkill
+    )
+
+    RemoteMcpPreviewSheet(
+        listing = previewingMcpListing,
+        isBusy = installingDiscoveredMcp,
+        errorMessage = previewMcpError,
+        onDismiss = {
+            if (!installingDiscoveredMcp) {
+                previewingMcpListing = null
+                previewMcpError = null
+            }
+        },
+        onInstall = { listing, headerName, headerValue, trusted ->
+            installingDiscoveredMcp = true
+            previewMcpError = null
+            onInstallDiscoveredMcp(listing, headerName, headerValue, trusted) { result ->
+                installingDiscoveredMcp = false
+                if (result.isSuccess) {
+                    previewingMcpListing = null
+                    previewMcpError = null
+                    selectedTab = MarketplaceTab.MCP
+                } else {
+                    previewMcpError = result.exceptionOrNull()?.message ?: "Could not connect and add server."
+                }
+            }
+        }
+    )
+
+    RemoteSkillPreviewSheet(
+        listing = previewingSkillListing,
+        preview = previewingSkill,
+        isLoading = previewSkillLoading,
+        errorMessage = previewSkillError,
+        onDismiss = {
+            previewingSkillListing = null
+            previewingSkill = null
+            previewSkillLoading = false
+            previewSkillError = null
+        },
+        onInstall = { preview, trusted ->
+            onInstallExternalSkill(preview, trusted) { result ->
+                if (result.isSuccess) {
+                    previewingSkillListing = null
+                    previewingSkill = null
+                    previewSkillLoading = false
+                    previewSkillError = null
+                    selectedTab = MarketplaceTab.SKILLS
+                } else {
+                    previewSkillError = result.exceptionOrNull()?.message ?: "Could not install external skill."
+                }
+            }
+        }
     )
 
     AddCustomMarketplaceSheet(
@@ -774,11 +1104,75 @@ fun MarketplaceScreen(
 }
 
 @Composable
+private fun MarketplaceFeedLoadingRow(label: String) {
+    val ext = LocalAirCodeColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp, horizontal = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AirLoadingIndicator(color = ext.accentBlue, size = 18.dp, strokeWidth = 2.dp)
+        Spacer(Modifier.width(10.dp))
+        AirText(label, color = ext.textSecondary, style = AirCodeType.secondary)
+    }
+}
+
+@Composable
+private fun MarketplaceFeedErrorRow(message: String, onRetry: () -> Unit) {
+    val ext = LocalAirCodeColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(AirCodeCorners.small))
+            .background(ext.fill)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        AirText(
+            message,
+            color = ext.statusDanger,
+            style = AirCodeType.secondary,
+            modifier = Modifier.weight(1f)
+        )
+        AirIconButton(contentDescription = "Retry", onClick = onRetry) {
+            Image(
+                painter = rememberVectorPainter(Icons.Outlined.Refresh),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                colorFilter = ColorFilter.tint(ext.accentBlue)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MarketplaceEmptyInline(message: String, actionLabel: String, onAction: () -> Unit) {
+    val ext = LocalAirCodeColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 28.dp, horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        AirText(message, color = ext.textSecondary, style = AirCodeType.secondary, textAlign = TextAlign.Center)
+        AirButton(label = actionLabel, style = AirButtonStyle.QUIET, onClick = onAction)
+    }
+}
+
+@Composable
 private fun RemoteMarketplaceRow(
     title: String,
+    publisher: String,
     description: String,
-    source: String,
+    metaLine: String,
+    iconUrl: String,
+    isSkill: Boolean,
     actionLabel: String,
+    accent: Boolean = true,
     enabled: Boolean = true,
     onAction: () -> Unit
 ) {
@@ -786,28 +1180,41 @@ private fun RemoteMarketplaceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ext.surface)
-            .border(1.dp, ext.hairlineBorder, RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            .heightIn(min = 76.dp)
+            .clip(RoundedCornerShape(AirCodeCorners.small))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onAction)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            AirText(title, color = ext.textPrimary, style = AirCodeType.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        MarketplaceAvatar(
+            title = title,
+            iconUrl = iconUrl,
+            isSkill = isSkill,
+            size = 46.dp,
+            cornerRadius = 13.dp
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            AirText(title, color = ext.textPrimary, style = AirCodeType.rowTitle.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (publisher.isNotBlank()) {
+                AirText(publisher, color = ext.textSecondary, style = AirCodeType.secondary.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (description.isNotBlank()) {
                 AirText(description, color = ext.textSecondary, style = AirCodeType.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            AirText(source, color = ext.textSecondary, style = AirCodeType.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (metaLine.isNotBlank()) {
+                AirText(metaLine, color = ext.textSecondary, style = AirCodeType.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        AirButton(
+        Spacer(Modifier.width(10.dp))
+        QuietRowActionButton(
             label = actionLabel,
-            onClick = onAction,
-            enabled = enabled,
-            modifier = Modifier.widthIn(min = 76.dp)
+            accent = accent && enabled,
+            onClick = { if (enabled) onAction() }
         )
     }
 }
+
 
 @Composable
 private fun QuietTabPill(
@@ -867,25 +1274,26 @@ private fun McpServerRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 72.dp)
             .clip(RoundedCornerShape(AirCodeCorners.small))
             .clickable(role = Role.Button, onClick = onOpenConfig)
             .padding(horizontal = 4.dp, vertical = 10.dp)
             .testTag("mcp_card_${server.slug}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Image(
-            painter = rememberVectorPainter(Icons.Outlined.Hub),
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            colorFilter = ColorFilter.tint(if (server.enabled) ext.accentBlue else ext.textSecondary)
+        MarketplaceAvatar(
+            title = server.name,
+            iconUrl = server.iconUrl,
+            isSkill = false,
+            size = 44.dp,
+            cornerRadius = 12.dp
         )
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             AirText(
                 server.name,
                 color = ext.textPrimary,
-                style = AirCodeType.rowTitle,
+                style = AirCodeType.rowTitle.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -897,18 +1305,22 @@ private fun McpServerRow(
                 overflow = TextOverflow.Ellipsis
             )
             val metaText = when {
-                isBusy -> "Connecting…"
+                isBusy || server.lastStatus == McpConnectionStatus.CONNECTING ->
+                    "${McpConnectionStatus.CONNECTING.label}…"
                 server.lastStatus == McpConnectionStatus.CONNECTED ->
-                    "${server.transport.label} · ${server.discoveredTools.size} tools"
+                    "${McpConnectionStatus.CONNECTED.label} · ${server.transport.label} · ${server.discoveredTools.size} tools"
                 server.lastStatus == McpConnectionStatus.ERROR ->
-                    server.lastError ?: "Connection failed"
+                    "${McpConnectionStatus.ERROR.label}${server.lastError?.let { ": $it" } ?: ""}"
                 server.requiresAuth && !server.hasRequiredAuth() ->
-                    "${server.category.label} · Key required"
-                else -> "${server.category.label} · ${server.transport.label}"
+                    "${server.sourceProvider} · Key required"
+                server.installed ->
+                    "${McpConnectionStatus.DISCONNECTED.label} · ${server.transport.label}"
+                else -> "${server.sourceProvider} · ${server.transport.label}"
             }
             val metaColor = when {
                 server.lastStatus == McpConnectionStatus.ERROR -> ext.statusDanger
                 server.lastStatus == McpConnectionStatus.CONNECTED && server.enabled -> ext.statusSuccess
+                isBusy || server.lastStatus == McpConnectionStatus.CONNECTING -> ext.accentBlue
                 else -> ext.textSecondary
             }
             AirText(metaText, color = metaColor, style = AirCodeType.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -949,25 +1361,26 @@ private fun SkillRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 72.dp)
             .clip(RoundedCornerShape(AirCodeCorners.small))
             .clickable(role = Role.Button, onClick = onInspect)
             .padding(horizontal = 4.dp, vertical = 10.dp)
             .testTag("skill_card_${skill.slug}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Image(
-            painter = rememberVectorPainter(Icons.Outlined.Extension),
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            colorFilter = ColorFilter.tint(if (skill.enabled) ext.accentBlue else ext.textSecondary)
+        MarketplaceAvatar(
+            title = skill.name,
+            iconUrl = skill.iconUrl,
+            isSkill = true,
+            size = 44.dp,
+            cornerRadius = 12.dp
         )
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             AirText(
                 skill.name,
                 color = ext.textPrimary,
-                style = AirCodeType.rowTitle,
+                style = AirCodeType.rowTitle.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -978,9 +1391,15 @@ private fun SkillRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            val stateLabel = when {
+                !skill.installed -> "Not installed"
+                skill.enabled -> "Enabled"
+                else -> "Disabled"
+            }
+            val attribution = skill.sourceProvider.ifBlank { skill.author }
             AirText(
-                "${skill.category.label} · ${skill.slug}/SKILL.md",
-                color = ext.textSecondary,
+                "$stateLabel · $attribution",
+                color = if (skill.installed && skill.enabled) ext.statusSuccess else ext.textSecondary,
                 style = AirCodeType.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1105,202 +1524,82 @@ private fun MarketplaceEmptyColumn(
 
 @Composable
 private fun MarketplaceBottomBar(
-    searchExpanded: Boolean,
     query: String,
-    addLabel: String,
-    onExpandSearch: () -> Unit,
-    onCollapseSearch: () -> Unit,
-    onQueryChange: (String) -> Unit,
-    onAddCustom: () -> Unit
+    placeholder: String,
+    onQueryChange: (String) -> Unit
 ) {
     val ext = LocalAirCodeColors.current
-    val reducedMotion = rememberReducedMotion()
-    val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    var focusOnExpand by remember { mutableStateOf(false) }
-    var showInputContent by remember { mutableStateOf(searchExpanded) }
-    if (searchExpanded && !showInputContent) showInputContent = true
-    val progress = remember { Animatable(if (searchExpanded) 1f else 0f) }
-
-    val addPainter = rememberVectorPainter(Icons.Outlined.Add)
     val searchPainter = rememberVectorPainter(Icons.Outlined.Search)
     val closePainter = rememberVectorPainter(Icons.Outlined.Close)
-    val motionEasing = remember { CubicBezierEasing(0.2f, 0.9f, 0.3f, 1f) }
 
-    BackHandler(enabled = searchExpanded) {
-        focusOnExpand = false
+    BackHandler(enabled = query.isNotEmpty()) {
+        onQueryChange("")
         focusManager.clearFocus()
         keyboardController?.hide()
-        onCollapseSearch()
     }
 
-    LaunchedEffect(searchExpanded, reducedMotion) {
-        if (searchExpanded) {
-            showInputContent = true
-            if (reducedMotion) progress.snapTo(1f)
-            else progress.animateTo(1f, tween(220, easing = motionEasing))
-            if (focusOnExpand) {
-                focusOnExpand = false
-                focusRequester.requestFocus()
-                keyboardController?.show()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(ext.surface)
+            .border(1.dp, ext.border, CircleShape)
+            .padding(start = 16.dp, end = if (query.isNotEmpty()) 4.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Image(
+            painter = searchPainter,
+            contentDescription = "Search marketplace",
+            modifier = Modifier.size(20.dp),
+            colorFilter = ColorFilter.tint(ext.textSecondary)
+        )
+        Spacer(Modifier.width(12.dp))
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (query.isEmpty()) {
+                AirText(
+                    placeholder,
+                    color = ext.textSecondary,
+                    style = AirCodeType.body,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-        } else {
-            focusOnExpand = false
-            focusManager.clearFocus()
-            keyboardController?.hide()
-            if (reducedMotion) progress.snapTo(0f)
-            else progress.animateTo(0f, tween(190, easing = motionEasing))
-            showInputContent = false
-        }
-    }
-
-    val barHeight = 52.dp
-    val restGap = 8.dp
-    val fillColor = ext.fill
-    val surfaceColor = ext.surface
-    val borderColor = ext.border
-    val addInteraction = remember { MutableInteractionSource() }
-    val searchInteraction = remember { MutableInteractionSource() }
-
-    Layout(
-        modifier = Modifier.fillMaxWidth().height(barHeight),
-        content = {
-            Box(
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                }),
+                cursorBrush = SolidColor(ext.accentBlue),
+                textStyle = AirCodeType.body.copy(color = ext.textPrimary),
                 modifier = Modifier
-                    .airPressScale(addInteraction, pressedScale = 0.97f, enabled = !searchExpanded)
-                    .clip(CircleShape)
-                    .background(surfaceColor)
-                    .border(1.dp, borderColor, CircleShape)
-                    .clickable(
-                        interactionSource = addInteraction,
-                        indication = LocalIndication.current,
-                        enabled = !searchExpanded,
-                        role = Role.Button,
-                        onClick = onAddCustom
-                    ),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Row(
-                    modifier = Modifier
-                        .wrapContentWidth(align = Alignment.Start, unbounded = true)
-                        .padding(horizontal = 16.dp)
-                        .graphicsLayer {
-                            val p = progress.value
-                            alpha = (1f - p * 2.2f).coerceIn(0f, 1f)
-                            translationX = -14.dp.toPx() * p
-                        },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Image(painter = addPainter, contentDescription = null, modifier = Modifier.size(20.dp), colorFilter = ColorFilter.tint(ext.textSecondary))
-                    Spacer(Modifier.width(12.dp))
-                    AirText(addLabel, color = ext.textSecondary, maxLines = 1)
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .airPressScale(searchInteraction, pressedScale = 0.93f, enabled = !searchExpanded)
-                    .clip(CircleShape)
-                    .drawBehind {
-                        val p = progress.value
-                        val radius = size.height / 2f
-                        drawRoundRect(color = lerp(fillColor, surfaceColor, p), cornerRadius = CornerRadius(radius, radius))
-                        if (p > 0.005f) {
-                            val strokePx = 1.dp.toPx()
-                            drawRoundRect(
-                                color = lerp(Color.Transparent, borderColor, p),
-                                topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                                size = Size(size.width - strokePx, size.height - strokePx),
-                                cornerRadius = CornerRadius(radius, radius),
-                                style = Stroke(width = strokePx)
-                            )
-                        }
-                    }
-                    .then(
-                        if (!searchExpanded) {
-                            Modifier.clickable(
-                                interactionSource = searchInteraction,
-                                indication = LocalIndication.current,
-                                role = Role.Button
-                            ) {
-                                focusOnExpand = true
-                                onExpandSearch()
-                            }
-                        } else Modifier
-                    )
-            ) {
-                Box(
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp).size(20.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = searchPainter,
-                        contentDescription = if (searchExpanded) null else "Search marketplace",
-                        modifier = Modifier.size(20.dp),
-                        colorFilter = ColorFilter.tint(ext.text)
-                    )
-                }
-
-                if (showInputContent) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .fillMaxWidth()
-                            .padding(start = 46.dp, end = 50.dp)
-                            .graphicsLayer { alpha = ((progress.value - 0.2f) / 0.8f).coerceIn(0f, 1f) },
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (query.isEmpty()) {
-                            AirText("Search servers, tools, or skills", color = ext.textSecondary, style = AirCodeType.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = onQueryChange,
-                            enabled = searchExpanded,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = {
-                                focusManager.clearFocus()
-                                keyboardController?.hide()
-                            }),
-                            cursorBrush = SolidColor(ext.accentBlue),
-                            textStyle = AirCodeType.body.copy(color = ext.textPrimary),
-                            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("marketplace_search_input")
-                        )
-                    }
-
-                    AirIconButton(
-                        contentDescription = if (query.isNotEmpty()) "Clear search" else "Close search",
-                        enabled = searchExpanded,
-                        onClick = {
-                            if (query.isNotEmpty()) onQueryChange("") else onCollapseSearch()
-                        },
-                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 2.dp)
-                            .graphicsLayer { alpha = ((progress.value - 0.3f) / 0.7f).coerceIn(0f, 1f) }
-                    ) {
-                        Image(painter = closePainter, contentDescription = null, modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(ext.textSecondary))
-                    }
-                }
-            }
+                    .fillMaxWidth()
+                    .testTag("marketplace_search_input")
+            )
         }
-    ) { measurables, constraints ->
-        val p = progress.value
-        val barHeightPx = barHeight.roundToPx().coerceAtMost(constraints.maxHeight)
-        val totalWidthPx = constraints.maxWidth
-        val restGapPx = restGap.roundToPx()
-        val currentGapPx = (restGapPx * (1f - p)).roundToInt()
-        val collapsedWidthPx = barHeightPx.coerceAtMost(totalWidthPx)
-        val searchWidthPx = (collapsedWidthPx + (totalWidthPx - collapsedWidthPx) * p).roundToInt().coerceIn(collapsedWidthPx, totalWidthPx)
-        val addWidthPx = (totalWidthPx - searchWidthPx - currentGapPx).coerceAtLeast(0)
-
-        val addPlaceable = if (addWidthPx > 2) measurables[0].measure(Constraints.fixed(addWidthPx, barHeightPx)) else null
-        val searchPlaceable = measurables[1].measure(Constraints.fixed(searchWidthPx, barHeightPx))
-
-        layout(totalWidthPx, barHeightPx) {
-            addPlaceable?.placeRelative(0, 0)
-            searchPlaceable.placeRelative(totalWidthPx - searchWidthPx, 0)
+        if (query.isNotEmpty()) {
+            AirIconButton(
+                contentDescription = "Clear search",
+                onClick = { onQueryChange("") }
+            ) {
+                Image(
+                    painter = closePainter,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    colorFilter = ColorFilter.tint(ext.textSecondary)
+                )
+            }
         }
     }
 }

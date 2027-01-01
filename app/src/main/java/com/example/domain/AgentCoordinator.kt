@@ -43,7 +43,8 @@ class AgentCoordinator(
     private val settingsRepository: SettingsRepository,
     private val keystoreVault: KeystoreVault,
     val agentRuntime: AgentRuntime,
-    private val diffEngine: GitDiffEngine
+    private val diffEngine: GitDiffEngine,
+    private val mcpSecretsProvider: () -> Map<String, com.example.runtime.McpServerSecrets> = { emptyMap() }
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val eventMutex = Mutex()
@@ -589,6 +590,7 @@ class AgentCoordinator(
 
         val creds = keystoreVault.getAllCredentials()
         agentRuntime.syncCredentials(creds)
+        agentRuntime.syncMcpSecrets(mcpSecretsProvider())
         val settings = settingsRepository.settingsFlow.first()
         val effectivePolicy = when (settings.composerMode) {
             ComposerMode.ASK, ComposerMode.PLAN -> ApprovalPolicy.ASK_ALL

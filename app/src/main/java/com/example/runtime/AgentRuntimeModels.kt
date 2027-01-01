@@ -125,6 +125,11 @@ data class AgentModelInfo(
     val hasAuth: Boolean = false
 )
 
+data class McpServerSecrets(
+    val headers: Map<String, String> = emptyMap(),
+    val env: Map<String, String> = emptyMap()
+)
+
 data class AgentApprovalRequest(
     val id: String,
     val taskId: String,

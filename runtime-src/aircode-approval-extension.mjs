@@ -75,11 +75,12 @@ export function createAirCodeExtension(getPolicy) {
 
       const isBash = event.toolName === "bash";
       const isMutation = event.toolName === "write" || event.toolName === "edit";
+      const isMcpTool = typeof event.toolName === "string" && event.toolName.startsWith("mcp_");
 
-      if (policy === "ask_bash" && !isBash) {
+      if (policy === "ask_bash" && !isBash && !isMcpTool) {
         return undefined;
       }
-      if (policy === "ask_all" && !isBash && !isMutation) {
+      if (policy === "ask_all" && !isBash && !isMutation && !isMcpTool) {
         return undefined;
       }
 
@@ -94,6 +95,14 @@ export function createAirCodeExtension(getPolicy) {
       } else if (event.toolName === "edit") {
         title = "Edit file?";
         message = `Edit ${event.input?.path ?? "file"}`;
+      } else if (isMcpTool) {
+        title = "Run external MCP tool?";
+        const preview = event.input && typeof event.input === "object"
+          ? JSON.stringify(event.input).slice(0, 180)
+          : "";
+        message = preview && preview !== "{}"
+          ? `${event.toolName}\n${preview}`
+          : `${event.toolName}`;
       }
 
       const allowed = await ctx.ui.confirm(title, message);
@@ -106,10 +115,12 @@ export function createAirCodeExtension(getPolicy) {
       return undefined;
     });
 
-    let originalToolSet = null;
     pi.on("before_agent_start", () => {
-      if (originalToolSet === null) originalToolSet = pi.getAllTools().map((tool) => tool.name);
-      pi.setActiveTools(getPolicy() === "plan" ? PLAN_TOOLS : originalToolSet);
+      if (getPolicy() === "plan") {
+        pi.setActiveTools(PLAN_TOOLS);
+      } else {
+        pi.setActiveTools(pi.getAllTools().map((tool) => tool.name));
+      }
     });
 
     pi.registerTool({

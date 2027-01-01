@@ -25,11 +25,11 @@ enum class McpTransport(val label: String) {
 }
 
 @Serializable
-enum class McpConnectionStatus {
-    DISCONNECTED,
-    CONNECTING,
-    CONNECTED,
-    ERROR
+enum class McpConnectionStatus(val label: String) {
+    DISCONNECTED("Not connected"),
+    CONNECTING("Connecting"),
+    CONNECTED("Connected"),
+    ERROR("Failed")
 }
 
 @Serializable
@@ -56,9 +56,16 @@ data class McpServerConfig(
     val authHeaderName: String = "Authorization",
     val authHint: String = "Bearer token or API key",
     val docsUrl: String = "",
+    val repoUrl: String = "",
+    val iconUrl: String = "",
+    val publisher: String = "",
+    val version: String = "",
+    val license: String = "",
+    val isBuiltInCatalog: Boolean = true,
+    val sourceProvider: String = if (isBuiltInCatalog) "Air Code" else "Custom",
+    val trustedByUser: Boolean = isBuiltInCatalog,
     val installed: Boolean = false,
     val enabled: Boolean = false,
-    val isBuiltInCatalog: Boolean = true,
     val discoveredTools: List<McpToolInfo> = emptyList(),
     val lastStatus: McpConnectionStatus = McpConnectionStatus.DISCONNECTED,
     val lastError: String? = null,
@@ -69,6 +76,11 @@ data class McpServerConfig(
         if (!requiresAuth) return true
         return headers.values.any { it.isNotBlank() } || env.values.any { it.isNotBlank() }
     }
+
+    fun hasAnyConfiguredSecrets(): Boolean =
+        headers.values.any { it.isNotBlank() } || env.values.any { it.isNotBlank() }
+
+    fun redactedForPersistence(): McpServerConfig = copy(headers = emptyMap(), env = emptyMap())
 }
 
 @Serializable
@@ -81,6 +93,13 @@ data class SkillItemConfig(
     val author: String = "Air Code",
     val tags: List<String> = emptyList(),
     val sourceUrl: String? = null,
+    val sourceProvider: String = "Air Code",
+    val iconUrl: String = "",
+    val installs: Int = 0,
+    val license: String = "",
+    val version: String = "",
+    val remoteSkillId: String? = null,
+    val trustedByUser: Boolean = true,
     val markdownContent: String,
     val installed: Boolean = false,
     val enabled: Boolean = false,

@@ -179,7 +179,14 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         val bundledVersion = context.assets.open("aircode-runtime.version").bufferedReader().use { it.readText().trim() }
         val installedVersionFile = File(runtimeDir, ".aircode-version")
         val installedVersion = if (installedVersionFile.exists()) installedVersionFile.readText().trim() else ""
-        if (installedVersion == bundledVersion && File(runtimeDir, "aircode-host.mjs").exists()) {
+        val hostFile = File(runtimeDir, "aircode-host.mjs")
+        val mcpExtFile = File(runtimeDir, "aircode-mcp-extension.mjs")
+        if (
+            installedVersion == bundledVersion &&
+            hostFile.exists() &&
+            mcpExtFile.exists() &&
+            runCatching { hostFile.readText().contains("sync_mcp_secrets") }.getOrDefault(false)
+        ) {
             return@withContext
         }
 
@@ -306,6 +313,38 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                 }
             )
             refreshModels()
+        }
+    }
+
+    override suspend fun syncMcpSecrets(secretsByServerId: Map<String, McpServerSecrets>) {
+        if (_status.value != AgentRuntimeStatus.READY) return
+        runCatching {
+            val serversObj = buildJsonObject {
+                secretsByServerId.forEach { (serverId, bundle) ->
+                    put(serverId, buildJsonObject {
+                        put("headers", buildJsonObject {
+                            bundle.headers.forEach { (k, v) -> put(k, v) }
+                        })
+                        put("env", buildJsonObject {
+                            bundle.env.forEach { (k, v) -> put(k, v) }
+                        })
+                    })
+                }
+            }
+            sendCommand(
+                buildJsonObject {
+                    put("type", "sync_mcp_secrets")
+                    put("servers", serversObj)
+                }
+            )
+        }
+    }
+
+    override suspend fun reloadAgentResources(): Result<Unit> = runCatching {
+        if (_status.value != AgentRuntimeStatus.READY) return@runCatching
+        val resp = sendCommand(buildJsonObject { put("type", "reload_resources") })
+        if (resp["success"]?.jsonPrimitive?.booleanOrNull != true) {
+            error(resp["error"]?.jsonPrimitive?.contentOrNull ?: "Failed to reload agent resources")
         }
     }
 

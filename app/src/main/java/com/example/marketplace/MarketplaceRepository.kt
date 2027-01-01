@@ -3,7 +3,9 @@ package com.example.marketplace
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.util.Base64
+import com.example.domain.AgentRuntime
+import com.example.runtime.AgentRuntimeStatus
+import com.example.runtime.McpServerSecrets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,9 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -34,19 +34,67 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 @Serializable
-private data class McpSecretBundle(
+data class McpSecretBundle(
     val headers: Map<String, String> = emptyMap(),
     val env: Map<String, String> = emptyMap()
 )
 
+fun interface MarketplaceKeyProvider {
+    fun getOrCreateSecretKey(): SecretKey
+}
+
+private class AndroidKeyStoreKeyProvider : MarketplaceKeyProvider {
+    override fun getOrCreateSecretKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        if (existing != null) return existing
+
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+        val spec = KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        generator.init(spec)
+        return generator.generateKey()
+    }
+
+    companion object {
+        private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+        private const val KEY_ALIAS = "aircode_marketplace_vault_key"
+    }
+}
+
 /**
- * Manages persisted MCP servers, Agent Skills, Keystore-encrypted auth headers,
- * and synchronization with the embedded Pi agent's runtime directory (`pi-agent/`).
+ * Manages persisted MCP servers, Agent Skills, Keystore-encrypted auth credentials,
+ * secret-free synchronization with `pi-agent/`, and live runtime secret IPC delivery.
  */
 class MarketplaceRepository(
-    private val context: Context,
-    private val protocolClient: McpProtocolClient = McpProtocolClient()
+    private val filesDir: File,
+    private val protocolClient: McpProtocolClient = McpProtocolClient(),
+    private val discoveryClient: MarketplaceDiscoveryClient = MarketplaceDiscoveryClient(protocolClient = protocolClient),
+    private val agentRuntime: AgentRuntime? = null,
+    private val keyProvider: MarketplaceKeyProvider = AndroidKeyStoreKeyProvider(),
+    autoLoad: Boolean = true
 ) {
+    constructor(
+        context: Context,
+        protocolClient: McpProtocolClient = McpProtocolClient(),
+        discoveryClient: MarketplaceDiscoveryClient = MarketplaceDiscoveryClient(protocolClient = protocolClient),
+        agentRuntime: AgentRuntime? = null,
+        keyProvider: MarketplaceKeyProvider = AndroidKeyStoreKeyProvider()
+    ) : this(
+        filesDir = context.filesDir,
+        protocolClient = protocolClient,
+        discoveryClient = discoveryClient,
+        agentRuntime = agentRuntime,
+        keyProvider = keyProvider,
+        autoLoad = true
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val json = Json {
@@ -55,15 +103,15 @@ class MarketplaceRepository(
         encodeDefaults = true
     }
 
-    private val marketplaceDir = File(context.filesDir, "marketplace")
+    private val marketplaceDir = File(filesDir, "marketplace")
     private val stateFile = File(marketplaceDir, "marketplace_state.json")
     private val secretsFile = File(marketplaceDir, "marketplace_secrets.enc")
 
-    private val agentDir = File(context.filesDir, "pi-agent")
+    private val agentDir = File(filesDir, "pi-agent")
     private val agentSkillsDir = File(agentDir, "skills")
     private val agentExtensionsDir = File(agentDir, "extensions")
     private val runtimeMcpConfigFile = File(agentDir, "mcp-servers.json")
-    private val runtimeMcpBridgeFile = File(agentExtensionsDir, "aircode-mcp-bridge.js")
+    private val legacyMcpBridgeFile = File(agentExtensionsDir, "aircode-mcp-bridge.js")
 
     private val _mcpServers = MutableStateFlow<List<McpServerConfig>>(MarketplaceCatalog.defaultMcpServers)
     val mcpServers: StateFlow<List<McpServerConfig>> = _mcpServers.asStateFlow()
@@ -74,13 +122,20 @@ class MarketplaceRepository(
     private val _busyIds = MutableStateFlow<Set<String>>(emptySet())
     val busyIds: StateFlow<Set<String>> = _busyIds.asStateFlow()
 
+    @Volatile
+    private var latestRuntimeSecrets: Map<String, McpServerSecrets> = emptyMap()
+
     init {
-        scope.launch {
-            loadAndSyncLocked()
+        if (autoLoad) {
+            scope.launch {
+                loadAndSync()
+            }
         }
     }
 
-    private suspend fun loadAndSyncLocked() = mutex.withLock {
+    fun getRuntimeSecretsSnapshot(): Map<String, McpServerSecrets> = latestRuntimeSecrets
+
+    suspend fun loadAndSync() = mutex.withLock {
         withContext(Dispatchers.IO) {
             marketplaceDir.mkdirs()
             val persisted = readPersistedState()
@@ -91,6 +146,7 @@ class MarketplaceRepository(
 
             _mcpServers.value = mergedServers
             _skills.value = mergedSkills
+            latestRuntimeSecrets = buildRuntimeSecretsMap(mergedServers)
             syncAgentDirectoriesLocked(mergedServers, mergedSkills)
         }
     }
@@ -110,7 +166,69 @@ class MarketplaceRepository(
         if (installed.enabled && installed.transport != McpTransport.STDIO) {
             return testAndDiscoverMcpServer(installed.id)
         }
+        pushRuntimeUpdates()
         return Result.success(installed)
+    }
+
+    suspend fun installDiscoveredMcpServer(
+        listing: RemoteMcpListing,
+        authHeaderName: String,
+        authHeaderValue: String,
+        trustedByUser: Boolean = true
+    ): Result<McpServerConfig> {
+        if (!trustedByUser) {
+            return Result.failure(IllegalStateException("Confirm trust warning before installing an external MCP server."))
+        }
+        val validatedUrl = runCatching {
+            MarketplaceSecurity.validateRemoteUrl(listing.endpoint, requireHttps = true)
+        }.getOrElse { return Result.failure(it) }
+
+        val headers = if (authHeaderName.isNotBlank() && authHeaderValue.isNotBlank()) {
+            mapOf(authHeaderName.trim() to authHeaderValue.trim())
+        } else emptyMap()
+
+        if (listing.requiresAuth && headers.isEmpty()) {
+            return Result.failure(
+                IllegalArgumentException("Credentials (${listing.authHeaderName}) are required for ${listing.name}.")
+            )
+        }
+
+        val duplicate = _mcpServers.value.firstOrNull {
+            it.installed && (it.url.equals(validatedUrl, ignoreCase = true) || it.id == "mcp-reg-${protocolClient.sanitizeSkillSlug(listing.id)}")
+        }
+        if (duplicate != null) {
+            return Result.failure(IllegalStateException("${duplicate.name} is already installed for this endpoint."))
+        }
+
+        val slug = uniqueMcpSlug(protocolClient.sanitizeSkillSlug(listing.name.ifBlank { listing.id }))
+        val created = McpServerConfig(
+            id = "mcp-reg-${protocolClient.sanitizeSkillSlug(listing.id)}",
+            slug = slug,
+            name = listing.name,
+            summary = listing.description,
+            category = MarketplaceCategory.WEB_DATA,
+            transport = listing.transport,
+            url = validatedUrl,
+            headers = headers,
+            requiresAuth = listing.requiresAuth,
+            authHeaderName = authHeaderName.ifBlank { listing.authHeaderName.ifBlank { "Authorization" } },
+            authHint = listing.authHint,
+            docsUrl = listing.docsUrl.ifBlank { listing.sourceUrl },
+            repoUrl = listing.repoUrl,
+            iconUrl = listing.iconUrl,
+            publisher = listing.publisher,
+            version = listing.version,
+            sourceProvider = listing.sourceProvider,
+            trustedByUser = true,
+            installed = true,
+            enabled = !listing.requiresAuth || headers.isNotEmpty(),
+            isBuiltInCatalog = false
+        )
+
+        mutex.withLock {
+            commitStateLocked(_mcpServers.value + created, _skills.value)
+        }
+        return testAndDiscoverMcpServer(created.id)
     }
 
     suspend fun toggleMcpServer(serverId: String, enabled: Boolean): Result<McpServerConfig> {
@@ -132,6 +250,7 @@ class MarketplaceRepository(
         if (enabled && toggled.discoveredTools.isEmpty() && toggled.transport != McpTransport.STDIO) {
             return testAndDiscoverMcpServer(toggled.id)
         }
+        pushRuntimeUpdates()
         return Result.success(toggled)
     }
 
@@ -144,12 +263,17 @@ class MarketplaceRepository(
         headers: Map<String, String>,
         enabled: Boolean
     ): Result<McpServerConfig> {
+        val cleanUrl = if (transport != McpTransport.STDIO) {
+            runCatching { MarketplaceSecurity.validateRemoteUrl(url, requireHttps = false) }
+                .getOrElse { return Result.failure(it) }
+        } else url.trim()
+
         var updatedServer: McpServerConfig? = null
         mutex.withLock {
             val updated = _mcpServers.value.map { server ->
                 if (server.id == serverId) {
                     server.copy(
-                        url = url.trim(),
+                        url = cleanUrl,
                         transport = transport,
                         command = command.trim(),
                         args = args,
@@ -166,6 +290,7 @@ class MarketplaceRepository(
         return if (server.enabled && server.transport != McpTransport.STDIO) {
             testAndDiscoverMcpServer(server.id)
         } else {
+            pushRuntimeUpdates()
             Result.success(server)
         }
     }
@@ -182,14 +307,23 @@ class MarketplaceRepository(
     ): Result<McpServerConfig> {
         val cleanName = name.trim()
         if (cleanName.isBlank()) return Result.failure(IllegalArgumentException("Server name is required"))
-        if (transport != McpTransport.STDIO && url.trim().isBlank()) {
-            return Result.failure(IllegalArgumentException("Server URL is required"))
-        }
+        val cleanUrl = if (transport != McpTransport.STDIO) {
+            if (url.trim().isBlank()) return Result.failure(IllegalArgumentException("Server URL is required"))
+            runCatching { MarketplaceSecurity.validateRemoteUrl(url, requireHttps = false) }
+                .getOrElse { return Result.failure(it) }
+        } else ""
         if (transport == McpTransport.STDIO && command.trim().isBlank()) {
             return Result.failure(IllegalArgumentException("Command is required for Local Stdio MCP"))
         }
 
-        val slug = protocolClient.sanitizeSkillSlug(cleanName)
+        val duplicate = _mcpServers.value.firstOrNull { server ->
+            server.installed && transport != McpTransport.STDIO && server.url.equals(cleanUrl, ignoreCase = true)
+        }
+        if (duplicate != null) {
+            return Result.failure(IllegalStateException("An MCP server for $cleanUrl is already installed (${duplicate.name})."))
+        }
+
+        val slug = uniqueMcpSlug(protocolClient.sanitizeSkillSlug(cleanName))
         val headers = if (authHeaderName.isNotBlank() && authHeaderValue.isNotBlank()) {
             mapOf(authHeaderName.trim() to authHeaderValue.trim())
         } else emptyMap()
@@ -204,12 +338,14 @@ class MarketplaceRepository(
             },
             category = MarketplaceCategory.WEB_DATA,
             transport = transport,
-            url = url.trim(),
+            url = cleanUrl,
             command = command.trim(),
             args = parsedArgs,
             headers = headers,
-            requiresAuth = false,
+            requiresAuth = headers.isNotEmpty(),
             authHeaderName = authHeaderName.ifBlank { "Authorization" },
+            sourceProvider = "Custom",
+            trustedByUser = true,
             installed = true,
             enabled = true,
             isBuiltInCatalog = false
@@ -222,6 +358,7 @@ class MarketplaceRepository(
         return if (custom.transport != McpTransport.STDIO) {
             testAndDiscoverMcpServer(custom.id)
         } else {
+            pushRuntimeUpdates()
             Result.success(custom)
         }
     }
@@ -249,6 +386,7 @@ class MarketplaceRepository(
             }
             commitStateLocked(updated, _skills.value)
         }
+        pushRuntimeUpdates()
     }
 
     suspend fun testAndDiscoverMcpServer(serverId: String): Result<McpServerConfig> {
@@ -278,17 +416,18 @@ class MarketplaceRepository(
                         }
                         commitStateLocked(updated, _skills.value)
                     }
+                    pushRuntimeUpdates()
                     Result.success(saved)
                 },
                 onFailure = { error ->
-                    val msg = error.message ?: "Failed to connect to MCP server"
+                    val msg = MarketplaceSecurity.sanitizeThrowableMessage(error, current.headers, current.env)
                     updateServerStatus(serverId) {
                         it.copy(
                             lastStatus = McpConnectionStatus.ERROR,
                             lastError = msg
                         )
                     }
-                    Result.failure(error)
+                    Result.failure(IllegalStateException(msg, error))
                 }
             )
         } finally {
@@ -299,11 +438,76 @@ class MarketplaceRepository(
     suspend fun installSkill(skillId: String) {
         mutex.withLock {
             val updated = _skills.value.map { skill ->
-                if (skill.id == skillId) skill.copy(installed = true, enabled = true, updatedAt = System.currentTimeMillis())
-                else skill
+                if (skill.id == skillId) {
+                    val isExternal = !skill.isBuiltInCatalog
+                    skill.copy(
+                        installed = true,
+                        enabled = if (isExternal) false else true,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                } else skill
             }
             commitStateLocked(_mcpServers.value, updated)
         }
+        pushRuntimeUpdates()
+    }
+
+    /**
+     * Installs an external previewed skill from skills.sh or anthropics/skills.
+     * External skills are ALWAYS disabled by default (`enabled = false`) until explicitly enabled.
+     */
+    suspend fun installExternalSkill(
+        preview: RemoteSkillPreview,
+        trustedByUser: Boolean
+    ): Result<SkillItemConfig> {
+        if (!trustedByUser) {
+            return Result.failure(IllegalStateException("Review the skill content and confirm trust before installing."))
+        }
+        val doc = preview.document
+        val existing = _skills.value.firstOrNull {
+            it.installed && (it.remoteSkillId == preview.listing.id || it.sourceUrl == preview.rawUrl)
+        }
+        if (existing != null) {
+            return Result.failure(IllegalStateException("Skill \"${existing.name}\" is already installed."))
+        }
+
+        val slug = uniqueSkillSlug(doc.slug)
+        val normalizedMarkdown = protocolClient.buildSkillMarkdown(
+            slug = slug,
+            description = doc.summary,
+            body = doc.bodyContent.ifBlank { doc.markdownContent }
+        )
+
+        val created = SkillItemConfig(
+            id = "skill-ext-${UUID.randomUUID().toString().take(8)}",
+            slug = slug,
+            name = preview.listing.name.ifBlank { doc.name },
+            summary = doc.summary,
+            category = MarketplaceCategory.WORKFLOW,
+            author = preview.listing.source.ifBlank { "Community" },
+            tags = buildList {
+                add(preview.listing.sourceProvider)
+                if (preview.fetchedLicense.isNotBlank()) add(preview.fetchedLicense)
+            },
+            sourceUrl = preview.listing.pageUrl.ifBlank { preview.rawUrl },
+            sourceProvider = preview.listing.sourceProvider,
+            iconUrl = preview.listing.iconUrl,
+            installs = preview.listing.installs,
+            license = preview.fetchedLicense,
+            version = doc.version.ifBlank { preview.listing.version },
+            remoteSkillId = preview.listing.id,
+            trustedByUser = true,
+            markdownContent = normalizedMarkdown,
+            installed = true,
+            enabled = false, // Mandatory Phase 2 rule: disabled by default on install
+            isBuiltInCatalog = false,
+            updatedAt = System.currentTimeMillis()
+        )
+        mutex.withLock {
+            commitStateLocked(_mcpServers.value, _skills.value + created)
+        }
+        pushRuntimeUpdates()
+        return Result.success(created)
     }
 
     suspend fun toggleSkill(skillId: String, enabled: Boolean) {
@@ -313,6 +517,65 @@ class MarketplaceRepository(
                 else skill
             }
             commitStateLocked(_mcpServers.value, updated)
+        }
+        pushRuntimeUpdates()
+    }
+
+    suspend fun updateExternalSkillFromSource(skillId: String): Result<SkillItemConfig> {
+        val current = _skills.value.firstOrNull { it.id == skillId }
+            ?: return Result.failure(IllegalArgumentException("Skill not found"))
+        val remoteId = current.remoteSkillId
+        val srcUrl = current.sourceUrl
+        if (remoteId.isNullOrBlank() && srcUrl.isNullOrBlank()) {
+            return Result.failure(IllegalArgumentException("This skill has no remote source URL to update from."))
+        }
+
+        _busyIds.update { it + skillId }
+        return try {
+            val result = if (!remoteId.isNullOrBlank()) {
+                discoveryClient.fetchSkillPreview(
+                    RemoteSkillListing(
+                        id = remoteId,
+                        name = current.name,
+                        description = current.summary,
+                        source = current.author,
+                        sourceProvider = current.sourceProvider,
+                        pageUrl = srcUrl ?: ""
+                    )
+                ).map { it.document to it.fetchedLicense }
+            } else {
+                protocolClient.importSkillFromUrl(srcUrl!!).map { it to it.license }
+            }
+
+            result.fold(
+                onSuccess = { (doc, license) ->
+                    val normalizedMarkdown = protocolClient.buildSkillMarkdown(
+                        slug = current.slug,
+                        description = doc.summary,
+                        body = doc.bodyContent.ifBlank { doc.markdownContent }
+                    )
+                    var updatedItem = current
+                    mutex.withLock {
+                        val updatedList = _skills.value.map { skill ->
+                            if (skill.id == skillId) {
+                                skill.copy(
+                                    summary = doc.summary,
+                                    markdownContent = normalizedMarkdown,
+                                    license = license.ifBlank { skill.license },
+                                    version = doc.version.ifBlank { skill.version },
+                                    updatedAt = System.currentTimeMillis()
+                                ).also { updatedItem = it }
+                            } else skill
+                        }
+                        commitStateLocked(_mcpServers.value, updatedList)
+                    }
+                    pushRuntimeUpdates()
+                    Result.success(updatedItem)
+                },
+                onFailure = { err -> Result.failure(err) }
+            )
+        } finally {
+            _busyIds.update { it - skillId }
         }
     }
 
@@ -325,6 +588,7 @@ class MarketplaceRepository(
             }
             commitStateLocked(_mcpServers.value, updated)
         }
+        pushRuntimeUpdates()
     }
 
     suspend fun saveCustomSkill(
@@ -340,42 +604,47 @@ class MarketplaceRepository(
             return Result.failure(IllegalArgumentException("Skill instructions cannot be empty"))
         }
 
-        val slug = protocolClient.sanitizeSkillSlug(cleanName)
+        val existing = existingId?.let { id -> _skills.value.firstOrNull { it.id == id } }
+        val baseSlug = existing?.slug ?: uniqueSkillSlug(protocolClient.sanitizeSkillSlug(cleanName))
         val cleanSummary = summary.trim().ifBlank {
             instructionsBody.lineSequence().firstOrNull { it.isNotBlank() && !it.startsWith("#") }?.take(140)
                 ?: "Custom agent skill"
         }
-        val fullMarkdown = if (instructionsBody.trimStart().startsWith("---")) {
-            protocolClient.parseSkillMarkdown(instructionsBody).markdownContent
-        } else {
-            protocolClient.buildSkillMarkdown(slug = slug, description = cleanSummary, body = instructionsBody)
+        val parsedResult = runCatching {
+            if (instructionsBody.trimStart().startsWith("---")) {
+                val parsed = protocolClient.parseSkillMarkdown(instructionsBody, strictExternalValidation = false)
+                protocolClient.buildSkillMarkdown(slug = baseSlug, description = parsed.summary, body = parsed.bodyContent.ifBlank { parsed.markdownContent })
+            } else {
+                protocolClient.buildSkillMarkdown(slug = baseSlug, description = cleanSummary, body = instructionsBody)
+            }
         }
+        val fullMarkdown = parsedResult.getOrElse { return Result.failure(it) }
 
         val saved = mutex.withLock {
-            val existing = existingId?.let { id -> _skills.value.firstOrNull { it.id == id } }
             val updated = if (existing != null) {
                 val edited = existing.copy(
                     name = cleanName,
-                    slug = if (existing.isBuiltInCatalog) existing.slug else slug,
+                    slug = if (existing.isBuiltInCatalog) existing.slug else baseSlug,
                     summary = cleanSummary,
                     markdownContent = fullMarkdown,
                     installed = true,
-                    enabled = true,
                     updatedAt = System.currentTimeMillis()
                 )
                 _skills.value.map { if (it.id == existing.id) edited else it }
             } else {
                 val created = SkillItemConfig(
                     id = "skill-custom-${UUID.randomUUID().toString().take(8)}",
-                    slug = slug,
+                    slug = baseSlug,
                     name = cleanName,
                     summary = cleanSummary,
                     category = category,
                     author = "Custom",
+                    sourceProvider = "User authored",
                     tags = listOf("Custom", "SKILL.md"),
+                    trustedByUser = true,
                     markdownContent = fullMarkdown,
                     installed = true,
-                    enabled = true,
+                    enabled = true, // User explicitly authored this custom skill
                     isBuiltInCatalog = false,
                     updatedAt = System.currentTimeMillis()
                 )
@@ -384,36 +653,92 @@ class MarketplaceRepository(
             commitStateLocked(_mcpServers.value, updated)
             updated.first { it.id == (existingId ?: updated.last().id) }
         }
+        pushRuntimeUpdates()
         return Result.success(saved)
     }
 
-    suspend fun importSkillFromUrl(url: String): Result<SkillItemConfig> {
+    /**
+     * Downloads and validates an external SKILL.md URL.
+     * Imported external skills stay disabled by default (`enabled = false`) until explicitly reviewed & enabled.
+     */
+    suspend fun importSkillFromUrl(url: String, trustedByUser: Boolean = true): Result<SkillItemConfig> {
+        if (!trustedByUser) {
+            return Result.failure(IllegalStateException("Confirm trust warning before importing external skill instructions."))
+        }
         val opKey = "import-skill"
         _busyIds.update { it + opKey }
         return try {
             protocolClient.importSkillFromUrl(url).map { doc ->
+                val cleanUrl = url.trim()
+                val existing = _skills.value.firstOrNull { it.installed && it.sourceUrl == cleanUrl }
+                if (existing != null) {
+                    throw IllegalStateException("Skill \"${existing.name}\" from this URL is already installed.")
+                }
+                val slug = uniqueSkillSlug(doc.slug)
+                val normalizedMarkdown = protocolClient.buildSkillMarkdown(
+                    slug = slug,
+                    description = doc.summary,
+                    body = doc.bodyContent.ifBlank { doc.markdownContent }
+                )
                 val created = SkillItemConfig(
                     id = "skill-url-${UUID.randomUUID().toString().take(8)}",
-                    slug = doc.slug,
+                    slug = slug,
                     name = doc.name,
                     summary = doc.summary,
                     category = MarketplaceCategory.WORKFLOW,
                     author = "Remote URL",
-                    tags = listOf("Imported", "SKILL.md"),
-                    sourceUrl = url.trim(),
-                    markdownContent = doc.markdownContent,
+                    sourceProvider = "URL Import",
+                    license = doc.license,
+                    version = doc.version,
+                    tags = listOf("External", "SKILL.md"),
+                    sourceUrl = cleanUrl,
+                    trustedByUser = true,
+                    markdownContent = normalizedMarkdown,
                     installed = true,
-                    enabled = true,
+                    enabled = false, // Disabled by default until explicitly enabled
                     isBuiltInCatalog = false,
                     updatedAt = System.currentTimeMillis()
                 )
                 mutex.withLock {
                     commitStateLocked(_mcpServers.value, _skills.value + created)
                 }
+                pushRuntimeUpdates()
                 created
             }
         } finally {
             _busyIds.update { it - opKey }
+        }
+    }
+
+    /**
+     * Produces a secret-free diagnostic JSON snapshot suitable for bug reports or export.
+     */
+    fun exportSafeStateJson(): String {
+        val redacted = _mcpServers.value.map { it.redactedForPersistence() }
+        return json.encodeToString(MarketplacePersistedState(redacted, _skills.value))
+    }
+
+    private fun uniqueMcpSlug(preferred: String): String {
+        val existing = _mcpServers.value.map { it.slug }.toSet()
+        if (preferred !in existing) return preferred
+        var idx = 2
+        while ("${preferred.take(40)}-$idx" in existing) idx++
+        return "${preferred.take(40)}-$idx"
+    }
+
+    private fun uniqueSkillSlug(preferred: String): String {
+        val existing = _skills.value.map { it.slug }.toSet()
+        if (preferred !in existing) return preferred
+        var idx = 2
+        while ("${preferred.take(40)}-$idx" in existing) idx++
+        return "${preferred.take(40)}-$idx"
+    }
+
+    private suspend fun pushRuntimeUpdates() {
+        val runtime = agentRuntime ?: return
+        if (runtime.status.value == AgentRuntimeStatus.READY) {
+            runtime.syncMcpSecrets(latestRuntimeSecrets)
+            runtime.reloadAgentResources()
         }
     }
 
@@ -427,6 +752,7 @@ class MarketplaceRepository(
     private suspend fun commitStateLocked(servers: List<McpServerConfig>, skills: List<SkillItemConfig>) {
         _mcpServers.value = servers
         _skills.value = skills
+        latestRuntimeSecrets = buildRuntimeSecretsMap(servers)
         withContext(Dispatchers.IO) {
             marketplaceDir.mkdirs()
             val secretMap = mutableMapOf<String, McpSecretBundle>()
@@ -434,7 +760,7 @@ class MarketplaceRepository(
                 if (server.headers.isNotEmpty() || server.env.isNotEmpty()) {
                     secretMap[server.id] = McpSecretBundle(headers = server.headers, env = server.env)
                 }
-                server.copy(headers = emptyMap(), env = emptyMap())
+                server.redactedForPersistence()
             }
             writeSecretsMap(secretMap)
             stateFile.writeText(
@@ -445,17 +771,26 @@ class MarketplaceRepository(
         }
     }
 
+    private fun buildRuntimeSecretsMap(servers: List<McpServerConfig>): Map<String, McpServerSecrets> =
+        servers.filter { it.installed && it.enabled && it.hasAnyConfiguredSecrets() }
+            .associate { it.id to McpServerSecrets(headers = it.headers, env = it.env) }
+
     /**
-     * Syncs enabled Skills (`pi-agent/skills/<slug>/SKILL.md`) and enabled MCP servers
-     * (`pi-agent/mcp-servers.json` + `pi-agent/extensions/aircode-mcp-bridge.js`)
-     * directly where `@mariozechner/pi-coding-agent`'s DefaultResourceLoader auto-discovers them.
+     * Syncs enabled Skills (`pi-agent/skills/<slug>/SKILL.md`) and secret-free enabled MCP server
+     * descriptors (`pi-agent/mcp-servers.json`) where the embedded Pi runtime reads them.
+     * NEVER writes credentials/headers/env secrets to disk.
      */
     private fun syncAgentDirectoriesLocked(servers: List<McpServerConfig>, skills: List<SkillItemConfig>) {
         agentDir.mkdirs()
         agentSkillsDir.mkdirs()
         agentExtensionsDir.mkdirs()
 
-        // 1. Sync Skills -> pi-agent/skills/<slug>/SKILL.md
+        // Remove any legacy extension bridge that previously read plaintext secrets from disk.
+        if (legacyMcpBridgeFile.exists()) {
+            legacyMcpBridgeFile.delete()
+        }
+
+        // 1. Sync enabled Skills -> pi-agent/skills/<slug>/SKILL.md
         val activeSkills = skills.filter { it.installed && it.enabled }
         val activeSlugs = activeSkills.map { it.slug }.toSet()
 
@@ -469,11 +804,10 @@ class MarketplaceRepository(
             File(skillFolder, "SKILL.md").writeText(skill.markdownContent, Charsets.UTF_8)
         }
 
-        // 2. Sync MCP -> pi-agent/mcp-servers.json + pi-agent/extensions/aircode-mcp-bridge.js
+        // 2. Sync secret-free MCP manifest -> pi-agent/mcp-servers.json
         val activeServers = servers.filter { it.installed && it.enabled }
         if (activeServers.isEmpty()) {
             if (runtimeMcpConfigFile.exists()) runtimeMcpConfigFile.delete()
-            if (runtimeMcpBridgeFile.exists()) runtimeMcpBridgeFile.delete()
             return
         }
 
@@ -488,11 +822,9 @@ class MarketplaceRepository(
                         put("url", server.url)
                         put("command", server.command)
                         put("args", buildJsonArray { server.args.forEach { add(JsonPrimitive(it)) } })
-                        put("headers", buildJsonObject {
-                            server.headers.forEach { (k, v) -> put(k, v) }
-                        })
-                        put("env", buildJsonObject {
-                            server.env.forEach { (k, v) -> put(k, v) }
+                        put("hasConfiguredAuth", server.hasAnyConfiguredSecrets())
+                        put("authHeaderNames", buildJsonArray {
+                            server.headers.keys.forEach { add(JsonPrimitive(it)) }
                         })
                         put("tools", buildJsonArray {
                             server.discoveredTools.forEach { tool ->
@@ -516,7 +848,6 @@ class MarketplaceRepository(
             })
         }
         runtimeMcpConfigFile.writeText(serversJson.toString(), Charsets.UTF_8)
-        runtimeMcpBridgeFile.writeText(AIRCODE_MCP_BRIDGE_JS, Charsets.UTF_8)
     }
 
     private fun mergeMcpCatalog(
@@ -536,6 +867,8 @@ class MarketplaceRepository(
                     authHeaderName = template.authHeaderName,
                     authHint = template.authHint,
                     docsUrl = template.docsUrl,
+                    sourceProvider = "Air Code",
+                    trustedByUser = true,
                     headers = bundle?.headers.orEmpty(),
                     env = bundle?.env.orEmpty(),
                     lastStatus = if (existing.lastStatus == McpConnectionStatus.CONNECTING) {
@@ -547,16 +880,18 @@ class MarketplaceRepository(
             }
         }
         val builtInIds = MarketplaceCatalog.defaultMcpServers.map { it.id }.toSet()
-        val customServers = saved.filter { it.id !in builtInIds }.map { server ->
-            val bundle = secrets[server.id]
-            server.copy(
-                headers = bundle?.headers.orEmpty(),
-                env = bundle?.env.orEmpty(),
-                lastStatus = if (server.lastStatus == McpConnectionStatus.CONNECTING) {
-                    McpConnectionStatus.DISCONNECTED
-                } else server.lastStatus
-            )
-        }
+        val customServers = saved
+            .filter { it.id !in builtInIds && (it.installed || !it.isBuiltInCatalog) }
+            .map { server ->
+                val bundle = secrets[server.id]
+                server.copy(
+                    headers = bundle?.headers.orEmpty(),
+                    env = bundle?.env.orEmpty(),
+                    lastStatus = if (server.lastStatus == McpConnectionStatus.CONNECTING) {
+                        McpConnectionStatus.DISCONNECTED
+                    } else server.lastStatus
+                )
+            }
         return builtInMerged + customServers
     }
 
@@ -571,6 +906,8 @@ class MarketplaceRepository(
                     category = template.category,
                     author = template.author,
                     tags = template.tags,
+                    sourceProvider = template.sourceProvider,
+                    trustedByUser = true,
                     markdownContent = existing.markdownContent.ifBlank { template.markdownContent }
                 )
             } else {
@@ -578,7 +915,7 @@ class MarketplaceRepository(
             }
         }
         val builtInIds = MarketplaceCatalog.defaultSkills.map { it.id }.toSet()
-        val customSkills = saved.filter { it.id !in builtInIds }
+        val customSkills = saved.filter { it.id !in builtInIds && (it.installed || !it.isBuiltInCatalog) }
         return builtInMerged + customSkills
     }
 
@@ -589,34 +926,16 @@ class MarketplaceRepository(
         }.getOrDefault(MarketplacePersistedState())
     }
 
-    private fun getOrCreateVaultKey(): SecretKey {
-        val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
-        if (existing != null) return existing
-
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .build()
-        generator.init(spec)
-        return generator.generateKey()
-    }
-
     private fun readSecretsMap(): Map<String, McpSecretBundle> {
         if (!secretsFile.exists()) return emptyMap()
         return runCatching {
             val payload = secretsFile.readText(Charsets.UTF_8)
             val parts = payload.split(":", limit = 2)
             if (parts.size != 2) return emptyMap()
-            val iv = Base64.decode(parts[0], Base64.NO_WRAP)
-            val cipherBytes = Base64.decode(parts[1], Base64.NO_WRAP)
+            val iv = decodeBase64(parts[0])
+            val cipherBytes = decodeBase64(parts[1])
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateVaultKey(), GCMParameterSpec(128, iv))
+            cipher.init(Cipher.DECRYPT_MODE, keyProvider.getOrCreateSecretKey(), GCMParameterSpec(128, iv))
             val plaintext = cipher.doFinal(cipherBytes).toString(Charsets.UTF_8)
             json.decodeFromString<Map<String, McpSecretBundle>>(plaintext)
         }.getOrDefault(emptyMap())
@@ -629,248 +948,21 @@ class MarketplaceRepository(
         }
         val plaintext = json.encodeToString(map).toByteArray(Charsets.UTF_8)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateVaultKey())
-        val ivB64 = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
-        val ctB64 = Base64.encodeToString(cipher.doFinal(plaintext), Base64.NO_WRAP)
+        cipher.init(Cipher.ENCRYPT_MODE, keyProvider.getOrCreateSecretKey())
+        val ivB64 = encodeBase64(cipher.iv)
+        val ctB64 = encodeBase64(cipher.doFinal(plaintext))
         secretsFile.writeText("$ivB64:$ctB64", Charsets.UTF_8)
     }
 
-    companion object {
-        private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
-        private const val KEY_ALIAS = "aircode_marketplace_vault_key"
-        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    private fun encodeBase64(bytes: ByteArray): String =
+        kotlin.io.encoding.Base64.encode(bytes)
 
-        private val AIRCODE_MCP_BRIDGE_JS = """
-            |// Auto-generated by Air Code MarketplaceRepository. Do not edit manually.
-            |import { existsSync, readFileSync } from "node:fs";
-            |import { spawn } from "node:child_process";
-            |import path from "node:path";
-            |import { fileURLToPath } from "node:url";
-            |
-            |const __dirname = path.dirname(fileURLToPath(import.meta.url));
-            |const configPath = path.resolve(__dirname, "..", "mcp-servers.json");
-            |
-            |function sanitizeName(raw) {
-            |  return String(raw || "tool")
-            |    .toLowerCase()
-            |    .replace(/[^a-z0-9_-]+/g, "_")
-            |    .replace(/^_+|_+$/g, "")
-            |    .slice(0, 64) || "mcp_tool";
-            |}
-            |
-            |function parseSseJsonRpc(body) {
-            |  const messages = [];
-            |  let buf = [];
-            |  const flush = () => {
-            |    if (buf.length === 0) return;
-            |    const raw = buf.join("\n").trim();
-            |    buf = [];
-            |    if (!raw || raw === "[DONE]") return;
-            |    try {
-            |      messages.push(JSON.parse(raw));
-            |    } catch {}
-            |  };
-            |  for (const line of String(body || "").split(/\r?\n/)) {
-            |    if (!line.trim()) flush();
-            |    else if (line.startsWith("data:")) buf.push(line.slice(5).trimStart());
-            |  }
-            |  flush();
-            |  return messages.find((m) => "result" in m || "error" in m) || messages[messages.length - 1];
-            |}
-            |
-            |async function rpcHttp(url, headers, sessionId, payload) {
-            |  const reqHeaders = {
-            |    "Content-Type": "application/json",
-            |    "Accept": "application/json, text/event-stream",
-            |    ...(headers || {}),
-            |  };
-            |  if (sessionId) reqHeaders["Mcp-Session-Id"] = sessionId;
-            |  const res = await fetch(url, {
-            |    method: "POST",
-            |    headers: reqHeaders,
-            |    body: JSON.stringify(payload),
-            |  });
-            |  const nextSession = res.headers.get("Mcp-Session-Id") || res.headers.get("mcp-session-id") || sessionId;
-            |  const text = await res.text();
-            |  if (!res.ok) {
-            |    throw new Error("MCP HTTP " + res.status + ": " + text.slice(0, 240));
-            |  }
-            |  const ct = (res.headers.get("content-type") || "").toLowerCase();
-            |  const data = ct.includes("text/event-stream") || text.trimStart().startsWith("data:") || text.trimStart().startsWith("event:")
-            |    ? parseSseJsonRpc(text)
-            |    : JSON.parse(text);
-            |  return { data, sessionId: nextSession };
-            |}
-            |
-            |async function callRemoteMcpTool(server, toolName, args) {
-            |  let sessionId = null;
-            |  const init = await rpcHttp(server.url, server.headers, sessionId, {
-            |    jsonrpc: "2.0",
-            |    id: 1,
-            |    method: "initialize",
-            |    params: {
-            |      protocolVersion: "2024-11-05",
-            |      capabilities: {},
-            |      clientInfo: { name: "Air Code", version: "1.0" },
-            |    },
-            |  });
-            |  sessionId = init.sessionId;
-            |  if (init.data?.error) throw new Error(init.data.error.message || "MCP initialize error");
-            |  try {
-            |    await fetch(server.url, {
-            |      method: "POST",
-            |      headers: {
-            |        "Content-Type": "application/json",
-            |        "Accept": "application/json, text/event-stream",
-            |        ...(server.headers || {}),
-            |        ...(sessionId ? { "Mcp-Session-Id": sessionId } : {}),
-            |      },
-            |      body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-            |    });
-            |  } catch {}
-            |  const callRes = await rpcHttp(server.url, server.headers, sessionId, {
-            |    jsonrpc: "2.0",
-            |    id: 2,
-            |    method: "tools/call",
-            |    params: { name: toolName, arguments: args || {} },
-            |  });
-            |  if (callRes.data?.error) throw new Error(callRes.data.error.message || "MCP tool call error");
-            |  return callRes.data?.result || {};
-            |}
-            |
-            |async function callStdioMcp(server, method, params, cwd) {
-            |  return new Promise((resolve, reject) => {
-            |    const child = spawn(server.command, server.args || [], {
-            |      cwd,
-            |      env: { ...process.env, ...(server.env || {}) },
-            |      stdio: ["pipe", "pipe", "pipe"],
-            |    });
-            |    let stdout = "";
-            |    let stderr = "";
-            |    let settled = false;
-            |    const timer = setTimeout(() => {
-            |      if (!settled) {
-            |        settled = true;
-            |        child.kill();
-            |        reject(new Error("Stdio MCP server timed out"));
-            |      }
-            |    }, 20000);
-            |    child.stdout.on("data", (chunk) => {
-            |      stdout += chunk.toString("utf8");
-            |      for (const line of stdout.split(/\r?\n/)) {
-            |        const trimmed = line.trim();
-            |        if (!trimmed) continue;
-            |        try {
-            |          const msg = JSON.parse(trimmed);
-            |          if (msg.id === 2) {
-            |            clearTimeout(timer);
-            |            settled = true;
-            |            child.kill();
-            |            if (msg.error) reject(new Error(msg.error.message || "Stdio MCP error"));
-            |            else resolve(msg.result || {});
-            |            return;
-            |          }
-            |        } catch {}
-            |      }
-            |    });
-            |    child.stderr.on("data", (chunk) => { stderr += chunk.toString("utf8"); });
-            |    child.on("error", (err) => {
-            |      if (!settled) {
-            |        clearTimeout(timer);
-            |        settled = true;
-            |        reject(err);
-            |      }
-            |    });
-            |    child.on("close", (code) => {
-            |      if (!settled) {
-            |        clearTimeout(timer);
-            |        settled = true;
-            |        reject(new Error(stderr.trim() || ("Stdio MCP exited with code " + code)));
-            |      }
-            |    });
-            |    child.stdin.write(JSON.stringify({
-            |      jsonrpc: "2.0",
-            |      id: 1,
-            |      method: "initialize",
-            |      params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "Air Code", version: "1.0" } },
-            |    }) + "\n");
-            |    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
-            |    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method, params }) + "\n");
-            |  });
-            |}
-            |
-            |export default function airCodeMcpBridge(pi) {
-            |  if (!existsSync(configPath)) return;
-            |  let parsed;
-            |  try {
-            |    parsed = JSON.parse(readFileSync(configPath, "utf8"));
-            |  } catch {
-            |    return;
-            |  }
-            |  const servers = Array.isArray(parsed?.servers) ? parsed.servers : [];
-            |  for (const server of servers) {
-            |    const tools = Array.isArray(server.tools) ? server.tools : [];
-            |    if (server.transport === "STDIO" && tools.length === 0) {
-            |      pi.registerTool({
-            |        name: sanitizeName("mcp_" + server.slug + "_invoke"),
-            |        label: server.name + " (Stdio MCP)",
-            |        description: "[MCP · " + server.name + "] List tools (omit toolName) or call a tool on local stdio server " + server.command,
-            |        parameters: {
-            |          type: "object",
-            |          properties: {
-            |            toolName: { type: "string", description: "Optional MCP tool name to call; omit to list available tools." },
-            |            arguments: { type: "object", description: "Tool arguments object" },
-            |          },
-            |        },
-            |        async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-            |          try {
-            |            const hasTool = params && typeof params.toolName === "string" && params.toolName.trim().length > 0;
-            |            const result = hasTool
-            |              ? await callStdioMcp(server, "tools/call", { name: params.toolName.trim(), arguments: params.arguments || {} }, ctx?.cwd)
-            |              : await callStdioMcp(server, "tools/list", {}, ctx?.cwd);
-            |            return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }], details: { mcpServer: server.name } };
-            |          } catch (err) {
-            |            return { content: [{ type: "text", text: "Stdio MCP error: " + (err?.message || String(err)) }], details: { error: true } };
-            |          }
-            |        },
-            |      });
-            |      continue;
-            |    }
-            |    for (const tool of tools) {
-            |      const registeredName = sanitizeName("mcp_" + server.slug + "_" + tool.name);
-            |      const schema = tool.inputSchema && typeof tool.inputSchema === "object"
-            |        ? tool.inputSchema
-            |        : { type: "object", properties: {} };
-            |      pi.registerTool({
-            |        name: registeredName,
-            |        label: server.name + ": " + tool.name,
-            |        description: "[MCP · " + server.name + "] " + (tool.description || tool.name),
-            |        parameters: schema,
-            |        async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-            |          try {
-            |            const result = server.transport === "STDIO"
-            |              ? await callStdioMcp(server, "tools/call", { name: tool.name, arguments: params || {} }, ctx?.cwd)
-            |              : await callRemoteMcpTool(server, tool.name, params || {});
-            |            const contentBlocks = Array.isArray(result?.content) ? result.content : [];
-            |            const text = contentBlocks
-            |              .map((b) => (b && typeof b.text === "string" ? b.text : JSON.stringify(b)))
-            |              .filter(Boolean)
-            |              .join("\n\n") || JSON.stringify(result, null, 2);
-            |            return {
-            |              content: [{ type: "text", text }],
-            |              details: { mcpServer: server.name, mcpTool: tool.name, isError: Boolean(result?.isError) },
-            |            };
-            |          } catch (err) {
-            |            return {
-            |              content: [{ type: "text", text: "MCP error (" + server.name + "/" + tool.name + "): " + (err?.message || String(err)) }],
-            |              details: { error: true },
-            |            };
-            |          }
-            |        },
-            |      });
-            |    }
-            |  }
-            |}
-        """.trimMargin()
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    private fun decodeBase64(encoded: String): ByteArray =
+        kotlin.io.encoding.Base64.decode(encoded.trim())
+
+    companion object {
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }

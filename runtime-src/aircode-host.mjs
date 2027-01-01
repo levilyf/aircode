@@ -19,6 +19,7 @@ import {
   createAgentSession,
 } from "@mariozechner/pi-coding-agent";
 import { createAirCodeExtension } from "./aircode-approval-extension.mjs";
+import { createMcpExtension } from "./aircode-mcp-extension.mjs";
 
 const args = process.argv.slice(2);
 const ipcInfoPath = args[0] || process.env.AIRCODE_IPC_INFO;
@@ -33,6 +34,7 @@ fs.mkdirSync(defaultWorkspaceDir, { recursive: true });
 let approvalPolicy = "ask_bash"; // "ask_bash" | "ask_all" | "auto_all"
 const authStorage = AuthStorage.inMemory();
 const modelRegistry = ModelRegistry.inMemory(authStorage);
+const mcpSecrets = new Map(); // serverId -> { headers: Record<string, string>, env: Record<string, string> }
 
 let currentCwd = defaultWorkspaceDir;
 let currentSession = null;
@@ -192,7 +194,16 @@ async function openOrCreateSession({ cwd, sessionFile, newSession = false, provi
     cwd: currentCwd,
     agentDir,
     settingsManager,
-    extensionFactories: [createAirCodeExtension(() => approvalPolicy)],
+    extensionFactories: [
+      createAirCodeExtension(() => approvalPolicy),
+      createMcpExtension({
+        agentDir,
+        getSecrets: (serverId) => mcpSecrets.get(serverId),
+        onNotify: (message, notifyType) => {
+          emit({ type: "extension_ui_request", id: crypto.randomUUID(), method: "notify", message, notifyType });
+        },
+      }),
+    ],
   });
   await resourceLoader.reload();
 
@@ -291,6 +302,26 @@ async function handleCommand(cmd) {
           });
         }
         sendResponse(id, type, true, { provider, configured: Boolean(apiKey) });
+        return;
+      }
+      case "sync_mcp_secrets": {
+        mcpSecrets.clear();
+        const servers = cmd.servers && typeof cmd.servers === "object" ? cmd.servers : {};
+        for (const [serverId, bundle] of Object.entries(servers)) {
+          if (!serverId || !bundle || typeof bundle !== "object") continue;
+          const headers = bundle.headers && typeof bundle.headers === "object" ? bundle.headers : {};
+          const env = bundle.env && typeof bundle.env === "object" ? bundle.env : {};
+          mcpSecrets.set(serverId, { headers, env });
+        }
+        sendResponse(id, type, true, { count: mcpSecrets.size });
+        return;
+      }
+      case "reload_resources": {
+        if (currentSession) {
+          await currentSession.reload();
+        }
+        const tools = currentSession ? currentSession.getAllTools().map((t) => t.name) : [];
+        sendResponse(id, type, true, { reloaded: Boolean(currentSession), toolCount: tools.length, tools });
         return;
       }
       case "get_available_models": {

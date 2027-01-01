@@ -43,7 +43,10 @@ class AirCodeApplication : Application() {
         gitDiffEngine = GitDiffEngine()
         terminalSessionManager = TerminalSessionManager()
         agentRuntime = EmbeddedAgentRuntime(this)
-        marketplaceRepository = MarketplaceRepository(this)
+        marketplaceRepository = MarketplaceRepository(
+            context = this,
+            agentRuntime = agentRuntime
+        )
         agentCoordinator = AgentCoordinator(
             context = this,
             projectDao = database.projectDao(),
@@ -52,7 +55,8 @@ class AirCodeApplication : Application() {
             settingsRepository = settingsRepository,
             keystoreVault = keystoreVault,
             agentRuntime = agentRuntime,
-            diffEngine = gitDiffEngine
+            diffEngine = gitDiffEngine,
+            mcpSecretsProvider = { marketplaceRepository.getRuntimeSecretsSnapshot() }
         )
     }
 }

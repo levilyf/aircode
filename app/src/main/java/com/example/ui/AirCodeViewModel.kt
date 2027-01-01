@@ -17,6 +17,8 @@ import com.example.data.security.ThemeMode
 import com.example.marketplace.MarketplaceCategory
 import com.example.marketplace.McpServerConfig
 import com.example.marketplace.McpTransport
+import com.example.marketplace.RemoteMcpListing
+import com.example.marketplace.RemoteSkillPreview
 import com.example.marketplace.SkillItemConfig
 import com.example.runtime.AgentApprovalRequest
 import com.example.runtime.AgentModelInfo
@@ -410,6 +412,7 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
             val res = agentRuntime.ensureStarted()
             if (res.isSuccess) {
                 agentRuntime.syncCredentials(vault.getAllCredentials())
+                agentRuntime.syncMcpSecrets(marketplaceRepo.getRuntimeSecretsSnapshot())
                 agentRuntime.setApprovalPolicy(settings.value.approvalPolicy)
             } else {
                 _uiNotice.value = res.exceptionOrNull()?.message ?: "Agent initialization error"
@@ -870,14 +873,68 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun installDiscoveredMcpServer(
+        listing: RemoteMcpListing,
+        authHeaderName: String,
+        authHeaderValue: String,
+        trustedByUser: Boolean,
+        onComplete: (Result<McpServerConfig>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = marketplaceRepo.installDiscoveredMcpServer(
+                listing = listing,
+                authHeaderName = authHeaderName,
+                authHeaderValue = authHeaderValue,
+                trustedByUser = trustedByUser
+            )
+            result.onSuccess { server ->
+                _uiNotice.value = "${server.name} connected (${server.discoveredTools.size} tools)"
+            }.onFailure { err ->
+                _uiNotice.value = err.message ?: "Could not connect MCP server"
+            }
+            onComplete(result)
+        }
+    }
+
+    fun installExternalSkill(
+        preview: RemoteSkillPreview,
+        trustedByUser: Boolean,
+        onComplete: (Result<SkillItemConfig>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = marketplaceRepo.installExternalSkill(preview, trustedByUser)
+            result.onSuccess { skill ->
+                _uiNotice.value = "Installed \"${skill.name}\" (disabled by default — enable when ready)"
+            }.onFailure { err ->
+                _uiNotice.value = err.message ?: "Skill installation failed"
+            }
+            onComplete(result)
+        }
+    }
+
+    fun updateExternalSkill(
+        skillId: String,
+        onComplete: (Result<SkillItemConfig>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = marketplaceRepo.updateExternalSkillFromSource(skillId)
+            result.onSuccess { skill ->
+                _uiNotice.value = "Updated \"${skill.name}\" from source"
+            }.onFailure { err ->
+                _uiNotice.value = err.message ?: "Could not update skill"
+            }
+            onComplete(result)
+        }
+    }
+
     fun importSkillFromUrl(
         url: String,
         onComplete: (Result<SkillItemConfig>) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val result = marketplaceRepo.importSkillFromUrl(url)
+            val result = marketplaceRepo.importSkillFromUrl(url, trustedByUser = true)
             result.onSuccess { skill ->
-                _uiNotice.value = "Imported skill \"${skill.name}\""
+                _uiNotice.value = "Imported \"${skill.name}\" (disabled by default)"
             }.onFailure { err ->
                 _uiNotice.value = err.message ?: "Could not import skill"
             }

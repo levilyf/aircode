@@ -6,6 +6,7 @@ import com.example.runtime.AgentApprovalRequest
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.AgentRuntimeStatus
 import com.example.runtime.AgentStreamEvent
+import com.example.runtime.McpServerSecrets
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -26,6 +27,8 @@ interface AgentRuntime {
     suspend fun ensureStarted(): Result<Unit>
     suspend fun syncCredentials(credentials: Map<String, ProviderCredential>)
     suspend fun syncSingleCredential(credential: ProviderCredential)
+    suspend fun syncMcpSecrets(secretsByServerId: Map<String, McpServerSecrets>) {}
+    suspend fun reloadAgentResources(): Result<Unit> = Result.success(Unit)
     suspend fun setApprovalPolicy(policy: ApprovalPolicy)
     suspend fun setPlanMode(enabled: Boolean)
     suspend fun refreshModels()
