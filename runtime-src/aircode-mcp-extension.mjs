@@ -513,12 +513,9 @@ export async function discoverRemoteMcpTools(server, secretBundle = {}) {
         ...(sessionId ? { "Mcp-Session-Id": sessionId } : {}),
       },
       body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-      signal,
     },
     secretBundle
-  ).catch((error) => {
-    if (signal?.aborted) throw error;
-  });
+  ).catch(() => {});
 
   const tools = [];
   let cursor = null;
