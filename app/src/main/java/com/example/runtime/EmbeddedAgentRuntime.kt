@@ -93,6 +93,39 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
             return Result.success(Unit)
         }
 
+        // Reuse an existing embedded Node host when only the IPC socket dropped.
+        // Starting another libnode thread while the old host is alive would leave
+        // duplicate runtimes competing for the same app data.
+        if (ipcInfoFile.isFile) {
+            try {
+                val existing = json.parseToJsonElement(ipcInfoFile.readText()).jsonObject
+                val port = existing["port"]?.jsonPrimitive?.intOrNull
+                    ?: error("Stored IPC port is invalid")
+                val token = existing["token"]?.jsonPrimitive?.contentOrNull
+                    ?: error("Stored IPC token is invalid")
+                _status.value = AgentRuntimeStatus.CONNECTING_IPC
+                _statusMessage.value = "Reconnecting to embedded agent runtime..."
+                connectSocket(port, token)
+                val ping = sendCommand(buildJsonObject { put("type", "ping") })
+                requireSuccess(ping, "Existing embedded agent host did not respond")
+                val version = _nodeVersion.value ?: error("Embedded Node.js did not report its version")
+                if (!supportsNodeVersion(version)) {
+                    error("Air Code requires Node.js 20.6.0 or newer; detected ${version}.")
+                }
+                _status.value = AgentRuntimeStatus.READY
+                _statusMessage.value = "Agent runtime reconnected (${version})"
+                refreshModels()
+                return Result.success(Unit)
+            } catch (reconnectError: Throwable) {
+                Log.w(TAG, "Could not reconnect to existing embedded host; starting a new host", reconnectError)
+                runCatching { socket?.close() }
+                socket = null
+                writer = null
+                pendingResponses.clear()
+                ipcInfoFile.delete()
+            }
+        }
+
         return try {
             _status.value = AgentRuntimeStatus.EXTRACTING_ASSETS
             _statusMessage.value = "Preparing embedded Air Code runtime..."
