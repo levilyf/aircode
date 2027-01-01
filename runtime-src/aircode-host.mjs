@@ -20,6 +20,7 @@ import {
 } from "@mariozechner/pi-coding-agent";
 import { createAirCodeExtension } from "./aircode-approval-extension.mjs";
 import { createMcpExtension } from "./aircode-mcp-extension.mjs";
+import { createSessionEventForwarder } from "./agent-event-routing.mjs";
 
 const args = process.argv.slice(2);
 const ipcInfoPath = args[0] || process.env.AIRCODE_IPC_INFO;
@@ -245,9 +246,8 @@ async function openOrCreateSession({ cwd, sessionFile, newSession = false, provi
     },
   });
 
-  currentUnsubscribe = currentSession.subscribe((event) => {
-    emit({ ...event, taskId: currentTaskId });
-  });
+  const forwardSessionEvent = createSessionEventForwarder(emit, taskId || null);
+  currentUnsubscribe = currentSession.subscribe(forwardSessionEvent);
 
   return {
     sessionId: currentSession.sessionId,
