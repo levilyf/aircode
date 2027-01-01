@@ -496,6 +496,13 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         resp["data"]?.jsonObject ?: error("Pi returned no compaction result")
     }
 
+    override suspend fun clearQueuedMessages(): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject { put("type", "clear_queue") })
+        requireSuccess(response, "Failed to clear queued messages")
+        response["data"]?.jsonObject ?: error("Pi returned no cleared queue")
+    }
+
     override suspend fun getSessionState(): Result<JsonObject> = runCatching {
         ensureStarted().getOrThrow()
         val resp = sendCommand(buildJsonObject { put("type", "get_state") })
