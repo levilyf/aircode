@@ -51,6 +51,7 @@ class EmbeddedAgentRuntimeInstrumentedTest {
         runtime.setSessionName("Runtime smoke session").getOrThrow()
         runtime.setAutoCompactionEnabled(false).getOrThrow()
         runtime.setAutoRetryEnabled(false).getOrThrow()
+        runtime.setQueueModes("all", "one-at-a-time").getOrThrow()
         runtime.setThinkingLevel("off").getOrThrow()
 
         val state = runtime.getSessionState().getOrThrow()
@@ -59,6 +60,8 @@ class EmbeddedAgentRuntimeInstrumentedTest {
         assertFalse(state["isStreaming"]?.jsonPrimitive?.content == "true")
         assertFalse(state["autoCompactionEnabled"]?.jsonPrimitive?.content == "true")
         assertFalse(state["autoRetryEnabled"]?.jsonPrimitive?.content == "true")
+        assertEquals("all", state["steeringMode"]?.jsonPrimitive?.content)
+        assertEquals("one-at-a-time", state["followUpMode"]?.jsonPrimitive?.content)
         assertTrue(runtime.getSessionMessages().getOrThrow().isEmpty())
 
         val tools = runtime.getSessionTools().getOrThrow()
