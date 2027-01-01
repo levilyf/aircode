@@ -158,8 +158,13 @@ function assertNoPlainHttpCredentials(url, headers) {
 
 async function safeFetch(url, init, secretBundle) {
   let currentUrl = validateMcpRemoteUrl(url);
+  const callerSignal = init.signal;
+  if (callerSignal?.aborted) throw new Error("MCP request was cancelled.");
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const controller = new AbortController();
+    const abortFromCaller = () => controller.abort(callerSignal?.reason);
+    callerSignal?.addEventListener("abort", abortFromCaller, { once: true });
+    if (callerSignal?.aborted) abortFromCaller();
     const timer = setTimeout(() => controller.abort(), init.timeoutMs || DEFAULT_RPC_TIMEOUT_MS);
     try {
       assertNoPlainHttpCredentials(currentUrl, init.headers);
@@ -189,9 +194,11 @@ async function safeFetch(url, init, secretBundle) {
       }
       return response;
     } catch (err) {
+      if (callerSignal?.aborted) throw new Error("MCP request was cancelled.");
       throw new Error(redactSecrets(err?.message || String(err), secretBundle));
     } finally {
       clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", abortFromCaller);
     }
   }
   throw new Error("Too many HTTP redirects while contacting MCP server.");
@@ -208,7 +215,7 @@ function classifyHttpError(status, snippet, secretBundle) {
   return new Error(`MCP HTTP ${status}${safeSnippet ? ": " + safeSnippet : ""}`);
 }
 
-async function rpcStreamableHttp(endpoint, headers, sessionId, payload, secretBundle) {
+async function rpcStreamableHttp(endpoint, headers, sessionId, payload, secretBundle, signal) {
   const reqHeaders = {
     "Content-Type": "application/json",
     "Accept": "application/json, text/event-stream",
@@ -221,6 +228,7 @@ async function rpcStreamableHttp(endpoint, headers, sessionId, payload, secretBu
       method: "POST",
       headers: reqHeaders,
       body: JSON.stringify(payload),
+      signal,
     },
     secretBundle
   );
@@ -246,10 +254,14 @@ async function rpcStreamableHttp(endpoint, headers, sessionId, payload, secretBu
   return { data, sessionId: nextSession };
 }
 
-async function openLegacySseSession(endpoint, headers, secretBundle, timeoutMs = 15_000) {
+async function openLegacySseSession(endpoint, headers, secretBundle, timeoutMs = 15_000, signal) {
   const safeEndpoint = validateMcpRemoteUrl(endpoint);
   assertNoPlainHttpCredentials(safeEndpoint, headers);
+  if (signal?.aborted) throw new Error("MCP request was cancelled.");
   const controller = new AbortController();
+  const abortFromCaller = () => controller.abort(signal?.reason);
+  signal?.addEventListener("abort", abortFromCaller, { once: true });
+  if (signal?.aborted) abortFromCaller();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const reqHeaders = {
     "Accept": "text/event-stream",
@@ -355,14 +367,31 @@ async function openLegacySseSession(endpoint, headers, secretBundle, timeoutMs =
     }
   })();
 
-  const postUrl = await Promise.race([
-    endpointPromise,
-    new Promise((_, rej) => setTimeout(() => rej(new Error("Timed out waiting for SSE endpoint event.")), 8000)),
-  ]);
+  let endpointTimeout;
+  let postUrl;
+  try {
+    postUrl = await Promise.race([
+      endpointPromise,
+      new Promise((_, rej) => {
+        endpointTimeout = setTimeout(() => rej(new Error("Timed out waiting for SSE endpoint event.")), 8000);
+      }),
+      ...(signal ? [new Promise((_, rej) => signal.addEventListener("abort", () => rej(new Error("MCP request was cancelled.")), { once: true }))] : []),
+    ]);
+  } catch (error) {
+    clearTimeout(timer);
+    clearTimeout(endpointTimeout);
+    signal?.removeEventListener("abort", abortFromCaller);
+    controller.abort();
+    await reader.cancel().catch(() => {});
+    await pump.catch(() => {});
+    throw error;
+  }
+  clearTimeout(endpointTimeout);
 
   return {
     postUrl,
-    async request(payload) {
+    async request(payload, requestSignal = signal) {
+      if (requestSignal?.aborted) throw new Error("MCP request was cancelled.");
       const responsePromise = new Promise((resolve, reject) => {
         pendingWaiters.set(payload.id, { resolve, reject });
       });
@@ -376,6 +405,7 @@ async function openLegacySseSession(endpoint, headers, secretBundle, timeoutMs =
             ...(headers || {}),
           },
           body: JSON.stringify(payload),
+          signal: requestSignal,
         },
         secretBundle
       );
@@ -394,15 +424,27 @@ async function openLegacySseSession(endpoint, headers, secretBundle, timeoutMs =
           }
         } catch {}
       }
-      return await Promise.race([
-        responsePromise,
-        new Promise((_, rej) => setTimeout(() => {
-          pendingWaiters.delete(payload.id);
-          rej(new Error("Timed out waiting for SSE JSON-RPC response."));
-        }, 12_000)),
-      ]);
+      let responseTimeout;
+      try {
+        return await Promise.race([
+          responsePromise,
+          new Promise((_, rej) => {
+            responseTimeout = setTimeout(() => {
+              pendingWaiters.delete(payload.id);
+              rej(new Error("Timed out waiting for SSE JSON-RPC response."));
+            }, 12_000);
+          }),
+          ...(requestSignal ? [new Promise((_, rej) => requestSignal.addEventListener("abort", () => {
+            pendingWaiters.delete(payload.id);
+            rej(new Error("MCP request was cancelled."));
+          }, { once: true }))] : []),
+        ]);
+      } finally {
+        clearTimeout(responseTimeout);
+        pendingWaiters.delete(payload.id);
+      }
     },
-    async notify(payload) {
+    async notify(payload, requestSignal = signal) {
       await safeFetch(
         postUrl,
         {
@@ -412,12 +454,14 @@ async function openLegacySseSession(endpoint, headers, secretBundle, timeoutMs =
             ...(headers || {}),
           },
           body: JSON.stringify(payload),
+          signal: requestSignal,
         },
         secretBundle
       ).catch(() => {});
     },
     async close() {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", abortFromCaller);
       controller.abort();
       try {
         await reader.cancel();
@@ -441,9 +485,9 @@ export async function discoverRemoteMcpTools(server, secretBundle = {}) {
   };
 
   if (server.transport === "SSE") {
-    const sse = await openLegacySseSession(server.url, headers, secretBundle);
+    const sse = await openLegacySseSession(server.url, headers, secretBundle, 15_000, signal);
     try {
-      const init = await sse.request(initPayload);
+      const init = await sse.request(initPayload, signal);
       if (init?.error) throw new Error(redactSecrets(init.error.message || "MCP initialize failed", secretBundle));
       await sse.notify({ jsonrpc: "2.0", method: "notifications/initialized" });
       const list = await sse.request({ jsonrpc: "2.0", id: 2, method: "tools/list" });
@@ -455,7 +499,7 @@ export async function discoverRemoteMcpTools(server, secretBundle = {}) {
   }
 
   let sessionId = null;
-  const init = await rpcStreamableHttp(server.url, headers, sessionId, initPayload, secretBundle);
+  const init = await rpcStreamableHttp(server.url, headers, sessionId, initPayload, secretBundle, signal);
   sessionId = init.sessionId;
   if (init.data?.error) throw new Error(redactSecrets(init.data.error.message || "MCP initialize error", secretBundle));
   await safeFetch(
@@ -469,9 +513,12 @@ export async function discoverRemoteMcpTools(server, secretBundle = {}) {
         ...(sessionId ? { "Mcp-Session-Id": sessionId } : {}),
       },
       body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+      signal,
     },
     secretBundle
-  ).catch(() => {});
+  ).catch((error) => {
+    if (signal?.aborted) throw error;
+  });
 
   const tools = [];
   let cursor = null;
@@ -501,7 +548,7 @@ export async function discoverRemoteMcpTools(server, secretBundle = {}) {
   return tools;
 }
 
-export async function callRemoteMcpTool(server, secretBundle, toolName, args) {
+export async function callRemoteMcpTool(server, secretBundle, toolName, args, signal) {
   const headers = secretBundle?.headers || {};
   const initPayload = {
     jsonrpc: "2.0",
@@ -525,8 +572,8 @@ export async function callRemoteMcpTool(server, secretBundle, toolName, args) {
     try {
       const init = await sse.request(initPayload);
       if (init?.error) throw new Error(redactSecrets(init.error.message || "MCP initialize error", secretBundle));
-      await sse.notify({ jsonrpc: "2.0", method: "notifications/initialized" });
-      const callRes = await sse.request(callPayload);
+      await sse.notify({ jsonrpc: "2.0", method: "notifications/initialized" }, signal);
+      const callRes = await sse.request(callPayload, signal);
       if (callRes?.error) throw new Error(redactSecrets(callRes.error.message || "MCP tool call error", secretBundle));
       return callRes?.result || {};
     } finally {
@@ -554,16 +601,17 @@ export async function callRemoteMcpTool(server, secretBundle, toolName, args) {
     secretBundle
   ).catch(() => {});
 
-  const callRes = await rpcStreamableHttp(server.url, headers, sessionId, callPayload, secretBundle);
+  const callRes = await rpcStreamableHttp(server.url, headers, sessionId, callPayload, secretBundle, signal);
   if (callRes.data?.error) {
     throw new Error(redactSecrets(callRes.data.error.message || "MCP tool call error", secretBundle));
   }
   return callRes.data?.result || {};
 }
 
-export async function callStdioMcp(server, secretBundle, method, params, cwd) {
+export async function callStdioMcp(server, secretBundle, method, params, cwd, signal) {
   const command = String(server.command || "").trim();
   if (!command) throw new Error("Stdio MCP command is required.");
+  if (signal?.aborted) throw new Error("MCP request was cancelled.");
   const extraEnv = secretBundle?.env || {};
 
   return new Promise((resolve, reject) => {
@@ -575,21 +623,31 @@ export async function callStdioMcp(server, secretBundle, method, params, cwd) {
     let stdout = "";
     let stderr = "";
     let settled = false;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      callback(value);
+    };
+    const onAbort = () => {
+      child.kill();
+      finish(reject, new Error("MCP request was cancelled."));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) onAbort();
     const timer = setTimeout(() => {
       if (!settled) {
-        settled = true;
         child.kill();
-        reject(new Error("Stdio MCP server timed out"));
+        finish(reject, new Error("Stdio MCP server timed out"));
       }
     }, 20_000);
 
     child.stdout.on("data", (chunk) => {
       stdout += chunk.toString("utf8");
       if (Buffer.byteLength(stdout, "utf8") > MAX_RESPONSE_BYTES) {
-        clearTimeout(timer);
-        settled = true;
         child.kill();
-        reject(new Error("Stdio MCP output exceeded size limit."));
+        finish(reject, new Error("Stdio MCP output exceeded size limit."));
         return;
       }
       const lines = stdout.split(/\r?\n/);
@@ -600,11 +658,9 @@ export async function callStdioMcp(server, secretBundle, method, params, cwd) {
         try {
           const msg = JSON.parse(trimmed);
           if (msg.id === 2) {
-            clearTimeout(timer);
-            settled = true;
             child.kill();
-            if (msg.error) reject(new Error(redactSecrets(msg.error.message || "Stdio MCP error", secretBundle)));
-            else resolve(msg.result || {});
+            if (msg.error) finish(reject, new Error(redactSecrets(msg.error.message || "Stdio MCP error", secretBundle)));
+            else finish(resolve, msg.result || {});
             return;
           }
         } catch {
@@ -618,17 +674,13 @@ export async function callStdioMcp(server, secretBundle, method, params, cwd) {
     });
     child.on("error", (err) => {
       if (!settled) {
-        clearTimeout(timer);
-        settled = true;
-        reject(new Error(redactSecrets(err?.message || String(err), secretBundle)));
+        finish(reject, new Error(redactSecrets(err?.message || String(err), secretBundle)));
       }
     });
     child.on("close", (code) => {
       if (!settled) {
-        clearTimeout(timer);
-        settled = true;
         const msg = stderr.trim() || `Stdio MCP exited with code ${code}`;
-        reject(new Error(redactSecrets(msg, secretBundle)));
+        finish(reject, new Error(redactSecrets(msg, secretBundle)));
       }
     });
 
@@ -711,13 +763,13 @@ export function createMcpExtension({ agentDir, getSecrets, onNotify }) {
               arguments: { type: "object", description: "Tool arguments object" },
             },
           },
-          async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+          async execute(_toolCallId, params, signal, _onUpdate, ctx) {
             const secrets = serverSecrets();
             try {
               const hasTool = params && typeof params.toolName === "string" && params.toolName.trim().length > 0;
               const result = hasTool
-                ? await callStdioMcp(server, secrets, "tools/call", { name: params.toolName.trim(), arguments: params.arguments || {} }, ctx?.cwd)
-                : await callStdioMcp(server, secrets, "tools/list", {}, ctx?.cwd);
+                ? await callStdioMcp(server, secrets, "tools/call", { name: params.toolName.trim(), arguments: params.arguments || {} }, ctx?.cwd, signal)
+                : await callStdioMcp(server, secrets, "tools/list", {}, ctx?.cwd, signal);
               return { content: [{ type: "text", text: redactSecrets(JSON.stringify(result, null, 2), secrets) }], details: { mcpServer: server.name } };
             } catch (err) {
               return { content: [{ type: "text", text: "Stdio MCP error: " + redactSecrets(err?.message || String(err), secrets) }], details: { error: true } };
@@ -746,12 +798,12 @@ export function createMcpExtension({ agentDir, getSecrets, onNotify }) {
           label: `${server.name}: ${tool.name}`,
           description: `[MCP · ${server.name}] ${tool.description || tool.name}`,
           parameters: schema,
-          async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+          async execute(_toolCallId, params, signal, _onUpdate, ctx) {
             const secrets = serverSecrets();
             try {
               const result = server.transport === "STDIO"
-                ? await callStdioMcp(server, secrets, "tools/call", { name: tool.name, arguments: params || {} }, ctx?.cwd)
-                : await callRemoteMcpTool(server, secrets, tool.name, params || {});
+                ? await callStdioMcp(server, secrets, "tools/call", { name: tool.name, arguments: params || {} }, ctx?.cwd, signal)
+                : await callRemoteMcpTool(server, secrets, tool.name, params || {}, signal);
               return formatToolResult(server.name, tool.name, result, secrets);
             } catch (err) {
               return {
