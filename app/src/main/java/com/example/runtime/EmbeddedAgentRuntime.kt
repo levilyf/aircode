@@ -410,6 +410,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         val resp = sendCommand(
             buildJsonObject {
                 put("type", "open_session")
+                put("taskId", taskId)
                 put("cwd", cwd)
                 if (!sessionFile.isNullOrBlank()) put("sessionFile", sessionFile)
                 put("newSession", newSession)
@@ -438,6 +439,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         val resp = sendCommand(
             buildJsonObject {
                 put("type", "prompt")
+                put("taskId", taskId)
                 put("message", message)
                 if (streamingBehavior != null) put("streamingBehavior", streamingBehavior)
                 if (images.isNotEmpty()) put("images", encodeImages(images))
@@ -456,6 +458,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         val resp = sendCommand(
             buildJsonObject {
                 put("type", "steer")
+                put("taskId", taskId)
                 put("message", message)
                 if (images.isNotEmpty()) put("images", encodeImages(images))
             }
@@ -473,6 +476,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         val resp = sendCommand(
             buildJsonObject {
                 put("type", "follow_up")
+                put("taskId", taskId)
                 put("message", message)
                 if (images.isNotEmpty()) put("images", encodeImages(images))
             }
@@ -598,7 +602,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
             return
         }
 
-        val taskId = activeTaskId
+        val taskId = obj["taskId"]?.jsonPrimitive?.contentOrNull ?: activeTaskId
 
         when (type) {
             "agent_start" -> _events.tryEmit(AgentStreamEvent.AgentStart(taskId, obj))
