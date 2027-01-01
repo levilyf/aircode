@@ -66,6 +66,14 @@ interface AgentRuntime {
     suspend fun getSessionMessages(): Result<JsonArray> =
         Result.failure(UnsupportedOperationException("Session messages are not available from this runtime"))
     suspend fun setModel(provider: String, modelId: String): Result<Unit>
+    suspend fun cycleModel(direction: String = "forward"): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Model cycling is not supported by this runtime"))
+    suspend fun setThinkingLevel(level: String): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Thinking-level control is not supported by this runtime"))
+    suspend fun cycleThinkingLevel(): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Thinking-level cycling is not supported by this runtime"))
+    suspend fun getThinkingLevels(): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Thinking-level information is not available from this runtime"))
     suspend fun abortRun(): Result<Unit>
     suspend fun respondToApproval(requestId: String, approved: Boolean)
 }
