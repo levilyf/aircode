@@ -1,0 +1,24 @@
+name: Apply patch
+on:
+  push:
+    branches: [main]
+    paths: [patch.js]
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node patch.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q patch.js
+          git add -A -- app runtime-src
+          git commit -m "Apply patch"
+          git push
+          gh workflow run android-build.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
