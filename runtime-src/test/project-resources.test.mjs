@@ -53,8 +53,8 @@ test("Pi global and project skills remain scoped to their intended workspace", (
     const b = loadSkills({ cwd: projectB, agentDir, skillPaths: [], includeDefaults: true });
     assert.deepEqual(a.skills.map((skill) => skill.name).sort(), ["global-guide", "project-guide"]);
     assert.deepEqual(b.skills.map((skill) => skill.name), ["global-guide"]);
-    assert.equal(a.skills.find((skill) => skill.name === "global-guide").source, "user");
-    assert.equal(a.skills.find((skill) => skill.name === "project-guide").source, "project");
+    assert.equal(a.skills.find((skill) => skill.name === "global-guide").sourceInfo.scope, "user");
+    assert.equal(a.skills.find((skill) => skill.name === "project-guide").sourceInfo.scope, "project");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
