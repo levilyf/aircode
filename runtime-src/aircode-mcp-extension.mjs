@@ -487,7 +487,7 @@ export async function discoverRemoteMcpTools(server, secretBundle = {}) {
   if (server.transport === "SSE") {
     const sse = await openLegacySseSession(server.url, headers, secretBundle);
     try {
-      const init = await sse.request(initPayload, signal);
+      const init = await sse.request(initPayload);
       if (init?.error) throw new Error(redactSecrets(init.error.message || "MCP initialize failed", secretBundle));
       await sse.notify({ jsonrpc: "2.0", method: "notifications/initialized" });
       const list = await sse.request({ jsonrpc: "2.0", id: 2, method: "tools/list" });
@@ -570,7 +570,7 @@ export async function callRemoteMcpTool(server, secretBundle, toolName, args, si
   if (server.transport === "SSE") {
     const sse = await openLegacySseSession(server.url, headers, secretBundle, 15_000, signal);
     try {
-      const init = await sse.request(initPayload);
+      const init = await sse.request(initPayload, signal);
       if (init?.error) throw new Error(redactSecrets(init.error.message || "MCP initialize error", secretBundle));
       await sse.notify({ jsonrpc: "2.0", method: "notifications/initialized" }, signal);
       const callRes = await sse.request(callPayload, signal);
