@@ -601,17 +601,17 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         val taskId = activeTaskId
 
         when (type) {
-            "agent_start" -> _events.tryEmit(AgentStreamEvent.AgentStart(taskId))
-            "agent_end" -> _events.tryEmit(AgentStreamEvent.AgentEnd(taskId))
-            "turn_start" -> _events.tryEmit(AgentStreamEvent.TurnStart(taskId))
-            "turn_end" -> _events.tryEmit(AgentStreamEvent.TurnEnd(taskId))
+            "agent_start" -> _events.tryEmit(AgentStreamEvent.AgentStart(taskId, obj))
+            "agent_end" -> _events.tryEmit(AgentStreamEvent.AgentEnd(taskId, obj))
+            "turn_start" -> _events.tryEmit(AgentStreamEvent.TurnStart(taskId, obj))
+            "turn_end" -> _events.tryEmit(AgentStreamEvent.TurnEnd(taskId, obj))
             "message_update" -> {
                 val ame = obj["assistantMessageEvent"]?.jsonObject ?: return
                 val ameType = ame["type"]?.jsonPrimitive?.contentOrNull
                 val delta = ame["delta"]?.jsonPrimitive?.contentOrNull ?: ""
                 when (ameType) {
-                    "text_delta" -> if (delta.isNotEmpty()) _events.tryEmit(AgentStreamEvent.TextDelta(taskId, delta))
-                    "thinking_delta" -> if (delta.isNotEmpty()) _events.tryEmit(AgentStreamEvent.ThinkingDelta(taskId, delta))
+                    "text_delta" -> if (delta.isNotEmpty()) _events.tryEmit(AgentStreamEvent.TextDelta(taskId, delta, ame))
+                    "thinking_delta" -> if (delta.isNotEmpty()) _events.tryEmit(AgentStreamEvent.ThinkingDelta(taskId, delta, ame))
                 }
             }
             "message_end" -> {
@@ -619,26 +619,26 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                 val role = msg["role"]?.jsonPrimitive?.contentOrNull ?: "assistant"
                 val text = extractTextContent(msg["content"])
                 val err = msg["errorMessage"]?.jsonPrimitive?.contentOrNull
-                _events.tryEmit(AgentStreamEvent.MessageEnd(taskId, role, text, err))
+                _events.tryEmit(AgentStreamEvent.MessageEnd(taskId, role, text, err, msg))
             }
             "tool_execution_start" -> {
-                val callId = obj["toolCallId"]?.jsonPrimitive?.contentOrNull ?: UUID.randomUUID().toString()
+                val callId = obj["toolCallId"]?.jsonPrimitive?.contentOrNull ?: return
                 val toolName = obj["toolName"]?.jsonPrimitive?.contentOrNull ?: "tool"
                 val argsSummary = summarizeToolArgs(toolName, obj["args"])
-                _events.tryEmit(AgentStreamEvent.ToolExecutionStart(taskId, callId, toolName, argsSummary))
+                _events.tryEmit(AgentStreamEvent.ToolExecutionStart(taskId, callId, toolName, argsSummary, obj["args"]?.jsonObject))
             }
             "tool_execution_update" -> {
                 val callId = obj["toolCallId"]?.jsonPrimitive?.contentOrNull ?: return
                 val toolName = obj["toolName"]?.jsonPrimitive?.contentOrNull ?: "tool"
                 val partial = extractTextContent(obj["partialResult"]?.jsonObject?.get("content"))
-                _events.tryEmit(AgentStreamEvent.ToolExecutionUpdate(taskId, callId, toolName, partial))
+                _events.tryEmit(AgentStreamEvent.ToolExecutionUpdate(taskId, callId, toolName, partial, obj["partialResult"]?.jsonObject))
             }
             "tool_execution_end" -> {
                 val callId = obj["toolCallId"]?.jsonPrimitive?.contentOrNull ?: return
                 val toolName = obj["toolName"]?.jsonPrimitive?.contentOrNull ?: "tool"
                 val isError = obj["isError"]?.jsonPrimitive?.booleanOrNull ?: false
                 val output = extractTextContent(obj["result"]?.jsonObject?.get("content"))
-                _events.tryEmit(AgentStreamEvent.ToolExecutionEnd(taskId, callId, toolName, output, isError))
+                _events.tryEmit(AgentStreamEvent.ToolExecutionEnd(taskId, callId, toolName, output, isError, obj["result"]?.jsonObject))
             }
             "extension_ui_request" -> {
                 val method = obj["method"]?.jsonPrimitive?.contentOrNull
@@ -663,7 +663,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
             }
             "extension_error", "aircode_error" -> {
                 val err = obj["error"]?.jsonPrimitive?.contentOrNull ?: "Air Code runtime error"
-                _events.tryEmit(AgentStreamEvent.RuntimeError(taskId, err))
+                _events.tryEmit(AgentStreamEvent.RuntimeError(taskId, err, obj))
             }
         }
     }
