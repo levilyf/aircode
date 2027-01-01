@@ -670,7 +670,12 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
     private fun encodeImages(images: List<AgentImageInput>): JsonArray =
         buildJsonArray {
             images.forEach { image ->
+                require(image.data.isNotBlank()) { "Image data cannot be blank" }
+                require(image.mimeType in setOf("image/jpeg", "image/png", "image/gif", "image/webp")) {
+                    "Unsupported image MIME type: ${image.mimeType}"
+                }
                 add(buildJsonObject {
+                    put("type", "image")
                     put("data", image.data)
                     put("mimeType", image.mimeType)
                 })
