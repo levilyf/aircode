@@ -14,7 +14,13 @@ import com.example.data.security.ApprovalPolicy
 import com.example.data.security.ComposerMode
 import com.example.data.security.SettingsRepository
 import com.example.domain.AgentRuntime
+import com.example.runtime.AgentImageInput
 import com.example.runtime.AgentStreamEvent
+import com.example.runtime.ExtensionUiPrompt
+import com.example.runtime.ExtensionWorkspaceUiState
+import com.example.runtime.PiSlashCommand
+import com.example.runtime.SessionTreeNode
+import com.example.runtime.ThinkingState
 import com.example.service.AgentForegroundService
 import com.example.service.AgentNotificationHelper
 import com.example.workspace.GitDiffEngine
@@ -22,18 +28,34 @@ import com.example.workspace.WorkspaceDiffReport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.io.File
 import java.util.UUID
 
 /**
  * Coordinates Air Code runtime events with Room persistence, Git diff inspection,
- * ForegroundService lifecycle, and approval notifications.
+ * ForegroundService lifecycle, Extension UI dialogs/widgets, and approval notifications.
  */
 class AgentCoordinator(
     private val context: Context,
@@ -63,6 +85,21 @@ class AgentCoordinator(
 
     private val _workspaceDiffs = MutableStateFlow<Map<String, WorkspaceDiffReport>>(emptyMap())
     val workspaceDiffs: StateFlow<Map<String, WorkspaceDiffReport>> = _workspaceDiffs.asStateFlow()
+
+    private val _activeExtensionPrompt = MutableStateFlow<ExtensionUiPrompt?>(null)
+    val activeExtensionPrompt: StateFlow<ExtensionUiPrompt?> = _activeExtensionPrompt.asStateFlow()
+
+    private val _extensionUiState = MutableStateFlow(ExtensionWorkspaceUiState())
+    val extensionUiState: StateFlow<ExtensionWorkspaceUiState> = _extensionUiState.asStateFlow()
+
+    private val _extensionNotifications = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    val extensionNotifications: SharedFlow<String> = _extensionNotifications.asSharedFlow()
+
+    private val _thinkingState = MutableStateFlow(ThinkingState())
+    val thinkingState: StateFlow<ThinkingState> = _thinkingState.asStateFlow()
+
+    private val _runtimeCommands = MutableStateFlow<List<PiSlashCommand>>(emptyList())
+    val runtimeCommands: StateFlow<List<PiSlashCommand>> = _runtimeCommands.asStateFlow()
 
     init {
         reconcileInterruptedTasksOnBoot()
@@ -99,6 +136,7 @@ class AgentCoordinator(
             is AgentStreamEvent.SessionOpened -> event.taskId
             is AgentStreamEvent.AgentStart -> event.taskId
             is AgentStreamEvent.AgentEnd -> event.taskId
+            is AgentStreamEvent.PromptCompleted -> event.taskId
             is AgentStreamEvent.TurnStart -> event.taskId
             is AgentStreamEvent.TurnEnd -> event.taskId
             is AgentStreamEvent.TextDelta -> event.taskId
@@ -125,6 +163,8 @@ class AgentCoordinator(
                 if (event.taskId.isNotBlank()) {
                     taskDao.updateAgentSession(event.taskId, event.sessionId, event.sessionFile)
                 }
+                _activeExtensionPrompt.value = null
+                _extensionUiState.value = ExtensionWorkspaceUiState(taskId = event.taskId.takeIf { it.isNotBlank() })
             }
             is AgentStreamEvent.AgentStart -> {
                 activeAssistantEntryId = null
@@ -297,8 +337,26 @@ class AgentCoordinator(
                     }
                     projectDao.getById(task.projectId)?.let { refreshProjectDiffs(it) }
                 }
+                _activeExtensionPrompt.value = null
+                _extensionUiState.update {
+                    it.copy(workingMessage = null, workingVisible = true, workingIndicator = null)
+                }
                 AgentForegroundService.stop(context)
                 if (activeRuntimeTaskId == event.taskId) activeRuntimeTaskId = null
+            }
+            is AgentStreamEvent.PromptCompleted -> {
+                if (!event.isStreaming && activeRuntimeTaskId == event.taskId) {
+                    val task = taskDao.getById(event.taskId)
+                    if (task != null && (task.status == TaskStatus.RUNNING || task.status == TaskStatus.WAITING_APPROVAL)) {
+                        taskDao.updateStatus(event.taskId, TaskStatus.COMPLETED, "Completed", unread = false)
+                    }
+                    _activeExtensionPrompt.value = null
+                    _extensionUiState.update {
+                        it.copy(workingMessage = null, workingVisible = true, workingIndicator = null)
+                    }
+                    AgentForegroundService.stop(context)
+                    activeRuntimeTaskId = null
+                }
             }
             is AgentStreamEvent.RuntimeError -> {
                 val tid = event.taskId?.takeIf { it.isNotBlank() } ?: activeRuntimeTaskId
@@ -306,14 +364,130 @@ class AgentCoordinator(
                     appendEntry(tid, TimelineRole.ERROR, event.error, isError = true)
                     taskDao.updateStatus(tid, TaskStatus.FAILED, event.error.take(80), unread = true)
                 }
+                _activeExtensionPrompt.value = null
+                _extensionUiState.value = ExtensionWorkspaceUiState()
                 AgentForegroundService.stop(context)
                 if (activeRuntimeTaskId == tid) activeRuntimeTaskId = null
             }
+            is AgentStreamEvent.ExtensionNotify -> {
+                val prefix = when (event.notifyType?.lowercase()) {
+                    "error" -> "Error: "
+                    "warning" -> "Warning: "
+                    else -> ""
+                }
+                _extensionNotifications.tryEmit(prefix + event.message)
+            }
+            is AgentStreamEvent.ExtensionUiRequest -> handleExtensionUiRequest(event)
+            is AgentStreamEvent.PiEvent -> handlePiLifecycleEvent(event)
             is AgentStreamEvent.TurnStart,
-            is AgentStreamEvent.TurnEnd,
-            is AgentStreamEvent.ExtensionNotify,
-            is AgentStreamEvent.PiEvent -> Unit
-            is AgentStreamEvent.ExtensionUiRequest -> Unit
+            is AgentStreamEvent.TurnEnd -> Unit
+        }
+    }
+
+    private suspend fun handlePiLifecycleEvent(event: AgentStreamEvent.PiEvent) {
+        when (event.type) {
+            "compaction_start" -> {
+                if (event.taskId.isNotBlank()) {
+                    taskDao.updateStatus(event.taskId, TaskStatus.RUNNING, "Compacting context...", unread = false)
+                }
+            }
+            "compaction_end" -> {
+                if (event.taskId.isNotBlank()) {
+                    val errorMsg = event.rawEvent["errorMessage"]?.jsonPrimitive?.contentOrNull
+                    if (!errorMsg.isNullOrBlank()) {
+                        appendEntry(event.taskId, TimelineRole.ERROR, "Auto-compaction failed: $errorMsg", isError = true)
+                    } else {
+                        appendEntry(event.taskId, TimelineRole.SYSTEM, "Context automatically compacted")
+                    }
+                }
+            }
+            "auto_retry_start" -> {
+                if (event.taskId.isNotBlank()) {
+                    taskDao.updateStatus(event.taskId, TaskStatus.RUNNING, "Retrying model request...", unread = false)
+                }
+            }
+            "thinking_level_changed", "model_select" -> {
+                scope.launch { refreshSessionMetadata() }
+            }
+        }
+    }
+
+    private fun handleExtensionUiRequest(event: AgentStreamEvent.ExtensionUiRequest) {
+        val payload = event.payload
+        when (event.method) {
+            "select" -> {
+                val title = payload["title"]?.jsonPrimitive?.contentOrNull ?: "Select option"
+                val options = payload["options"]?.jsonArray
+                    ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+                    .orEmpty()
+                _activeExtensionPrompt.value = ExtensionUiPrompt(
+                    requestId = event.requestId,
+                    taskId = event.taskId,
+                    method = "select",
+                    title = title,
+                    options = options
+                )
+            }
+            "input" -> {
+                val title = payload["title"]?.jsonPrimitive?.contentOrNull ?: "Enter value"
+                val placeholder = payload["placeholder"]?.jsonPrimitive?.contentOrNull ?: ""
+                _activeExtensionPrompt.value = ExtensionUiPrompt(
+                    requestId = event.requestId,
+                    taskId = event.taskId,
+                    method = "input",
+                    title = title,
+                    placeholder = placeholder
+                )
+            }
+            "setStatus" -> {
+                val key = payload["statusKey"]?.jsonPrimitive?.contentOrNull ?: return
+                val text = payload["statusText"]?.jsonPrimitive?.contentOrNull
+                _extensionUiState.update { current ->
+                    val next = if (text.isNullOrBlank()) current.statuses - key else current.statuses + (key to text)
+                    current.copy(taskId = event.taskId, statuses = next)
+                }
+            }
+            "setWidget" -> {
+                val key = payload["widgetKey"]?.jsonPrimitive?.contentOrNull ?: return
+                val linesElement = payload["widgetLines"]
+                val lines = (linesElement as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }
+                _extensionUiState.update { current ->
+                    val next = if (lines == null) current.widgets - key else current.widgets + (key to lines)
+                    current.copy(taskId = event.taskId, widgets = next)
+                }
+            }
+            "setWorkingMessage" -> {
+                val msg = payload["message"]?.jsonPrimitive?.contentOrNull
+                _extensionUiState.update { it.copy(taskId = event.taskId, workingMessage = msg) }
+            }
+            "setWorkingVisible" -> {
+                val visible = payload["visible"]?.jsonPrimitive?.booleanOrNull ?: true
+                _extensionUiState.update { it.copy(taskId = event.taskId, workingVisible = visible) }
+            }
+            "setWorkingIndicator" -> {
+                val indicator = payload["indicator"]?.jsonPrimitive?.contentOrNull
+                _extensionUiState.update { it.copy(taskId = event.taskId, workingIndicator = indicator) }
+            }
+            "setHiddenThinkingLabel" -> {
+                val label = payload["label"]?.jsonPrimitive?.contentOrNull
+                _extensionUiState.update { it.copy(taskId = event.taskId, hiddenThinkingLabel = label) }
+            }
+            "setTitle" -> {
+                val title = payload["title"]?.jsonPrimitive?.contentOrNull
+                _extensionUiState.update { it.copy(taskId = event.taskId, customTitle = title) }
+            }
+            "setHeader" -> {
+                val header = payload["content"]?.jsonPrimitive?.contentOrNull
+                _extensionUiState.update { it.copy(taskId = event.taskId, headerText = header) }
+            }
+            "setFooter" -> {
+                val footer = payload["content"]?.jsonPrimitive?.contentOrNull
+                _extensionUiState.update { it.copy(taskId = event.taskId, footerText = footer) }
+            }
+            "setToolsExpanded" -> {
+                val expanded = payload["expanded"]?.jsonPrimitive?.booleanOrNull ?: false
+                _extensionUiState.update { it.copy(taskId = event.taskId, toolsExpanded = expanded) }
+            }
         }
     }
 
@@ -383,10 +557,19 @@ class AgentCoordinator(
         project: ProjectEntity,
         promptText: String,
         providerId: String,
-        modelId: String
+        modelId: String,
+        images: List<AgentImageInput> = emptyList()
     ): Result<String> {
         val trimmed = promptText.trim()
-        require(trimmed.isNotEmpty()) { "Prompt cannot be empty" }
+        require(trimmed.isNotEmpty() || images.isNotEmpty()) { "Prompt cannot be empty" }
+        val effectivePrompt = trimmed.ifEmpty { "Please inspect the attached image(s)." }
+        val timelineContent = buildString {
+            if (trimmed.isNotEmpty()) append(trimmed)
+            if (images.isNotEmpty()) {
+                if (isNotEmpty()) append("\n\n")
+                append("[Attached ${images.size} image${if (images.size == 1) "" else "s"}]")
+            }
+        }
 
         return runtimeLaunchMutex.withLock {
             if (activeRuntimeTaskId != null || taskDao.getActiveTasksOnce().isNotEmpty()) {
@@ -396,7 +579,8 @@ class AgentCoordinator(
             }
 
             val taskId = UUID.randomUUID().toString()
-            val title = trimmed.lineSequence().firstOrNull()?.take(56) ?: "Agent task"
+            val title = trimmed.lineSequence().firstOrNull()?.takeIf { it.isNotBlank() }?.take(56)
+                ?: "Image task"
             val task = AgentTaskEntity(
                 id = taskId,
                 projectId = project.id,
@@ -410,7 +594,7 @@ class AgentCoordinator(
             taskDao.upsert(task)
             activeRuntimeTaskId = taskId
             projectDao.updateLastOpened(project.id)
-            appendEntry(taskId, TimelineRole.USER, trimmed)
+            appendEntry(taskId, TimelineRole.USER, timelineContent)
 
             scope.launch {
                 val bootResult = prepareRuntimeAndSession(task, project, newSession = true)
@@ -423,7 +607,8 @@ class AgentCoordinator(
                     }
                     return@launch
                 }
-                val sendResult = agentRuntime.sendPrompt(taskId, trimmed)
+                refreshSessionMetadata()
+                val sendResult = agentRuntime.sendPrompt(taskId, effectivePrompt, images = images)
                 if (sendResult.isFailure) {
                     val msg = sendResult.exceptionOrNull()?.message ?: "Failed to send prompt"
                     appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
@@ -438,9 +623,21 @@ class AgentCoordinator(
         }
     }
 
-    suspend fun sendMessageInTask(taskId: String, message: String): Result<Unit> {
+    suspend fun sendMessageInTask(
+        taskId: String,
+        message: String,
+        images: List<AgentImageInput> = emptyList()
+    ): Result<Unit> {
         val trimmed = message.trim()
-        if (trimmed.isEmpty()) return Result.success(Unit)
+        if (trimmed.isEmpty() && images.isEmpty()) return Result.success(Unit)
+        val effectivePrompt = trimmed.ifEmpty { "Please inspect the attached image(s)." }
+        val timelineContent = buildString {
+            if (trimmed.isNotEmpty()) append(trimmed)
+            if (images.isNotEmpty()) {
+                if (isNotEmpty()) append("\n\n")
+                append("[Attached ${images.size} image${if (images.size == 1) "" else "s"}]")
+            }
+        }
 
         return runtimeLaunchMutex.withLock {
             eventMutex.withLock eventLock@ {
@@ -455,7 +652,7 @@ class AgentCoordinator(
                 val project = projectDao.getById(task.projectId)
                     ?: return@eventLock Result.failure(IllegalStateException("Workspace no longer exists"))
 
-                appendEntry(taskId, TimelineRole.USER, trimmed)
+                appendEntry(taskId, TimelineRole.USER, timelineContent)
                 val wasRunning =
                     (task.status == TaskStatus.RUNNING || task.status == TaskStatus.WAITING_APPROVAL) &&
                         activeRuntimeTaskId == taskId
@@ -476,11 +673,12 @@ class AgentCoordinator(
                             }
                             return@launch
                         }
+                        refreshSessionMetadata()
                     }
                     val result = if (wasRunning) {
-                        agentRuntime.steer(taskId = taskId, message = trimmed)
+                        agentRuntime.steer(taskId = taskId, message = effectivePrompt, images = images)
                     } else {
-                        agentRuntime.sendPrompt(taskId = taskId, message = trimmed)
+                        agentRuntime.sendPrompt(taskId = taskId, message = effectivePrompt, images = images)
                     }
                     if (result.isFailure) {
                         val msg = result.exceptionOrNull()?.message ?: "Failed to send message"
@@ -501,9 +699,21 @@ class AgentCoordinator(
      * tool work. This is deliberately separate from sendMessageInTask(), which
      * steers the current turn.
      */
-    suspend fun queueFollowUpInTask(taskId: String, message: String): Result<Unit> {
+    suspend fun queueFollowUpInTask(
+        taskId: String,
+        message: String,
+        images: List<AgentImageInput> = emptyList()
+    ): Result<Unit> {
         val trimmed = message.trim()
-        if (trimmed.isEmpty()) return Result.success(Unit)
+        if (trimmed.isEmpty() && images.isEmpty()) return Result.success(Unit)
+        val effectivePrompt = trimmed.ifEmpty { "Please inspect the attached image(s)." }
+        val timelineContent = buildString {
+            if (trimmed.isNotEmpty()) append(trimmed)
+            if (images.isNotEmpty()) {
+                if (isNotEmpty()) append("\n\n")
+                append("[Attached ${images.size} image${if (images.size == 1) "" else "s"}]")
+            }
+        }
 
         return runtimeLaunchMutex.withLock {
             var originalStatus = TaskStatus.RUNNING
@@ -520,14 +730,14 @@ class AgentCoordinator(
                     )
                 }
                 originalStatus = task.status
-                appendEntry(taskId, TimelineRole.USER, trimmed)
+                appendEntry(taskId, TimelineRole.USER, timelineContent)
                 Result.success(Unit)
             }
             if (preflight.isFailure) {
                 return@withLock Result.failure(preflight.exceptionOrNull()!!)
             }
 
-            val result = agentRuntime.followUp(taskId = taskId, message = trimmed)
+            val result = agentRuntime.followUp(taskId = taskId, message = effectivePrompt, images = images)
             if (result.isFailure) {
                 val error = result.exceptionOrNull()?.message ?: "Failed to queue follow-up"
                 eventMutex.withLock {
@@ -561,6 +771,10 @@ class AgentCoordinator(
 
         eventMutex.withLock {
             if (activeRuntimeTaskId == taskId) activeRuntimeTaskId = null
+            _activeExtensionPrompt.value = null
+            _extensionUiState.update {
+                it.copy(workingMessage = null, workingVisible = true, workingIndicator = null)
+            }
             val partialEntryId = activeAssistantEntryId
             if (partialEntryId != null) {
                 timelineDao.upsert(
@@ -590,11 +804,29 @@ class AgentCoordinator(
         val stopResult = stopTaskLocked(taskId)
         if (stopResult.isFailure) return@withLock stopResult
 
-        eventMutex.withLock {
-            if (activeRuntimeTaskId == taskId) activeRuntimeTaskId = null
+        val sessionFilePath = eventMutex.withLock {
+            val task = taskDao.getById(taskId)
+            if (activeRuntimeTaskId == taskId) {
+                activeRuntimeTaskId = null
+                _activeExtensionPrompt.value = null
+                _extensionUiState.value = ExtensionWorkspaceUiState()
+            }
             taskDao.deleteById(taskId)
+            task?.agentSessionFilePath
         }
+        deleteOwnedSessionFile(sessionFilePath)
         Result.success(Unit)
+    }
+
+    private fun deleteOwnedSessionFile(sessionFilePath: String?) {
+        if (sessionFilePath.isNullOrBlank()) return
+        runCatching {
+            val sessionsRoot = File(context.filesDir, "pi-agent/sessions").canonicalFile
+            val target = File(sessionFilePath).canonicalFile
+            if (target.isFile && target.path.startsWith(sessionsRoot.path + File.separator)) {
+                target.delete()
+            }
+        }
     }
 
     suspend fun approveRequest(requestId: String, approved: Boolean) {
@@ -671,5 +903,296 @@ class AgentCoordinator(
             provider = task.providerId,
             modelId = sessionModelId
         ).map { }
+    }
+
+    suspend fun respondToExtensionPrompt(
+        requestId: String,
+        value: String? = null,
+        cancelled: Boolean = false
+    ): Result<Unit> {
+        val active = _activeExtensionPrompt.value
+        if (active == null || active.requestId != requestId) {
+            return Result.success(Unit)
+        }
+        _activeExtensionPrompt.value = null
+        val payload = buildJsonObject {
+            put("cancelled", cancelled)
+            if (!cancelled && value != null) {
+                put("value", value)
+            }
+        }
+        return agentRuntime.respondToExtensionUi(requestId, payload)
+    }
+
+    suspend fun renameTask(taskId: String, title: String) {
+        val cleaned = title.trim()
+        if (cleaned.isEmpty()) return
+        taskDao.renameTask(taskId, cleaned)
+        if (activeRuntimeTaskId == taskId || agentRuntime.status.value == com.example.runtime.AgentRuntimeStatus.READY) {
+            runCatching { agentRuntime.setSessionName(cleaned) }
+        }
+    }
+
+    suspend fun refreshSessionMetadata() {
+        agentRuntime.getThinkingLevels().onSuccess { data ->
+            _thinkingState.value = parseThinkingState(data)
+        }
+        agentRuntime.getExtensionCommands().onSuccess { data ->
+            _runtimeCommands.value = parseRuntimeCommands(data)
+        }
+    }
+
+    suspend fun openIdleTaskSession(taskId: String): Result<AgentTaskEntity> = runtimeLaunchMutex.withLock {
+        val task = taskDao.getById(taskId)
+            ?: return@withLock Result.failure(IllegalStateException("Conversation no longer exists"))
+        val activeOtherTask = taskDao.getActiveTasksOnce().firstOrNull { it.id != taskId }
+        if ((activeRuntimeTaskId != null && activeRuntimeTaskId != taskId) || activeOtherTask != null) {
+            return@withLock Result.failure(IllegalStateException("Another agent task is currently running"))
+        }
+        val project = projectDao.getById(task.projectId)
+            ?: return@withLock Result.failure(IllegalStateException("Workspace no longer exists"))
+        val boot = prepareRuntimeAndSession(task, project, newSession = task.agentSessionFilePath == null)
+        if (boot.isFailure) return@withLock Result.failure(boot.exceptionOrNull()!!)
+        refreshSessionMetadata()
+        Result.success(taskDao.getById(taskId) ?: task)
+    }
+
+    suspend fun setThinkingLevel(taskId: String?, level: String): Result<ThinkingState> {
+        if (taskId != null && activeRuntimeTaskId == null) {
+            openIdleTaskSession(taskId).onFailure { return Result.failure(it) }
+        }
+        return agentRuntime.setThinkingLevel(level).map { data ->
+            parseThinkingState(data).also { _thinkingState.value = it }
+        }
+    }
+
+    suspend fun cycleThinkingLevel(taskId: String?): Result<ThinkingState> {
+        if (taskId != null && activeRuntimeTaskId == null) {
+            openIdleTaskSession(taskId).onFailure { return Result.failure(it) }
+        }
+        return agentRuntime.cycleThinkingLevel().map { data ->
+            parseThinkingState(data).also { _thinkingState.value = it }
+        }
+    }
+
+    suspend fun compactSession(taskId: String, customInstructions: String? = null): Result<String> {
+        if (activeRuntimeTaskId == null) {
+            openIdleTaskSession(taskId).onFailure { return Result.failure(it) }
+        }
+        return agentRuntime.compact(customInstructions).map { data ->
+            val tokensBefore = data["tokensBefore"]?.jsonPrimitive?.contentOrNull
+            val summaryText = if (tokensBefore != null) {
+                "Session compacted (was $tokensBefore tokens)"
+            } else {
+                "Session context compacted"
+            }
+            appendEntry(taskId, TimelineRole.SYSTEM, summaryText)
+            summaryText
+        }
+    }
+
+    suspend fun loadSessionTree(taskId: String): Result<List<SessionTreeNode>> {
+        if (activeRuntimeTaskId == null) {
+            openIdleTaskSession(taskId).onFailure { return Result.failure(it) }
+        }
+        return agentRuntime.getSessionTree().map { data ->
+            val leafId = data["leafId"]?.jsonPrimitive?.contentOrNull
+            val roots = data["tree"]?.jsonArray ?: JsonArray(emptyList())
+            val out = mutableListOf<SessionTreeNode>()
+            fun visit(nodeEl: JsonElement, depth: Int) {
+                val node = nodeEl as? JsonObject ?: return
+                val entry = node["entry"]?.jsonObject ?: return
+                val id = entry["id"]?.jsonPrimitive?.contentOrNull ?: return
+                val type = entry["type"]?.jsonPrimitive?.contentOrNull ?: "entry"
+                val label = node["label"]?.jsonPrimitive?.contentOrNull
+                val timestamp = entry["timestamp"]?.jsonPrimitive?.contentOrNull
+                val preview = summarizeTreeEntry(type, entry)
+                out.add(SessionTreeNode(id, type, label, preview, timestamp, depth, id == leafId))
+                node["children"]?.jsonArray?.forEach { child -> visit(child, depth + 1) }
+            }
+            roots.forEach { visit(it, 0) }
+            out
+        }
+    }
+
+    suspend fun navigateSessionTree(taskId: String, targetId: String, summarize: Boolean = false): Result<String> {
+        if (activeRuntimeTaskId == null) {
+            openIdleTaskSession(taskId).onFailure { return Result.failure(it) }
+        }
+        return agentRuntime.navigateSessionTree(targetId = targetId, summarize = summarize).map { result ->
+            val cancelled = result["cancelled"]?.jsonPrimitive?.booleanOrNull == true
+            if (cancelled) {
+                "Tree navigation cancelled"
+            } else {
+                appendEntry(taskId, TimelineRole.SYSTEM, "Switched active conversation branch")
+                "Switched conversation branch"
+            }
+        }
+    }
+
+    suspend fun forkSession(taskId: String, leafId: String): Result<String> = runtimeLaunchMutex.withLock {
+        if (activeRuntimeTaskId != null) {
+            return@withLock Result.failure(IllegalStateException("Wait for the active turn to finish or stop it before forking"))
+        }
+        val parentTask = taskDao.getById(taskId)
+            ?: return@withLock Result.failure(IllegalStateException("Conversation no longer exists"))
+        val project = projectDao.getById(parentTask.projectId)
+            ?: return@withLock Result.failure(IllegalStateException("Workspace no longer exists"))
+
+        val boot = prepareRuntimeAndSession(parentTask, project, newSession = parentTask.agentSessionFilePath == null)
+        if (boot.isFailure) return@withLock Result.failure(boot.exceptionOrNull()!!)
+
+        val newTaskId = UUID.randomUUID().toString()
+        val forked = agentRuntime.forkSession(newTaskId, leafId)
+        if (forked.isFailure) return@withLock Result.failure(forked.exceptionOrNull()!!)
+        val (newSessionId, newSessionFile) = forked.getOrThrow()
+
+        val forkedTask = AgentTaskEntity(
+            id = newTaskId,
+            projectId = parentTask.projectId,
+            agentSessionId = newSessionId,
+            agentSessionFilePath = newSessionFile,
+            title = "${parentTask.title.take(44)} (Fork)",
+            status = TaskStatus.IDLE,
+            hasUnreadUpdates = false,
+            providerId = parentTask.providerId,
+            modelId = parentTask.modelId,
+            currentActivitySummary = "Forked session"
+        )
+        taskDao.upsert(forkedTask)
+        appendEntry(newTaskId, TimelineRole.SYSTEM, "Forked from \"${parentTask.title}\"")
+        refreshSessionMetadata()
+        Result.success(newTaskId)
+    }
+
+    suspend fun exportSession(taskId: String): Result<String> {
+        if (activeRuntimeTaskId == null) {
+            openIdleTaskSession(taskId).onFailure { return Result.failure(it) }
+        }
+        return agentRuntime.exportSession()
+    }
+
+    suspend fun importSession(project: ProjectEntity, jsonlContent: String): Result<String> = runtimeLaunchMutex.withLock {
+        if (activeRuntimeTaskId != null || taskDao.getActiveTasksOnce().isNotEmpty()) {
+            return@withLock Result.failure(IllegalStateException("Stop the active task before importing a session"))
+        }
+        val start = agentRuntime.ensureStarted()
+        if (start.isFailure) return@withLock Result.failure(start.exceptionOrNull()!!)
+        val creds = keystoreVault.getAllCredentials()
+        agentRuntime.syncCredentials(creds)
+        agentRuntime.syncMcpSecrets(mcpSecretsProvider())
+
+        val newTaskId = UUID.randomUUID().toString()
+        val settings = settingsRepository.settingsFlow.first()
+        val openPlaceholder = agentRuntime.openSession(
+            taskId = newTaskId,
+            cwd = project.rootPath,
+            sessionFile = null,
+            newSession = true,
+            provider = settings.selectedProviderId,
+            modelId = settings.selectedModelId
+        )
+        if (openPlaceholder.isFailure) return@withLock Result.failure(openPlaceholder.exceptionOrNull()!!)
+
+        val imported = agentRuntime.importSession(newTaskId, jsonlContent)
+        if (imported.isFailure) return@withLock Result.failure(imported.exceptionOrNull()!!)
+        val (sessionId, sessionFile) = imported.getOrThrow()
+
+        val task = AgentTaskEntity(
+            id = newTaskId,
+            projectId = project.id,
+            agentSessionId = sessionId,
+            agentSessionFilePath = sessionFile,
+            title = "Imported conversation",
+            status = TaskStatus.IDLE,
+            providerId = settings.selectedProviderId,
+            modelId = settings.selectedModelId,
+            currentActivitySummary = "Imported Pi session"
+        )
+        taskDao.upsert(task)
+        appendEntry(newTaskId, TimelineRole.SYSTEM, "Imported Pi session history")
+        agentRuntime.getSessionMessages().onSuccess { messages ->
+            messages.forEach { msgEl ->
+                val msg = msgEl as? JsonObject ?: return@forEach
+                val role = msg["role"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+                val text = extractMessageText(msg["content"])
+                if (text.isBlank()) return@forEach
+                when (role) {
+                    "user" -> appendEntry(newTaskId, TimelineRole.USER, text)
+                    "assistant" -> appendEntry(newTaskId, TimelineRole.ASSISTANT, text)
+                }
+            }
+        }
+        refreshSessionMetadata()
+        Result.success(newTaskId)
+    }
+
+    suspend fun reloadAgentResources(): Result<Unit> =
+        agentRuntime.reloadAgentResources().onSuccess { refreshSessionMetadata() }
+
+    private fun parseThinkingState(data: JsonObject): ThinkingState {
+        val current = data["thinkingLevel"]?.jsonPrimitive?.contentOrNull ?: "off"
+        val levels = data["availableThinkingLevels"]?.jsonArray
+            ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+            .orEmpty()
+        val supports = data["supportsThinking"]?.jsonPrimitive?.booleanOrNull ?: false
+        return ThinkingState(current, levels, supports)
+    }
+
+    private fun parseRuntimeCommands(data: JsonObject): List<PiSlashCommand> {
+        val result = mutableListOf<PiSlashCommand>()
+        data["commands"]?.jsonArray?.forEach { el ->
+            val obj = el as? JsonObject ?: return@forEach
+            val name = obj["invocationName"]?.jsonPrimitive?.contentOrNull
+                ?: obj["name"]?.jsonPrimitive?.contentOrNull
+                ?: return@forEach
+            val desc = obj["description"]?.jsonPrimitive?.contentOrNull ?: "Extension command"
+            result += PiSlashCommand("/$name", desc, "extension")
+        }
+        data["promptTemplates"]?.jsonArray?.forEach { el ->
+            val obj = el as? JsonObject ?: return@forEach
+            val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+            val desc = obj["description"]?.jsonPrimitive?.contentOrNull ?: "Prompt template"
+            result += PiSlashCommand("/$name", desc, "prompt")
+        }
+        data["skills"]?.jsonArray?.forEach { el ->
+            val obj = el as? JsonObject ?: return@forEach
+            val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+            val desc = obj["description"]?.jsonPrimitive?.contentOrNull ?: "Skill"
+            result += PiSlashCommand("/$name", desc, "skill")
+        }
+        return result.distinctBy { it.name }
+    }
+
+    private fun summarizeTreeEntry(type: String, entry: JsonObject): String = when (type) {
+        "message" -> {
+            val msg = entry["message"]?.jsonObject
+            val role = msg?.get("role")?.jsonPrimitive?.contentOrNull ?: "message"
+            val text = extractMessageText(msg?.get("content")).replace('\n', ' ').trim()
+            if (text.isBlank()) "$role turn" else "$role: ${text.take(72)}"
+        }
+        "compaction" -> entry["summary"]?.jsonPrimitive?.contentOrNull?.take(72) ?: "Context compaction"
+        "branch_summary" -> entry["summary"]?.jsonPrimitive?.contentOrNull?.take(72) ?: "Branch summary"
+        "model_change" -> {
+            val p = entry["provider"]?.jsonPrimitive?.contentOrNull ?: ""
+            val m = entry["modelId"]?.jsonPrimitive?.contentOrNull ?: ""
+            "Model: $p/$m"
+        }
+        "thinking_level_change" -> "Thinking: ${entry["thinkingLevel"]?.jsonPrimitive?.contentOrNull ?: ""}"
+        else -> type
+    }
+
+    private fun extractMessageText(element: JsonElement?): String {
+        if (element == null) return ""
+        if (element is JsonPrimitive) return element.contentOrNull ?: ""
+        if (element is JsonArray) {
+            return element.mapNotNull { item ->
+                val obj = item as? JsonObject ?: return@mapNotNull null
+                if (obj["type"]?.jsonPrimitive?.contentOrNull == "text") {
+                    obj["text"]?.jsonPrimitive?.contentOrNull
+                } else null
+            }.joinToString("\n")
+        }
+        return ""
     }
 }

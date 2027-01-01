@@ -5,7 +5,11 @@ import com.example.ui.components.AirLoadingIndicator
 import java.util.Calendar
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -77,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.ProjectEntity
 import com.example.data.security.ComposerMode
 import com.example.data.security.ProviderCredential
+import com.example.runtime.AgentImageInput
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.ModelProvidersCatalog
 import com.example.ui.components.AirComposer
@@ -198,8 +203,12 @@ fun NewTaskScreen(
     onOpenModelSettings: () -> Unit,
     onSelectModel: (String, String) -> Unit,
     onImportAttachment: (ProjectEntity, Uri) -> Unit,
+    onDecodeImage: suspend (Uri, String, String) -> Result<Pair<String, AgentImageInput>> = { _, _, _ ->
+        Result.failure(UnsupportedOperationException("Image decoding unavailable"))
+    },
+    onImageError: (String) -> Unit = {},
     onCreateWorkspaceShortcut: (String) -> Unit,
-    onStartTask: (projectId: String?, prompt: String, providerId: String, modelId: String) -> Unit,
+    onStartTask: (projectId: String?, prompt: String, providerId: String, modelId: String, images: List<AgentImageInput>) -> Unit,
     onClose: () -> Unit,
     dataLoading: Boolean = false,
     dataError: String? = null,
@@ -207,11 +216,13 @@ fun NewTaskScreen(
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
+    val scope = rememberCoroutineScope()
     var prompt by rememberSaveable(initialPrompt) { mutableStateOf(initialPrompt) }
     var projectId by rememberSaveable(initialProjectId) { mutableStateOf(initialProjectId) }
     val selectedProject = projects.firstOrNull { it.id == projectId }
     val subtitle = "What would you like to work on?"
     var attachedLabel by rememberSaveable { mutableStateOf<String?>(null) }
+    val attachedImages = remember { mutableStateListOf<Pair<String, AgentImageInput>>() }
     var projectFilePaths by remember(projectId) { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(selectedProject?.rootPath) {
         projectFilePaths = selectedProject?.rootPath?.let { root -> runCatching { onListProjectFiles(root) }.getOrDefault(emptyList()) }.orEmpty()
@@ -224,6 +235,17 @@ fun NewTaskScreen(
         if (uri != null && project != null) {
             onImportAttachment(project, uri)
             attachedLabel = uri.lastPathSegment?.substringAfterLast('/') ?: "Attached file"
+        }
+    }
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                onDecodeImage(uri, selectedProviderId, selectedModelId)
+                    .onSuccess { attachedImages.add(it) }
+                    .onFailure { onImageError(it.message ?: "Could not attach image") }
+            }
         }
     }
 
@@ -248,7 +270,7 @@ fun NewTaskScreen(
     val credential = credentials[selectedProviderId]
     val hasCredential = credential != null && (credential.apiKey.isNotBlank() || (selectedProviderId == "openai-compatible" && credential.baseUrl.isNotBlank()))
     val modelConfigured = selectedModelId.isNotBlank() && hasCredential
-    val canSubmit = prompt.isNotBlank() && modelConfigured
+    val canSubmit = (prompt.isNotBlank() || attachedImages.isNotEmpty()) && modelConfigured
     val hint = if (modelConfigured) "Describe a task…" else "Draft a task…"
     val composerModelLabel = when {
         !modelConfigured && modelOptions.isEmpty() -> "Configure model"
@@ -337,18 +359,26 @@ fun NewTaskScreen(
                 onAction = { action ->
                     when (action) {
                         AirComposerAction.ATTACH_FILE -> if (selectedProject != null) documentPicker.launch(arrayOf("*/*"))
+                        AirComposerAction.ATTACH_IMAGE -> imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         AirComposerAction.MENTION_FILE -> prompt += "@"
                         AirComposerAction.SLASH_COMMAND -> prompt = "/"
                     }
                 },
                 onSend = {
-                    if (canSubmit) onStartTask(projectId, prompt, selectedProviderId, selectedModelId)
-                    else if (prompt.isNotBlank() && !modelConfigured) onOpenModelSettings()
+                    if (canSubmit) onStartTask(projectId, prompt, selectedProviderId, selectedModelId, attachedImages.map { it.second })
+                    else if ((prompt.isNotBlank() || attachedImages.isNotEmpty()) && !modelConfigured) onOpenModelSettings()
                 },
                 onStop = {},
                 placeholder = hint,
-                attachmentLabels = listOfNotNull(attachedLabel),
-                onRemoveAttachment = { attachedLabel = null },
+                attachmentLabels = listOfNotNull(attachedLabel) + attachedImages.map { "Image: ${it.first}" },
+                onRemoveAttachment = { index ->
+                    if (attachedLabel != null && index == 0) {
+                        attachedLabel = null
+                    } else {
+                        val imageIdx = if (attachedLabel != null) index - 1 else index
+                        if (imageIdx in attachedImages.indices) attachedImages.removeAt(imageIdx)
+                    }
+                },
                 suggestions = suggestions,
                 onSuggestionClick = { suggestion ->
                     when (suggestion.value) {

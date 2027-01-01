@@ -25,9 +25,17 @@ import com.example.marketplace.RemoteMcpListing
 import com.example.marketplace.RemoteSkillPreview
 import com.example.marketplace.SkillItemConfig
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import android.provider.OpenableColumns
+import android.util.Base64
 import com.example.runtime.AgentApprovalRequest
+import com.example.runtime.AgentImageInput
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.AgentRuntimeStatus
+import com.example.runtime.ExtensionUiPrompt
+import com.example.runtime.ExtensionWorkspaceUiState
+import com.example.runtime.PiSlashCommand
+import com.example.runtime.SessionTreeNode
+import com.example.runtime.ThinkingState
 import com.example.workspace.FileTreeNode
 import com.example.workspace.ProjectTemplate
 import com.example.workspace.SearchMatch
@@ -143,8 +151,15 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     val runtimeNodeVersion: StateFlow<String?> = agentRuntime.nodeVersion
     val availableModels: StateFlow<List<AgentModelInfo>> = agentRuntime.availableModels
     val pendingApproval: StateFlow<AgentApprovalRequest?> = agentRuntime.pendingApproval
+    val activeExtensionPrompt: StateFlow<ExtensionUiPrompt?> = coordinator.activeExtensionPrompt
+    val extensionUiState: StateFlow<ExtensionWorkspaceUiState> = coordinator.extensionUiState
+    val thinkingState: StateFlow<ThinkingState> = coordinator.thinkingState
+    val runtimeCommands: StateFlow<List<PiSlashCommand>> = coordinator.runtimeCommands
     val workspaceDiffs: StateFlow<Map<String, WorkspaceDiffReport>> = coordinator.workspaceDiffs
     val terminalState: StateFlow<TerminalState> = terminalManager.state
+
+    private val _sessionTreeNodes = MutableStateFlow<List<SessionTreeNode>>(emptyList())
+    val sessionTreeNodes: StateFlow<List<SessionTreeNode>> = _sessionTreeNodes.asStateFlow()
 
     private val _credentials = MutableStateFlow<Map<String, ProviderCredential>>(emptyMap())
     val credentials: StateFlow<Map<String, ProviderCredential>> = _credentials.asStateFlow()
@@ -198,6 +213,11 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         loadCredentials()
+        viewModelScope.launch {
+            coordinator.extensionNotifications.collect { message ->
+                _uiNotice.value = message
+            }
+        }
     }
 
     private fun loadCredentials() {
@@ -283,7 +303,7 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     fun renameTask(taskId: String, title: String) {
         val cleaned = title.trim()
         if (cleaned.isNotEmpty()) {
-            viewModelScope.launch { taskDao.renameTask(taskId, cleaned) }
+            viewModelScope.launch { coordinator.renameTask(taskId, cleaned) }
         }
     }
 
@@ -369,6 +389,7 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         prompt: String,
         providerId: String,
         modelId: String,
+        images: List<AgentImageInput> = emptyList(),
         onTaskStarted: (String) -> Unit
     ) {
         viewModelScope.launch {
@@ -383,7 +404,7 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                     return@launch
                 }
             }
-            val result = coordinator.startNewTask(project, prompt, providerId, modelId)
+            val result = coordinator.startNewTask(project, prompt, providerId, modelId, images)
             result.onSuccess { taskId -> onTaskStarted(taskId) }
                 .onFailure { err ->
                     if (project.isTemporary) {
@@ -395,10 +416,18 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun sendFollowUp(taskId: String, message: String) {
+    fun sendFollowUp(taskId: String, message: String, images: List<AgentImageInput> = emptyList()) {
         viewModelScope.launch {
-            coordinator.sendMessageInTask(taskId, message).onFailure {
+            coordinator.sendMessageInTask(taskId, message, images).onFailure {
                 _uiNotice.value = it.message ?: "Could not send message"
+            }
+        }
+    }
+
+    fun queueFollowUp(taskId: String, message: String, images: List<AgentImageInput> = emptyList()) {
+        viewModelScope.launch {
+            coordinator.queueFollowUpInTask(taskId, message, images).onFailure {
+                _uiNotice.value = it.message ?: "Could not queue follow-up"
             }
         }
     }
@@ -414,6 +443,159 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     fun respondToApproval(requestId: String, approved: Boolean) {
         viewModelScope.launch {
             coordinator.approveRequest(requestId, approved)
+        }
+    }
+
+    fun respondToExtensionPrompt(requestId: String, value: String? = null, cancelled: Boolean = false) {
+        viewModelScope.launch {
+            coordinator.respondToExtensionPrompt(requestId, value, cancelled).onFailure {
+                _uiNotice.value = it.message ?: "Could not send extension UI response"
+            }
+        }
+    }
+
+    suspend fun decodeImageAttachment(
+        uri: Uri,
+        providerId: String,
+        modelId: String
+    ): Result<Pair<String, AgentImageInput>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val model = availableModels.value.firstOrNull { it.provider == providerId && it.id == modelId }
+            val customSupportsImages = providerId == "openai-compatible" &&
+                (_credentials.value[providerId]?.customSupportsImages == true)
+            val supportsImages = (model?.input?.contains("image") == true) || customSupportsImages
+            if (model != null && !supportsImages) {
+                error("${model.name.ifBlank { model.id }} does not support image input. Switch to a vision-capable model.")
+            }
+
+            val cr = getApplication<Application>().contentResolver
+            val mimeType = cr.getType(uri)?.lowercase()?.substringBefore(';')?.trim()
+                ?: error("Could not determine image format")
+            val normalizedMime = if (mimeType == "image/jpg") "image/jpeg" else mimeType
+            if (normalizedMime !in setOf("image/jpeg", "image/png", "image/gif", "image/webp")) {
+                error("Unsupported image format ($mimeType). Use JPEG, PNG, GIF, or WebP.")
+            }
+
+            val name = cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                ?: uri.lastPathSegment?.substringAfterLast('/')
+                ?: "image"
+
+            val maxBytes = 10 * 1024 * 1024
+            val bytes = cr.openInputStream(uri)?.use { stream ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val read = stream.read(buf)
+                    if (read < 0) break
+                    total += read
+                    if (total > maxBytes) error("Images must be 10 MB or smaller")
+                    out.write(buf, 0, read)
+                }
+                out.toByteArray()
+            } ?: error("Could not read selected image")
+            if (bytes.isEmpty()) error("Selected image is empty")
+
+            val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+            name to AgentImageInput(data = b64, mimeType = normalizedMime)
+        }
+    }
+
+    fun setThinkingLevel(taskId: String?, level: String) {
+        viewModelScope.launch {
+            coordinator.setThinkingLevel(taskId, level)
+                .onSuccess { state -> _uiNotice.value = "Thinking level: ${state.currentLevel}" }
+                .onFailure { _uiNotice.value = it.message ?: "Could not update thinking level" }
+        }
+    }
+
+    fun cycleThinkingLevel(taskId: String?) {
+        viewModelScope.launch {
+            coordinator.cycleThinkingLevel(taskId)
+                .onSuccess { state -> _uiNotice.value = "Thinking level: ${state.currentLevel}" }
+                .onFailure { _uiNotice.value = it.message ?: "Could not cycle thinking level" }
+        }
+    }
+
+    fun compactSession(taskId: String, customInstructions: String? = null) {
+        viewModelScope.launch {
+            coordinator.compactSession(taskId, customInstructions)
+                .onSuccess { _uiNotice.value = it }
+                .onFailure { _uiNotice.value = it.message ?: "Could not compact session" }
+        }
+    }
+
+    fun loadSessionTree(taskId: String) {
+        viewModelScope.launch {
+            coordinator.loadSessionTree(taskId)
+                .onSuccess { _sessionTreeNodes.value = it }
+                .onFailure { _uiNotice.value = it.message ?: "Could not load session tree" }
+        }
+    }
+
+    fun navigateSessionTree(taskId: String, targetId: String, summarize: Boolean = false) {
+        viewModelScope.launch {
+            coordinator.navigateSessionTree(taskId, targetId, summarize)
+                .onSuccess { msg ->
+                    _uiNotice.value = msg
+                    coordinator.loadSessionTree(taskId).onSuccess { _sessionTreeNodes.value = it }
+                }
+                .onFailure { _uiNotice.value = it.message ?: "Could not switch branch" }
+        }
+    }
+
+    fun forkSession(taskId: String, leafId: String, onForked: (String) -> Unit) {
+        viewModelScope.launch {
+            coordinator.forkSession(taskId, leafId)
+                .onSuccess { newTaskId ->
+                    _uiNotice.value = "Created forked conversation"
+                    onForked(newTaskId)
+                }
+                .onFailure { _uiNotice.value = it.message ?: "Could not fork session" }
+        }
+    }
+
+    fun exportSession(taskId: String, onExported: (String) -> Unit) {
+        viewModelScope.launch {
+            coordinator.exportSession(taskId)
+                .onSuccess { onExported(it) }
+                .onFailure { _uiNotice.value = it.message ?: "Could not export session" }
+        }
+    }
+
+    fun importSessionFromUri(project: ProjectEntity, uri: Uri, onImported: (String) -> Unit) {
+        viewModelScope.launch {
+            val content = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?.bufferedReader()?.use { it.readText() }
+                        ?: error("Could not read session file")
+                }
+            }.getOrElse {
+                _uiNotice.value = it.message ?: "Could not read session file"
+                return@launch
+            }
+            coordinator.importSession(project, content)
+                .onSuccess { taskId ->
+                    _uiNotice.value = "Imported Pi session"
+                    onImported(taskId)
+                }
+                .onFailure { _uiNotice.value = it.message ?: "Could not import session" }
+        }
+    }
+
+    fun reloadAgentResources() {
+        viewModelScope.launch {
+            coordinator.reloadAgentResources()
+                .onSuccess { _uiNotice.value = "Reloaded Pi skills, extensions & commands" }
+                .onFailure { _uiNotice.value = it.message ?: "Could not reload resources" }
+        }
+    }
+
+    fun refreshRuntimeSessionMetadata(taskId: String) {
+        viewModelScope.launch {
+            coordinator.openIdleTaskSession(taskId)
         }
     }
 

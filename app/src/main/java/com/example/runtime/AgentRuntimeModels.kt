@@ -151,11 +151,57 @@ data class AgentApprovalRequest(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+data class ExtensionUiPrompt(
+    val requestId: String,
+    val taskId: String,
+    val method: String,
+    val title: String,
+    val options: List<String> = emptyList(),
+    val placeholder: String = ""
+)
+
+data class ExtensionWorkspaceUiState(
+    val taskId: String? = null,
+    val statuses: Map<String, String> = emptyMap(),
+    val widgets: Map<String, List<String>> = emptyMap(),
+    val workingMessage: String? = null,
+    val workingVisible: Boolean = true,
+    val workingIndicator: String? = null,
+    val hiddenThinkingLabel: String? = null,
+    val customTitle: String? = null,
+    val headerText: String? = null,
+    val footerText: String? = null,
+    val toolsExpanded: Boolean = false
+)
+
+data class PiSlashCommand(
+    val name: String,
+    val description: String,
+    val source: String
+)
+
+data class ThinkingState(
+    val currentLevel: String = "off",
+    val availableLevels: List<String> = emptyList(),
+    val supportsThinking: Boolean = false
+)
+
+data class SessionTreeNode(
+    val id: String,
+    val type: String,
+    val label: String?,
+    val preview: String,
+    val timestamp: String?,
+    val depth: Int,
+    val isLeaf: Boolean
+)
+
 sealed interface AgentStreamEvent {
     /** Complete upstream Pi event, including event variants not yet interpreted by the Android UI. */
     data class PiEvent(val taskId: String, val type: String, val rawEvent: JsonObject) : AgentStreamEvent
     data class AgentStart(val taskId: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
     data class AgentEnd(val taskId: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
+    data class PromptCompleted(val taskId: String, val isStreaming: Boolean = false, val rawEvent: JsonObject? = null) : AgentStreamEvent
     data class TurnStart(val taskId: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
     data class TurnEnd(val taskId: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
     data class TextDelta(val taskId: String, val delta: String, val rawEvent: JsonObject? = null) : AgentStreamEvent

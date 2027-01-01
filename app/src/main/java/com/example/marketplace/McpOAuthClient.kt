@@ -17,9 +17,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.ByteString.Companion.toByteString
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 const val MCP_OAUTH_REDIRECT_SCHEME = "aircode"
@@ -601,12 +601,12 @@ class McpOAuthClient(
     private fun randomUrlSafeToken(byteCount: Int): String {
         val bytes = ByteArray(byteCount)
         secureRandom.nextBytes(bytes)
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        return bytes.toByteString().base64Url().trimEnd('=')
     }
 
     private fun sha256Base64Url(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.US_ASCII))
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+        return digest.toByteString().base64Url().trimEnd('=')
     }
 
     private fun JsonObject.string(key: String): String? =

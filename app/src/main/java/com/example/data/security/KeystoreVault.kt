@@ -23,7 +23,11 @@ data class ProviderCredential(
     val providerId: String,
     val apiKey: String = "",
     val baseUrl: String = "",
-    val customModelId: String = ""
+    val customModelId: String = "",
+    val customSupportsReasoning: Boolean = false,
+    val customSupportsImages: Boolean = false,
+    val customContextWindow: Int = 128000,
+    val customMaxTokens: Int = 8192
 )
 
 /**
@@ -31,7 +35,7 @@ data class ProviderCredential(
  * held exclusively inside AndroidKeyStore. Plaintext keys are never written to disk
  * or included in logs.
  */
-class KeystoreVault(context: Context) {
+open class KeystoreVault(context: Context) {
     private val vaultFile = File(context.filesDir, "aircode_credentials.enc")
     private val mutex = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
@@ -54,7 +58,7 @@ class KeystoreVault(context: Context) {
         return generator.generateKey()
     }
 
-    suspend fun getAllCredentials(): Map<String, ProviderCredential> = mutex.withLock {
+    open suspend fun getAllCredentials(): Map<String, ProviderCredential> = mutex.withLock {
         withContext(Dispatchers.IO) {
             if (!vaultFile.exists()) return@withContext emptyMap()
             runCatching {
@@ -71,7 +75,7 @@ class KeystoreVault(context: Context) {
         }
     }
 
-    suspend fun saveCredential(credential: ProviderCredential) = mutex.withLock {
+    open suspend fun saveCredential(credential: ProviderCredential) = mutex.withLock {
         withContext(Dispatchers.IO) {
             val current = readUnprotectedLocked().toMutableMap()
             if (credential.apiKey.isBlank() && credential.baseUrl.isBlank() && credential.customModelId.isBlank()) {
@@ -83,7 +87,7 @@ class KeystoreVault(context: Context) {
         }
     }
 
-    suspend fun clearAll() = mutex.withLock {
+    open suspend fun clearAll() = mutex.withLock {
         withContext(Dispatchers.IO) {
             if (vaultFile.exists()) vaultFile.delete()
         }

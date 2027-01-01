@@ -89,6 +89,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -144,6 +145,12 @@ import com.example.data.local.ProjectEntity
 import com.example.data.local.TaskStatus
 import com.example.data.local.TimelineRole
 import com.example.runtime.AgentApprovalRequest
+import com.example.runtime.AgentImageInput
+import com.example.runtime.ExtensionUiPrompt
+import com.example.runtime.ExtensionWorkspaceUiState
+import com.example.runtime.PiSlashCommand
+import com.example.runtime.SessionTreeNode
+import com.example.runtime.ThinkingState
 import com.example.ui.components.AirComposer
 import com.example.ui.components.AirAnchoredPopup
 import com.example.ui.components.AirPopupItem
@@ -264,15 +271,34 @@ fun AgentWorkspaceScreen(
     project: ProjectEntity?,
     timeline: List<ChatTimelineEntity>,
     pendingApproval: AgentApprovalRequest?,
+    activeExtensionPrompt: ExtensionUiPrompt? = null,
+    extensionUiState: ExtensionWorkspaceUiState = ExtensionWorkspaceUiState(),
+    thinkingState: ThinkingState = ThinkingState(),
+    runtimeCommands: List<PiSlashCommand> = emptyList(),
+    sessionTreeNodes: List<SessionTreeNode> = emptyList(),
     composerMode: ComposerMode,
     diffReport: WorkspaceDiffReport?,
     onBack: () -> Unit,
-    onSendFollowUp: (String) -> Unit,
+    onSendFollowUp: (String, List<AgentImageInput>) -> Unit,
+    onQueueFollowUp: (String, List<AgentImageInput>) -> Unit = { msg, imgs -> onSendFollowUp(msg, imgs) },
     onUpdateComposerMode: (ComposerMode) -> Unit,
     onApprovePlan: () -> Unit = {},
     onAttachmentError: (String) -> Unit,
     onStopRun: () -> Unit,
     onApprove: (String, Boolean) -> Unit,
+    onRespondExtensionPrompt: (requestId: String, value: String?, cancelled: Boolean) -> Unit = { _, _, _ -> },
+    onSelectThinkingLevel: (String) -> Unit = {},
+    onCycleThinkingLevel: () -> Unit = {},
+    onCompactSession: () -> Unit = {},
+    onLoadSessionTree: () -> Unit = {},
+    onNavigateSessionTree: (String) -> Unit = {},
+    onForkSession: (String) -> Unit = {},
+    onExportSession: ((String) -> Unit) -> Unit = {},
+    onImportSession: (ProjectEntity, Uri) -> Unit = { _, _ -> },
+    onReloadResources: () -> Unit = {},
+    onDecodeImage: suspend (Uri, String, String) -> Result<Pair<String, AgentImageInput>> = { _, _, _ ->
+        Result.failure(UnsupportedOperationException("Image decoding unavailable"))
+    },
     onOpenReviewChanges: (String) -> Unit,
     onOpenExplorer: (String) -> Unit,
     onOpenEditor: (String) -> Unit,
@@ -329,11 +355,12 @@ fun AgentWorkspaceScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
-    val queuedMessages = remember(task?.id) { mutableStateListOf<AirComposerQueueItem>() }
-    var queueDispatching by rememberSaveable(task?.id) { mutableStateOf(false) }
-    var queueAwaitingRun by rememberSaveable(task?.id) { mutableStateOf(false) }
+    var showTreeDialog by remember { mutableStateOf(false) }
+    var exportedJsonl by remember { mutableStateOf<String?>(null) }
+    var queueFollowUpMode by rememberSaveable(task?.id) { mutableStateOf(false) }
     var attachedContext by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
     var attachedContextName by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
+    val attachedImages = remember(task?.id) { mutableStateListOf<Pair<String, AgentImageInput>>() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -372,6 +399,21 @@ fun AgentWorkspaceScreen(
             }
         }
     }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                onDecodeImage(uri, selectedProviderId, selectedModelId)
+                    .onSuccess { attachedImages.add(it) }
+                    .onFailure { onAttachmentError(it.message ?: "Could not attach image") }
+            }
+        }
+    }
+    val sessionImportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val activeProj = project
+        if (uri != null && activeProj != null) {
+            onImportSession(activeProj, uri)
+        }
+    }
     var renameTitle by rememberSaveable(task?.id) { mutableStateOf(task?.title.orEmpty()) }
     var follow by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
@@ -398,21 +440,32 @@ fun AgentWorkspaceScreen(
         wasRunning = isRunning
     }
 
+    fun executeSlashAction(command: String): Boolean {
+        return when (command) {
+            "/model" -> { onOpenModelSettings(); true }
+            "/clear" -> {
+                attachedContext = null
+                attachedContextName = null
+                attachedImages.clear()
+                onStartNewConversation()
+                true
+            }
+            "/compact" -> { onCompactSession(); true }
+            "/reload" -> { onReloadResources(); true }
+            "/tree", "/fork" -> { onLoadSessionTree(); showTreeDialog = true; true }
+            "/thinking" -> { onCycleThinkingLevel(); true }
+            "/export" -> { onExportSession { exportedJsonl = it }; true }
+            else -> false
+        }
+    }
+
     fun submitComposer() {
         val command = composerText.trim()
-        if (command == "/model") {
+        if (command.startsWith("/") && !command.contains(' ') && executeSlashAction(command)) {
             composerText = ""
-            onOpenModelSettings()
             return
         }
-        if (command == "/clear") {
-            composerText = ""
-            attachedContext = null
-            attachedContextName = null
-            onStartNewConversation()
-            return
-        }
-        if (composerText.isBlank() && attachedContext == null) return
+        if (composerText.isBlank() && attachedContext == null && attachedImages.isEmpty()) return
         val message = buildString {
             append(composerText.trim())
             val name = attachedContextName
@@ -425,40 +478,35 @@ fun AgentWorkspaceScreen(
                 append("\n```")
             }
         }
-        if (isRunning) {
-            queuedMessages.add(AirComposerQueueItem(java.util.UUID.randomUUID().toString(), message))
+        val images = attachedImages.map { it.second }
+        if (isRunning && queueFollowUpMode) {
+            onQueueFollowUp(message, images)
         } else {
-            onSendFollowUp(message)
+            onSendFollowUp(message, images)
         }
         composerText = ""
         attachedContext = null
         attachedContextName = null
+        attachedImages.clear()
         follow = true
     }
 
-    LaunchedEffect(isRunning, queueDispatching, queueAwaitingRun, queuedMessages.size, task?.status) {
-        if (queueDispatching && isRunning) {
-            queueAwaitingRun = true
-        } else if (queueDispatching && queueAwaitingRun && !isRunning) {
-            queueDispatching = false
-            queueAwaitingRun = false
-        } else if (queueDispatching && !queueAwaitingRun && task?.status == TaskStatus.FAILED) {
-            queueDispatching = false
-        } else if (!isRunning && !queueDispatching && queuedMessages.isNotEmpty()) {
-            val next = queuedMessages.removeAt(0)
-            queueDispatching = true
-            onSendFollowUp(next.text)
-        }
-    }
-
     val taskApproval = pendingApproval?.takeIf { it.taskId == task?.id }
+    val scopedExtensionPrompt = activeExtensionPrompt?.takeIf { it.taskId.isBlank() || it.taskId == task?.id }
+    val scopedExtUi = if (extensionUiState.taskId == null || extensionUiState.taskId == task?.id) {
+        extensionUiState
+    } else {
+        ExtensionWorkspaceUiState()
+    }
     LaunchedEffect(composerMode, taskApproval?.id) {
         if (composerMode == ComposerMode.PLAN && taskApproval != null) onApprove(taskApproval.id, false)
     }
     val blocks = remember(timeline) { groupTimeline(timeline) }
     val lastUserPrompt = timeline.lastOrNull { it.role == TimelineRole.USER }?.content
     val canRetry = task?.status == TaskStatus.FAILED && !lastUserPrompt.isNullOrBlank()
-    val retryLastPrompt: () -> Unit = { lastUserPrompt?.takeIf { it.isNotBlank() }?.let(onSendFollowUp) }
+    val retryLastPrompt: () -> Unit = {
+        lastUserPrompt?.takeIf { it.isNotBlank() }?.let { onSendFollowUp(it, emptyList()) }
+    }
 
     suspend fun scrollToEnd() {
         val count = listState.layoutInfo.totalItemsCount
@@ -502,7 +550,7 @@ fun AgentWorkspaceScreen(
             }
             Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 AirText(
-                    text = task?.title ?: "Conversation",
+                    text = scopedExtUi.customTitle?.takeIf { it.isNotBlank() } ?: task?.title ?: "Conversation",
                     style = AgentWorkspaceTypography.titleMedium,
                     color = ext.textPrimary,
                     maxLines = 1,
@@ -550,7 +598,7 @@ fun AgentWorkspaceScreen(
                         AirIcon(Icons.Rounded.MoreVert, null, tint = ext.textPrimary)
                     }
                 }
-                AirAnchoredPopup(showMenu, { showMenu = false }, "Conversation", alignEnd = true, maxHeight = 460.dp, width = 220.dp) {
+                AirAnchoredPopup(showMenu, { showMenu = false }, "Conversation", alignEnd = true, maxHeight = 540.dp, width = 236.dp) {
                     AirText("Project tools", style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary, modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp))
                     if (project != null) {
                         AirPopupItem("Files", icon = Icons.Outlined.Folder) { showMenu = false; onOpenExplorer(project.id) }
@@ -560,11 +608,77 @@ fun AgentWorkspaceScreen(
                     }
                     AirPopupItem("Subagents", icon = Icons.Outlined.Layers) { showMenu = false; onOpenSubagents() }
                     AirPopupItem("MCP & Skills", icon = Icons.Outlined.Extension) { showMenu = false; onOpenMarketplace() }
+                    AirText("Session & Pi", style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary, modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 4.dp))
+                    AirPopupItem("Compact context", icon = Icons.Outlined.Layers) { showMenu = false; onCompactSession() }
+                    AirPopupItem("Branches & fork", icon = Icons.Outlined.CompareArrows) { showMenu = false; onLoadSessionTree(); showTreeDialog = true }
+                    AirPopupItem("Export JSONL", icon = Icons.Outlined.ContentCopy) { showMenu = false; onExportSession { exportedJsonl = it } }
+                    if (project != null) {
+                        AirPopupItem("Import JSONL", icon = Icons.Outlined.Folder) { showMenu = false; sessionImportPicker.launch(arrayOf("application/json", "text/*", "*/*")) }
+                    }
+                    AirPopupItem("Reload Pi resources", icon = Icons.Outlined.Extension) { showMenu = false; onReloadResources() }
                     AirText("Conversation", style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary, modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 4.dp))
                     AirPopupItem(if (task?.isPinned == true) "Unpin" else "Pin", icon = Icons.Outlined.PushPin) { showMenu = false; onTogglePin() }
                     AirPopupItem("Rename", icon = Icons.Outlined.Edit) { showMenu = false; renameTitle = task?.title.orEmpty(); showRenameDialog = true }
                     AirPopupItem("Archive", icon = Icons.Outlined.Archive) { showMenu = false; onArchiveTask() }
                     AirPopupItem("Delete", icon = Icons.Outlined.Delete, destructive = true) { showMenu = false; showDeleteDialog = true }
+                }
+            }
+        }
+
+        if (!scopedExtUi.headerText.isNullOrBlank() || scopedExtUi.statuses.isNotEmpty() || scopedExtUi.widgets.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 960.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                scopedExtUi.headerText?.takeIf { it.isNotBlank() }?.let { header ->
+                    AirText(
+                        text = header,
+                        style = AgentWorkspaceTypography.bodySmall,
+                        color = ext.textSecondary,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+                if (scopedExtUi.statuses.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        scopedExtUi.statuses.forEach { (key, value) ->
+                            AirWorkspaceSurface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = ext.subtleSurface,
+                                border = BorderStroke(1.dp, ext.hairlineBorder)
+                            ) {
+                                AirText(
+                                    text = "$key: $value",
+                                    style = AgentWorkspaceTypography.labelSmall,
+                                    color = ext.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                scopedExtUi.widgets.forEach { (key, lines) ->
+                    if (lines.isNotEmpty()) {
+                        AirWorkspaceSurface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ext.insetSurface,
+                            border = BorderStroke(1.dp, ext.hairlineBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                AirText(key, style = AgentWorkspaceTypography.labelSmall, color = ext.textSecondary)
+                                lines.forEach { line ->
+                                    AirText(line, style = AgentWorkspaceTypography.bodySmall, color = ext.textPrimary)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -637,7 +751,7 @@ fun AgentWorkspaceScreen(
                                 }
                             }
 
-                            TimelineRole.TOOL -> ToolGroup(block)
+                            TimelineRole.TOOL -> ToolGroup(block, defaultExpanded = scopedExtUi.toolsExpanded)
 
                             TimelineRole.ASSISTANT -> AssistantMessageBlock(
                                 entry = item,
@@ -691,10 +805,12 @@ fun AgentWorkspaceScreen(
                     }
                 }
 
-                if (isRunning && taskApproval == null) {
+                if (isRunning && taskApproval == null && scopedExtUi.workingVisible) {
                     item(key = "live_progress_row") {
+                        val liveLabel = scopedExtUi.workingMessage?.takeIf { it.isNotBlank() }
+                            ?: waitingStatusLabel(task?.currentActivitySummary.orEmpty())
                         AirThinking(
-                            status = waitingStatusLabel(task?.currentActivitySummary.orEmpty()),
+                            status = liveLabel,
                             startedAtMillis = runStartedAtMillis,
                             modifier = Modifier
                                 .animateItem(
@@ -916,9 +1032,234 @@ fun AgentWorkspaceScreen(
             }
         }
 
+        scopedExtensionPrompt?.let { extPrompt ->
+            var inputText by remember(extPrompt.requestId) { mutableStateOf("") }
+            Dialog(onDismissRequest = { onRespondExtensionPrompt(extPrompt.requestId, null, true) }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ext.raisedSurface, RoundedCornerShape(24.dp))
+                        .border(1.dp, ext.hairlineBorder, RoundedCornerShape(24.dp))
+                        .padding(20.dp)
+                        .testTag("extension_ui_prompt_dialog"),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AirText("Extension prompt", style = AgentWorkspaceTypography.labelSmall, color = ext.accentBlue)
+                    AirText(extPrompt.title, style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
+                    if (extPrompt.method == "select") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            extPrompt.options.forEach { option ->
+                                AirWorkspaceSurface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = ext.subtleSurface,
+                                    border = BorderStroke(1.dp, ext.hairlineBorder),
+                                    onClick = { onRespondExtensionPrompt(extPrompt.requestId, option, false) },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                ) {
+                                    AirText(
+                                        text = option,
+                                        style = AgentWorkspaceTypography.bodyMedium,
+                                        color = ext.textPrimary,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                                    )
+                                }
+                            }
+                        }
+                        AirButton(
+                            "Cancel",
+                            onClick = { onRespondExtensionPrompt(extPrompt.requestId, null, true) },
+                            style = AirButtonStyle.QUIET,
+                            modifier = Modifier.align(Alignment.End).testTag("extension_ui_cancel_button")
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .background(ext.insetSurface, RoundedCornerShape(12.dp))
+                                .border(1.dp, ext.hairlineBorder, RoundedCornerShape(12.dp))
+                                .padding(14.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (inputText.isEmpty() && extPrompt.placeholder.isNotBlank()) {
+                                AirText(extPrompt.placeholder, style = AgentWorkspaceTypography.bodyMedium, color = ext.textSecondary)
+                            }
+                            BasicTextField(
+                                value = inputText,
+                                onValueChange = { inputText = it },
+                                textStyle = TextStyle(color = ext.textPrimary, fontSize = 15.sp),
+                                cursorBrush = SolidColor(ext.accentBlue),
+                                modifier = Modifier.fillMaxWidth().testTag("extension_ui_text_input")
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                            AirButton(
+                                "Cancel",
+                                onClick = { onRespondExtensionPrompt(extPrompt.requestId, null, true) },
+                                style = AirButtonStyle.QUIET,
+                                modifier = Modifier.testTag("extension_ui_cancel_button")
+                            )
+                            AirButton(
+                                "Submit",
+                                onClick = { onRespondExtensionPrompt(extPrompt.requestId, inputText, false) },
+                                modifier = Modifier.testTag("extension_ui_submit_button")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showTreeDialog) {
+            Dialog(onDismissRequest = { showTreeDialog = false }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ext.raisedSurface, RoundedCornerShape(24.dp))
+                        .border(1.dp, ext.hairlineBorder, RoundedCornerShape(24.dp))
+                        .padding(20.dp)
+                        .testTag("session_tree_dialog"),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AirText("Session branches", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
+                    if (sessionTreeNodes.isEmpty()) {
+                        AirText("No branches recorded in this session yet.", style = AgentWorkspaceTypography.bodyMedium, color = ext.textSecondary)
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 360.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            sessionTreeNodes.forEach { node ->
+                                val indent = (node.depth.coerceAtMost(5) * 12).dp
+                                AirWorkspaceSurface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (node.isLeaf) ext.accentBlueTint else ext.subtleSurface,
+                                    border = BorderStroke(1.dp, if (node.isLeaf) ext.accentBlue.copy(alpha = 0.35f) else ext.hairlineBorder),
+                                    modifier = Modifier.fillMaxWidth().padding(start = indent)
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            AirText(
+                                                text = buildString {
+                                                    append(node.type)
+                                                    if (!node.label.isNullOrBlank()) append(" · ${node.label}")
+                                                    if (node.isLeaf) append(" (Current)")
+                                                },
+                                                style = AgentWorkspaceTypography.labelSmall,
+                                                color = if (node.isLeaf) ext.accentBlue else ext.textSecondary
+                                            )
+                                        }
+                                        AirText(
+                                            text = node.preview,
+                                            style = AgentWorkspaceTypography.bodySmall,
+                                            color = ext.textPrimary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            AirButton(
+                                                label = "Switch branch",
+                                                onClick = { showTreeDialog = false; onNavigateSessionTree(node.id) },
+                                                style = AirButtonStyle.QUIET
+                                            )
+                                            AirButton(
+                                                label = "Fork here",
+                                                onClick = { showTreeDialog = false; onForkSession(node.id) },
+                                                style = AirButtonStyle.QUIET
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    AirButton("Close", onClick = { showTreeDialog = false }, style = AirButtonStyle.QUIET, modifier = Modifier.align(Alignment.End))
+                }
+            }
+        }
+
+        exportedJsonl?.let { jsonlText ->
+            Dialog(onDismissRequest = { exportedJsonl = null }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ext.raisedSurface, RoundedCornerShape(24.dp))
+                        .border(1.dp, ext.hairlineBorder, RoundedCornerShape(24.dp))
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AirText("Exported Pi session (JSONL)", style = AgentWorkspaceTypography.titleMedium, color = ext.textPrimary)
+                    AirWorkspaceSurface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ext.insetSurface,
+                        border = BorderStroke(1.dp, ext.hairlineBorder),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)
+                    ) {
+                        AirText(
+                            text = jsonlText.take(4000),
+                            fontFamily = CodeFontFamily,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            color = ext.textPrimary,
+                            modifier = Modifier.verticalScroll(rememberScrollState()).padding(12.dp)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                        AirButton("Close", onClick = { exportedJsonl = null }, style = AirButtonStyle.QUIET)
+                        AirButton("Copy JSONL", onClick = {
+                            clipboard.setText(AnnotatedString(jsonlText))
+                            copyToastCount++
+                            exportedJsonl = null
+                        })
+                    }
+                }
+            }
+        }
+
+        scopedExtUi.footerText?.takeIf { it.isNotBlank() }?.let { footer ->
+            AirText(
+                text = footer,
+                style = AgentWorkspaceTypography.labelSmall,
+                color = ext.textSecondary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 920.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = 20.dp, vertical = 2.dp)
+            )
+        }
+
+        val builtinCommands = remember {
+            listOf(
+                AirComposerSuggestion("/model", "Choose the model for this chat"),
+                AirComposerSuggestion("/clear", "Start a new conversation"),
+                AirComposerSuggestion("/compact", "Compact session context"),
+                AirComposerSuggestion("/thinking", "Cycle thinking effort level"),
+                AirComposerSuggestion("/tree", "Browse and switch session branches"),
+                AirComposerSuggestion("/fork", "Fork session into a new chat"),
+                AirComposerSuggestion("/export", "Export Pi session JSONL"),
+                AirComposerSuggestion("/reload", "Reload Pi skills & extensions")
+            )
+        }
+        val dynamicCommands = remember(runtimeCommands, builtinCommands) {
+            (builtinCommands + runtimeCommands.map { AirComposerSuggestion(it.name, it.description) })
+                .distinctBy { it.value }
+        }
         val slashSuggestions = if (composerText.startsWith("/") && !composerText.contains(' ')) {
-            listOf("/model", "/clear").filter { it.startsWith(composerText, ignoreCase = true) }
-                .map { AirComposerSuggestion(it, if (it == "/model") "Choose the model for this chat" else "Start a new conversation") }
+            dynamicCommands.filter { it.value.startsWith(composerText, ignoreCase = true) }
         } else emptyList()
         val composerSuggestions = if (slashSuggestions.isNotEmpty()) {
             slashSuggestions
@@ -938,26 +1279,34 @@ fun AgentWorkspaceScreen(
             onAction = { action ->
                 when (action) {
                     AirComposerAction.ATTACH_FILE -> attachmentPicker.launch(arrayOf("text/*", "application/json", "application/xml", "application/javascript", "application/x-yaml"))
+                    AirComposerAction.ATTACH_IMAGE -> imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     AirComposerAction.MENTION_FILE -> composerText += "@"
                     AirComposerAction.SLASH_COMMAND -> composerText = "/"
                 }
             },
             onSend = { submitComposer() },
-            onStop = { queuedMessages.clear(); onStopRun() },
+            onStop = { onStopRun() },
             running = isRunning,
-            statusText = task?.currentActivitySummary?.takeIf { it.isNotBlank() } ?: "Working",
-            attachmentLabels = listOfNotNull(attachedContextName),
-            onRemoveAttachment = { attachedContext = null; attachedContextName = null },
-            suggestions = composerSuggestions,
-            onSuggestionClick = { suggestion ->
-                if (suggestion.value == "/model") {
-                    composerText = ""
-                    onOpenModelSettings()
-                } else if (suggestion.value == "/clear") {
-                    composerText = ""
+            statusText = scopedExtUi.workingMessage?.takeIf { it.isNotBlank() }
+                ?: task?.currentActivitySummary?.takeIf { it.isNotBlank() }
+                ?: "Working",
+            attachmentLabels = listOfNotNull(attachedContextName) + attachedImages.map { "Image: ${it.first}" },
+            onRemoveAttachment = { index ->
+                if (attachedContextName != null && index == 0) {
                     attachedContext = null
                     attachedContextName = null
-                    onStartNewConversation()
+                } else {
+                    val imageIdx = if (attachedContextName != null) index - 1 else index
+                    if (imageIdx in attachedImages.indices) attachedImages.removeAt(imageIdx)
+                }
+            },
+            suggestions = composerSuggestions,
+            onSuggestionClick = { suggestion ->
+                if (suggestion.value.startsWith("/")) {
+                    composerText = ""
+                    if (!executeSlashAction(suggestion.value)) {
+                        composerText = "${suggestion.value} "
+                    }
                 } else {
                     insertProjectFile(suggestion.value)
                 }
@@ -968,9 +1317,12 @@ fun AgentWorkspaceScreen(
             selectedModelId = selectedModelId,
             onSelectModel = onSelectModel,
             onOpenModelSettings = onOpenModelSettings,
-            queuedMessages = queuedMessages,
-            onEditQueued = { item -> composerText = item.text; queuedMessages.remove(item) },
-            onDeleteQueued = { item -> queuedMessages.remove(item) },
+            supportsThinking = thinkingState.supportsThinking,
+            thinkingLevel = thinkingState.currentLevel,
+            availableThinkingLevels = thinkingState.availableLevels,
+            onSelectThinkingLevel = onSelectThinkingLevel,
+            queueFollowUpMode = queueFollowUpMode,
+            onToggleQueueFollowUpMode = { queueFollowUpMode = it },
             modifier = Modifier.fillMaxWidth().widthIn(max = 920.dp).align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp, vertical = 8.dp).testTag("workspace_composer_input")
         )
@@ -983,15 +1335,18 @@ private fun Modifier.verticalScrollable(): Modifier =
     this.then(Modifier.verticalScroll(rememberScrollState()))
 
 @Composable
-private fun ToolGroup(entries: List<ChatTimelineEntity>) {
+private fun ToolGroup(entries: List<ChatTimelineEntity>, defaultExpanded: Boolean = false) {
     val ext = LocalAirCodeColors.current
     val activeEntry = entries.lastOrNull { !it.isCompleted }
     val running = activeEntry != null
     val failed = entries.count { it.isError }
-    var choice by remember(entries.firstOrNull()?.id) { mutableStateOf(false) }
+    var choice by remember(entries.firstOrNull()?.id) { mutableStateOf(defaultExpanded) }
+    LaunchedEffect(defaultExpanded) {
+        choice = defaultExpanded
+    }
     val expanded = choice
     LaunchedEffect(running) {
-        if (!running) choice = false
+        if (!running && !defaultExpanded) choice = false
     }
     val liveSummary = activeEntry?.let { toolActionSummary(it.toolName.orEmpty(), it.toolArgsJson) }
 

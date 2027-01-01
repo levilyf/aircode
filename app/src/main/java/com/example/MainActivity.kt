@@ -438,14 +438,16 @@ fun AirCodeAppRoot(
                         onOpenModelSettings = { navController.navigate(AirCodeRoute.Settings) { launchSingleTop = true } },
                         onSelectModel = vm::updateSelectedModel,
                         onImportAttachment = { proj, uri -> vm.importFileToProject(proj, uri) },
+                        onDecodeImage = { uri, prov, mod -> vm.decodeImageAttachment(uri, prov, mod) },
+                        onImageError = vm::showUiNotice,
                         onCreateWorkspaceShortcut = { action ->
                             navController.navigate(AirCodeRoute.Projects) {
                                 popUpTo(AirCodeRoute.Home)
                             }
                             navController.currentBackStackEntry?.savedStateHandle?.set("projects_initial_action", action)
                         },
-                        onStartTask = { projectId, prompt, providerId, modelId ->
-                            vm.startNewTask(projectId, prompt, providerId, modelId) { taskId ->
+                        onStartTask = { projectId, prompt, providerId, modelId, images ->
+                            vm.startNewTask(projectId, prompt, providerId, modelId, images) { taskId ->
                                 navController.navigate(AirCodeRoute.AgentWorkspace(taskId)) {
                                     popUpTo(AirCodeRoute.Home)
                                 }
@@ -460,6 +462,11 @@ fun AirCodeAppRoot(
 
                 composable<AirCodeRoute.AgentWorkspace> { entry ->
                     val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
+                    val activeExtensionPrompt by vm.activeExtensionPrompt.collectAsStateWithLifecycle()
+                    val extensionUiState by vm.extensionUiState.collectAsStateWithLifecycle()
+                    val thinkingState by vm.thinkingState.collectAsStateWithLifecycle()
+                    val runtimeCommands by vm.runtimeCommands.collectAsStateWithLifecycle()
+                    val sessionTreeNodes by vm.sessionTreeNodes.collectAsStateWithLifecycle()
                     val availableModels by vm.availableModels.collectAsStateWithLifecycle()
                     val credentials by vm.credentials.collectAsStateWithLifecycle()
                     val workspaceDiffs by vm.workspaceDiffs.collectAsStateWithLifecycle()
@@ -476,15 +483,40 @@ fun AirCodeAppRoot(
                         project = project,
                         timeline = timeline,
                         pendingApproval = pendingApproval?.takeIf { it.taskId == route.taskId },
+                        activeExtensionPrompt = activeExtensionPrompt,
+                        extensionUiState = extensionUiState,
+                        thinkingState = thinkingState,
+                        runtimeCommands = runtimeCommands,
+                        sessionTreeNodes = sessionTreeNodes,
                         composerMode = settings.composerMode,
                         diffReport = project?.let { workspaceDiffs[it.id] },
                         onBack = { navController.popBackStack() },
-                        onSendFollowUp = { msg -> vm.sendFollowUp(route.taskId, msg) },
+                        onSendFollowUp = { msg, imgs -> vm.sendFollowUp(route.taskId, msg, imgs) },
+                        onQueueFollowUp = { msg, imgs -> vm.queueFollowUp(route.taskId, msg, imgs) },
                         onUpdateComposerMode = vm::updateComposerMode,
                         onApprovePlan = vm::approvePlan,
                         onAttachmentError = vm::showUiNotice,
                         onStopRun = { vm.stopTask(route.taskId) },
                         onApprove = vm::respondToApproval,
+                        onRespondExtensionPrompt = vm::respondToExtensionPrompt,
+                        onSelectThinkingLevel = { lvl -> vm.setThinkingLevel(route.taskId, lvl) },
+                        onCycleThinkingLevel = { vm.cycleThinkingLevel(route.taskId) },
+                        onCompactSession = { vm.compactSession(route.taskId) },
+                        onLoadSessionTree = { vm.loadSessionTree(route.taskId) },
+                        onNavigateSessionTree = { targetId -> vm.navigateSessionTree(route.taskId, targetId) },
+                        onForkSession = { leafId ->
+                            vm.forkSession(route.taskId, leafId) { forkedId ->
+                                navController.navigate(AirCodeRoute.AgentWorkspace(forkedId))
+                            }
+                        },
+                        onExportSession = { onExported -> vm.exportSession(route.taskId, onExported) },
+                        onImportSession = { proj, uri ->
+                            vm.importSessionFromUri(proj, uri) { importedId ->
+                                navController.navigate(AirCodeRoute.AgentWorkspace(importedId))
+                            }
+                        },
+                        onReloadResources = vm::reloadAgentResources,
+                        onDecodeImage = { uri, prov, mod -> vm.decodeImageAttachment(uri, prov, mod) },
                         onOpenReviewChanges = { pid -> navController.navigate(AirCodeRoute.ReviewChanges(pid, route.taskId)) },
                         onOpenExplorer = { pid -> navController.navigate(AirCodeRoute.ProjectExplorer(pid)) },
                         onOpenEditor = { pid -> navController.navigate(AirCodeRoute.CodeEditor(pid)) },

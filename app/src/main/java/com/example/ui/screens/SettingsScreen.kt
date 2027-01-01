@@ -614,6 +614,10 @@ fun SettingsScreen(
         var apiKey by remember(providerId, existing?.apiKey) { mutableStateOf(existing?.apiKey ?: "") }
         var baseUrl by remember(providerId, existing?.baseUrl) { mutableStateOf(existing?.baseUrl ?: "") }
         var customModel by remember(providerId, existing?.customModelId) { mutableStateOf(existing?.customModelId ?: "") }
+        var customSupportsReasoning by remember(providerId, existing?.customSupportsReasoning) { mutableStateOf(existing?.customSupportsReasoning ?: false) }
+        var customSupportsImages by remember(providerId, existing?.customSupportsImages) { mutableStateOf(existing?.customSupportsImages ?: false) }
+        var customContextWindowText by remember(providerId, existing?.customContextWindow) { mutableStateOf((existing?.customContextWindow ?: 128000).toString()) }
+        var customMaxTokensText by remember(providerId, existing?.customMaxTokens) { mutableStateOf((existing?.customMaxTokens ?: 8192).toString()) }
         var modelQuery by remember(providerId) { mutableStateOf("") }
         var showKey by remember(providerId) { mutableStateOf(false) }
         var testing by remember(providerId) { mutableStateOf(false) }
@@ -692,6 +696,28 @@ fun SettingsScreen(
                     if (provider.supportsCustomBaseUrl) {
                         CredentialField(value = baseUrl, onValueChange = { baseUrl = it; testMessage = null }, label = "Base URL", placeholder = "http://127.0.0.1:11434/v1", modifier = Modifier.fillMaxWidth())
                         CredentialField(value = customModel, onValueChange = { customModel = it }, label = "Custom model ID", placeholder = "qwen2.5-coder:14b", modifier = Modifier.fillMaxWidth())
+                        SettingRow("Supports reasoning", "Enable thinking-level controls for this custom model") {
+                            AirSwitch(checked = customSupportsReasoning, onCheckedChange = { customSupportsReasoning = it })
+                        }
+                        SettingRow("Supports image input", "Allow vision attachments for this custom model") {
+                            AirSwitch(checked = customSupportsImages, onCheckedChange = { customSupportsImages = it })
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            CredentialField(
+                                value = customContextWindowText,
+                                onValueChange = { customContextWindowText = it.filter(Char::isDigit) },
+                                label = "Context tokens",
+                                placeholder = "128000",
+                                modifier = Modifier.weight(1f)
+                            )
+                            CredentialField(
+                                value = customMaxTokensText,
+                                onValueChange = { customMaxTokensText = it.filter(Char::isDigit) },
+                                label = "Max output tokens",
+                                placeholder = "8192",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                         AirText("A local or custom server can connect without an API key.", style = SettingsTypography.bodySmall, color = ext.textSecondary)
                     }
                     AirButton(
@@ -753,10 +779,19 @@ fun SettingsScreen(
                         AirText("No matching models. Test the connection or enter a custom model ID.", style = SettingsTypography.bodySmall, color = ext.textSecondary)
                     } else {
                         models.forEach { modelId ->
-                            val modelName = availableModels.firstOrNull { it.provider == providerId && it.id == modelId }?.name?.takeIf { it.isNotBlank() } ?: modelId
+                            val modelMeta = availableModels.firstOrNull { it.provider == providerId && it.id == modelId }
+                            val modelName = modelMeta?.name?.takeIf { it.isNotBlank() } ?: modelId
+                            val caps = buildList {
+                                if (settings.selectedProviderId == providerId && settings.selectedModelId == modelId) add("Active model")
+                                if (modelMeta != null) {
+                                    if (modelMeta.contextWindow > 0) add("${modelMeta.contextWindow / 1000}k ctx")
+                                    if (modelMeta.reasoning) add("Reasoning")
+                                    if (modelMeta.input.contains("image")) add("Vision")
+                                }
+                            }.joinToString(" · ").ifBlank { null }
                             SettingRow(
                                 modelName,
-                                if (settings.selectedProviderId == providerId && settings.selectedModelId == modelId) "Active model" else null,
+                                caps,
                                 onClick = {
                                     onUpdateSelectedModel(providerId, modelId)
                                     customModel = modelId
@@ -769,7 +804,18 @@ fun SettingsScreen(
                         AirButton(
                             "Save",
                             onClick = {
-                                onSaveCredential(ProviderCredential(providerId, apiKey.trim(), baseUrl.trim(), customModel.trim()))
+                                onSaveCredential(
+                                    ProviderCredential(
+                                        providerId = providerId,
+                                        apiKey = apiKey.trim(),
+                                        baseUrl = baseUrl.trim(),
+                                        customModelId = customModel.trim(),
+                                        customSupportsReasoning = customSupportsReasoning,
+                                        customSupportsImages = customSupportsImages,
+                                        customContextWindow = customContextWindowText.toIntOrNull()?.coerceAtLeast(1024) ?: 128000,
+                                        customMaxTokens = customMaxTokensText.toIntOrNull()?.coerceAtLeast(256) ?: 8192
+                                    )
+                                )
                                 editingProviderId = null
                             },
                             enabled = apiKey.isNotBlank() || (provider.supportsCustomBaseUrl && baseUrl.isNotBlank()),

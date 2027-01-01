@@ -342,15 +342,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         if (_status.value != AgentRuntimeStatus.READY) return
         credentials.values.forEach { cred ->
             runCatching {
-                val response = sendCommand(
-                    buildJsonObject {
-                        put("type", "set_provider_auth")
-                        put("provider", cred.providerId)
-                        put("apiKey", cred.apiKey)
-                        if (cred.baseUrl.isNotBlank()) put("baseUrl", cred.baseUrl)
-                        if (cred.customModelId.isNotBlank()) put("customModelId", cred.customModelId)
-                    }
-                )
+                val response = sendCommand(buildSetProviderAuthCommand(cred))
                 requireSuccess(response, "Failed to sync credentials for ${cred.providerId}")
             }.onFailure { Log.e(TAG, "Credential sync failed for ${cred.providerId}", it) }
         }
@@ -360,18 +352,22 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
     override suspend fun syncSingleCredential(cred: ProviderCredential) {
         if (_status.value != AgentRuntimeStatus.READY) return
         runCatching {
-            val response = sendCommand(
-                buildJsonObject {
-                    put("type", "set_provider_auth")
-                    put("provider", cred.providerId)
-                    put("apiKey", cred.apiKey)
-                    if (cred.baseUrl.isNotBlank()) put("baseUrl", cred.baseUrl)
-                    if (cred.customModelId.isNotBlank()) put("customModelId", cred.customModelId)
-                }
-            )
+            val response = sendCommand(buildSetProviderAuthCommand(cred))
             requireSuccess(response, "Failed to sync credentials for ${cred.providerId}")
             refreshModels()
         }.onFailure { Log.e(TAG, "Credential sync failed for ${cred.providerId}", it) }
+    }
+
+    private fun buildSetProviderAuthCommand(cred: ProviderCredential): JsonObject = buildJsonObject {
+        put("type", "set_provider_auth")
+        put("provider", cred.providerId)
+        put("apiKey", cred.apiKey)
+        if (cred.baseUrl.isNotBlank()) put("baseUrl", cred.baseUrl)
+        if (cred.customModelId.isNotBlank()) put("customModelId", cred.customModelId)
+        put("customSupportsReasoning", cred.customSupportsReasoning)
+        put("customSupportsImages", cred.customSupportsImages)
+        put("customContextWindow", cred.customContextWindow)
+        put("customMaxTokens", cred.customMaxTokens)
     }
 
     override suspend fun syncMcpSecrets(secretsByServerId: Map<String, McpServerSecrets>) {
@@ -884,6 +880,10 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         when (type) {
             "agent_start" -> _events.tryEmit(AgentStreamEvent.AgentStart(taskId, obj))
             "agent_end" -> _events.tryEmit(AgentStreamEvent.AgentEnd(taskId, obj))
+            "prompt_completed" -> {
+                val stillStreaming = obj["isStreaming"]?.jsonPrimitive?.booleanOrNull ?: false
+                _events.tryEmit(AgentStreamEvent.PromptCompleted(taskId, stillStreaming, obj))
+            }
             "turn_start" -> _events.tryEmit(AgentStreamEvent.TurnStart(taskId, obj))
             "turn_end" -> _events.tryEmit(AgentStreamEvent.TurnEnd(taskId, obj))
             "message_update" -> {

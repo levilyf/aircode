@@ -1,5 +1,6 @@
 package com.example.workspace
 
+import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -96,7 +97,13 @@ class TerminalSessionManager {
 
     fun stopProcess() {
         activeProcess?.let { proc ->
-            runCatching { proc.destroyForcibly() }
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    proc.destroyForcibly()
+                } else {
+                    proc.destroy()
+                }
+            }
             appendLine("[Process stopped]", isCommand = false, isError = true)
         }
         activeProcess = null

@@ -384,13 +384,28 @@ async function handleCommand(cmd) {
         return;
       }
       case "set_provider_auth": {
-        const { provider, apiKey, baseUrl, customModelId } = cmd;
+        const {
+          provider,
+          apiKey,
+          baseUrl,
+          customModelId,
+          customSupportsReasoning,
+          customSupportsImages,
+          customContextWindow,
+          customMaxTokens,
+        } = cmd;
         if (apiKey) {
           authStorage.setRuntimeApiKey(provider, apiKey);
         } else {
           authStorage.removeRuntimeApiKey(provider);
         }
         if (baseUrl && customModelId) {
+          const contextWindow = Number.isFinite(Number(customContextWindow)) && Number(customContextWindow) > 0
+            ? Number(customContextWindow)
+            : 128000;
+          const maxTokens = Number.isFinite(Number(customMaxTokens)) && Number(customMaxTokens) > 0
+            ? Number(customMaxTokens)
+            : 8192;
           modelRegistry.registerProvider(provider, {
             baseUrl,
             apiKey,
@@ -399,11 +414,11 @@ async function handleCommand(cmd) {
               {
                 id: customModelId,
                 name: customModelId,
-                reasoning: false,
-                input: ["text"],
+                reasoning: Boolean(customSupportsReasoning),
+                input: customSupportsImages ? ["text", "image"] : ["text"],
                 cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-                contextWindow: 128000,
-                maxTokens: 8192,
+                contextWindow,
+                maxTokens,
               },
             ],
           });
@@ -521,6 +536,14 @@ async function handleCommand(cmd) {
           .prompt(promptMessage, {
             images: cmd.images,
             streamingBehavior: cmd.streamingBehavior,
+            expandPromptTemplates: cmd.expandPromptTemplates,
+          })
+          .then(() => {
+            emit({
+              type: "prompt_completed",
+              taskId: cmd.taskId || currentTaskId,
+              isStreaming: Boolean(currentSession?.isStreaming),
+            });
           })
           .catch((err) => {
             emit({ type: "aircode_error", taskId: cmd.taskId || currentTaskId, error: err?.message || String(err) });
@@ -574,7 +597,6 @@ async function handleCommand(cmd) {
           followUpMessages: currentSession.getFollowUpMessages(),
           steeringMode: currentSession.steeringMode,
           followUpMode: currentSession.followUpMode,
-          thinkingLevel: currentSession.thinkingLevel,
           availableThinkingLevels: currentSession.getAvailableThinkingLevels(),
           supportsThinking: currentSession.supportsThinking(),
         });
@@ -733,9 +755,19 @@ async function handleCommand(cmd) {
       case "get_extension_commands": {
         if (!currentSession) throw new Error("No active session");
         const runner = currentSession.extensionRunner;
+        const promptTemplates = (currentSession.promptTemplates ?? []).map((template) => ({
+          name: template.name,
+          description: template.description || "Prompt template",
+        }));
+        const skills = (currentSession.resourceLoader?.getSkills?.()?.skills ?? []).map((skill) => ({
+          name: `skill:${skill.name}`,
+          description: skill.description || "Installed skill",
+        }));
         sendResponse(id, type, true, {
           commands: runner?.resolveRegisteredCommands?.() ?? [],
           diagnostics: runner?.getCommandDiagnostics?.() ?? [],
+          promptTemplates,
+          skills,
         });
         return;
       }

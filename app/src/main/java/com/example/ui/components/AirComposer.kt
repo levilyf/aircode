@@ -54,7 +54,9 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
@@ -102,6 +104,7 @@ import com.example.ui.theme.LocalAirCodeColors
 
 enum class AirComposerAction(val label: String) {
     ATTACH_FILE("Attach file"),
+    ATTACH_IMAGE("Attach image"),
     MENTION_FILE("Mention file"),
     SLASH_COMMAND("Commands")
 }
@@ -153,7 +156,13 @@ fun AirComposer(
     onSelectModel: (String, String) -> Unit = { _, _ -> },
     onOpenModelSettings: () -> Unit = onModelClick,
     autoFocus: Boolean = false,
-    modelNeedsSetup: Boolean = false
+    modelNeedsSetup: Boolean = false,
+    supportsThinking: Boolean = false,
+    thinkingLevel: String = "off",
+    availableThinkingLevels: List<String> = emptyList(),
+    onSelectThinkingLevel: (String) -> Unit = {},
+    queueFollowUpMode: Boolean = false,
+    onToggleQueueFollowUpMode: (Boolean) -> Unit = {}
 ) {
     val colors = LocalAirCodeColors.current
     val haptic = LocalHapticFeedback.current
@@ -163,6 +172,7 @@ fun AirComposer(
     var showModes by remember { mutableStateOf(false) }
     var showProjects by remember { mutableStateOf(false) }
     var showModels by remember { mutableStateOf(false) }
+    var showThinkingMenu by remember { mutableStateOf(false) }
     var confirmAuto by remember { mutableStateOf(false) }
     var isFocused by remember { mutableStateOf(false) }
     var modelQuery by rememberSaveable { mutableStateOf("") }
@@ -235,12 +245,38 @@ fun AirComposer(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                    .background(colors.subtleSurface).padding(horizontal = 12.dp, vertical = 7.dp),
+                    .background(colors.subtleSurface).padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(colors.accentBlue))
                 Spacer(Modifier.width(8.dp))
-                BasicText(statusText, style = TextStyle(color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium))
+                BasicText(
+                    statusText,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+                )
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button) { onToggleQueueFollowUpMode(!queueFollowUpMode) }
+                        .padding(horizontal = 8.dp)
+                        .testTag("air_composer_queue_mode_toggle"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BasicText(
+                        text = if (queueFollowUpMode) "Next: Queue" else "Next: Steer",
+                        style = TextStyle(
+                            color = colors.accentBlue,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
             }
         }
 
@@ -431,6 +467,38 @@ fun AirComposer(
             }
         }
 
+        if (supportsThinking && availableThinkingLevels.isNotEmpty()) {
+            Box {
+                SelectorChip(
+                    icon = Icons.Outlined.Psychology,
+                    label = "Think: $thinkingLevel",
+                    expanded = showThinkingMenu,
+                    onClick = { showThinkingMenu = true },
+                    readOnly = false,
+                    modifier = Modifier.testTag("air_composer_thinking_chip")
+                )
+                AirAnchoredPopup(
+                    expanded = showThinkingMenu,
+                    onDismiss = { showThinkingMenu = false },
+                    title = "Thinking effort",
+                    maxHeight = 320.dp,
+                    width = 220.dp,
+                    preferAbove = true,
+                    showHeader = true
+                ) {
+                    availableThinkingLevels.forEach { level ->
+                        AirPopupItem(
+                            label = level.replaceFirstChar { it.uppercase() },
+                            selected = level == thinkingLevel
+                        ) {
+                            showThinkingMenu = false
+                            onSelectThinkingLevel(level)
+                        }
+                    }
+                }
+            }
+        }
+
         Column(
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
                 .background(colors.raisedSurface).border(1.dp, cardBorderColor, RoundedCornerShape(22.dp))
@@ -520,9 +588,10 @@ fun AirComposer(
                     ) {
                         AirComposerAction.entries.forEach { action ->
                             val (actionIcon, actionHint) = when (action) {
-                                AirComposerAction.ATTACH_FILE -> Icons.Outlined.AttachFile to "Import a file into this project"
+                                AirComposerAction.ATTACH_FILE -> Icons.Outlined.AttachFile to "Attach a text/code file"
+                                AirComposerAction.ATTACH_IMAGE -> Icons.Outlined.Image to "Attach an image for vision models"
                                 AirComposerAction.MENTION_FILE -> Icons.Outlined.AlternateEmail to "Reference a project file with @"
-                                AirComposerAction.SLASH_COMMAND -> Icons.Outlined.Terminal to "Run /model or /clear"
+                                AirComposerAction.SLASH_COMMAND -> Icons.Outlined.Terminal to "Run /command or /skill"
                             }
                             AirPopupItem(
                                 label = action.label,
