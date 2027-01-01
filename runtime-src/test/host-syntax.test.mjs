@@ -6,7 +6,10 @@ import { fileURLToPath } from "node:url";
 const files = [
   "../aircode-host.mjs",
   "../aircode-approval-extension.mjs",
+  "../aircode-mcp-extension.mjs",
   "../session-import.mjs",
+  "../session-transition.mjs",
+  "../image-input-validation.mjs",
   "../agent-event-routing.mjs",
 ];
 
