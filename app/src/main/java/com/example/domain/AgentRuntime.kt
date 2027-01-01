@@ -93,5 +93,7 @@ interface AgentRuntime {
     suspend fun getThinkingLevels(): Result<JsonObject> =
         Result.failure(UnsupportedOperationException("Thinking-level information is not available from this runtime"))
     suspend fun abortRun(): Result<Unit>
+    suspend fun respondToExtensionUi(requestId: String, response: JsonObject): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Extension UI responses are not supported by this runtime"))
     suspend fun respondToApproval(requestId: String, approved: Boolean)
 }
