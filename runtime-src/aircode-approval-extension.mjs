@@ -58,6 +58,9 @@ function globToRegex(glob) {
 
 export function createAirCodeExtension(getPolicy) {
   return function airCodeExtension(pi) {
+    // External MCP tools the user has already allowed once while in Auto mode.
+    const approvedInAuto = new Set();
+
     pi.on("tool_call", async (event, ctx) => {
       const policy = getPolicy();
       if (policy === "plan") {
@@ -71,12 +74,14 @@ export function createAirCodeExtension(getPolicy) {
         }
         return undefined;
       }
-      if (policy === "auto_all") return undefined;
 
       const isBash = event.toolName === "bash";
       const isMutation = event.toolName === "write" || event.toolName === "edit";
       const isMcpTool = typeof event.toolName === "string" && event.toolName.startsWith("mcp_");
 
+      if (policy === "auto_all" && (!isMcpTool || approvedInAuto.has(event.toolName))) {
+        return undefined;
+      }
       if (policy === "ask_bash" && !isBash && !isMcpTool) {
         return undefined;
       }
@@ -112,6 +117,7 @@ export function createAirCodeExtension(getPolicy) {
           reason: `User denied ${event.toolName} execution in Air Code.`,
         };
       }
+      if (policy === "auto_all") approvedInAuto.add(event.toolName);
       return undefined;
     });
 
