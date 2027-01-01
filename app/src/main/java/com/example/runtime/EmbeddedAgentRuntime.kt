@@ -525,6 +525,42 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         }
     }
 
+    override suspend fun cycleModel(direction: String): Result<JsonObject> = runCatching {
+        require(direction == "forward" || direction == "backward") { "Direction must be forward or backward" }
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject {
+            put("type", "cycle_model")
+            put("direction", direction)
+        })
+        requireSuccess(response, "Failed to cycle model")
+        response["data"]?.jsonObject ?: error("Pi returned no model-cycle result")
+    }
+
+    override suspend fun setThinkingLevel(level: String): Result<JsonObject> = runCatching {
+        require(level.isNotBlank()) { "Thinking level cannot be blank" }
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject {
+            put("type", "set_thinking_level")
+            put("level", level)
+        })
+        requireSuccess(response, "Failed to set thinking level")
+        response["data"]?.jsonObject ?: error("Pi returned no thinking-level result")
+    }
+
+    override suspend fun cycleThinkingLevel(): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject { put("type", "cycle_thinking_level") })
+        requireSuccess(response, "Failed to cycle thinking level")
+        response["data"]?.jsonObject ?: error("Pi returned no thinking-level result")
+    }
+
+    override suspend fun getThinkingLevels(): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject { put("type", "get_thinking_levels") })
+        requireSuccess(response, "Failed to read thinking levels")
+        response["data"]?.jsonObject ?: error("Pi returned no thinking-level information")
+    }
+
     override suspend fun abortRun(): Result<Unit> = runCatching {
         if (_status.value != AgentRuntimeStatus.READY) return@runCatching
         _pendingApproval.value?.let { pending ->
