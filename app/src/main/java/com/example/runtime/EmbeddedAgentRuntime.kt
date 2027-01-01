@@ -689,18 +689,24 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         requireSuccess(response, "Failed to stop the active agent run")
     }
 
+    override suspend fun respondToExtensionUi(requestId: String, response: JsonObject): Result<Unit> = runCatching {
+        require(requestId.isNotBlank()) { "Extension UI request id cannot be blank" }
+        ensureStarted().getOrThrow()
+        writeJsonLine(buildJsonObject {
+            put("type", "extension_ui_response")
+            put("id", requestId)
+            response.forEach { (key, value) -> put(key, value) }
+        })
+    }
+
     override suspend fun respondToApproval(requestId: String, approved: Boolean) {
-        if (_pendingApproval.value?.id == requestId) {
-            _pendingApproval.value = null
-        }
-        writeJsonLine(
-            buildJsonObject {
-                put("type", "extension_ui_response")
-                put("id", requestId)
-                put("confirmed", approved)
-            }
+        respondToExtensionUi(
+            requestId,
+            buildJsonObject { put("confirmed", approved) }
         )
     }
+
+
 
     private fun encodeImages(images: List<AgentImageInput>): JsonArray =
         buildJsonArray {
@@ -819,11 +825,20 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                         )
                         _pendingApproval.value = req
                         _events.tryEmit(AgentStreamEvent.ApprovalNeeded(req))
+                        _events.tryEmit(AgentStreamEvent.ExtensionUiRequest(taskId, reqId, method, obj))
                     }
                     "notify" -> {
                         val msg = obj["message"]?.jsonPrimitive?.contentOrNull ?: return
                         val notifyType = obj["notifyType"]?.jsonPrimitive?.contentOrNull
                         _events.tryEmit(AgentStreamEvent.ExtensionNotify(msg, notifyType))
+                        _events.tryEmit(AgentStreamEvent.ExtensionUiRequest(taskId, reqId, method, obj))
+                    }
+                    "select", "input", "setStatus", "setWidget", "setTitle", "setHeader",
+                    "setFooter", "setWorkingMessage", "setWorkingVisible", "setWorkingIndicator",
+                    "setHiddenThinkingLabel", "setToolsExpanded", "custom", "editor",
+                    "pasteToEditor", "setEditorText", "getEditorText", "setEditorComponent",
+                    "getEditorComponent", "addAutocompleteProvider", "onTerminalInput" -> {
+                        _events.tryEmit(AgentStreamEvent.ExtensionUiRequest(taskId, reqId, method, obj))
                     }
                 }
             }
