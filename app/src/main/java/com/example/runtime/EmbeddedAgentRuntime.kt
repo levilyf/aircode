@@ -44,6 +44,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -215,11 +216,15 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
     private suspend fun extractRuntimeBundleIfNeeded() = withContext(Dispatchers.IO) {
         val bundledVersion = context.assets.open("aircode-runtime.version").bufferedReader().use { it.readText().trim() }
         val installedVersionFile = File(runtimeDir, ".aircode-version")
+        val installedHashFile = File(runtimeDir, ".aircode-bundle-sha256")
         val installedVersion = if (installedVersionFile.exists()) installedVersionFile.readText().trim() else ""
+        val bundledHash = sha256Asset("aircode-runtime.zip")
+        val installedHash = if (installedHashFile.exists()) installedHashFile.readText().trim() else ""
         val hostFile = File(runtimeDir, "aircode-host.mjs")
         val mcpExtFile = File(runtimeDir, "aircode-mcp-extension.mjs")
         if (
             installedVersion == bundledVersion &&
+            installedHash == bundledHash &&
             hostFile.exists() &&
             mcpExtFile.exists() &&
             runCatching { hostFile.readText().contains("sync_mcp_secrets") }.getOrDefault(false)
@@ -261,6 +266,20 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
             }
         }
         installedVersionFile.writeText(bundledVersion)
+        installedHashFile.writeText(bundledHash)
+    }
+
+    private fun sha256Asset(assetName: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        context.assets.open(assetName).use { input ->
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
     }
 
     private suspend fun waitForIpcInfo(timeoutMs: Long): JsonObject {
