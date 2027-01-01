@@ -110,6 +110,7 @@ class AgentCoordinator(
             is AgentStreamEvent.ApprovalNeeded -> event.request.taskId
             is AgentStreamEvent.RuntimeError -> event.taskId
             is AgentStreamEvent.ExtensionNotify -> null
+            is AgentStreamEvent.ExtensionUiRequest -> event.taskId
         }
         if (eventTaskId != null) {
             if (eventTaskId.isBlank()) {
@@ -312,6 +313,7 @@ class AgentCoordinator(
             is AgentStreamEvent.TurnEnd,
             is AgentStreamEvent.ExtensionNotify,
             is AgentStreamEvent.PiEvent -> Unit
+            is AgentStreamEvent.ExtensionUiRequest -> Unit
         }
     }
 
