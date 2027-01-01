@@ -65,6 +65,18 @@ interface AgentRuntime {
         Result.failure(UnsupportedOperationException("Session state is not available from this runtime"))
     suspend fun clearQueuedMessages(): Result<JsonObject> =
         Result.failure(UnsupportedOperationException("Queue clearing is not supported by this runtime"))
+    suspend fun setSessionName(name: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Session naming is not supported by this runtime"))
+    suspend fun setAutoCompactionEnabled(enabled: Boolean): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Automatic compaction settings are not supported by this runtime"))
+    suspend fun setAutoRetryEnabled(enabled: Boolean): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Automatic retry settings are not supported by this runtime"))
+    suspend fun abortCompaction(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Compaction cancellation is not supported by this runtime"))
+    suspend fun abortBranchSummary(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Branch-summary cancellation is not supported by this runtime"))
+    suspend fun getSessionTools(): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Session tool information is not available from this runtime"))
     suspend fun getSessionMessages(): Result<JsonArray> =
         Result.failure(UnsupportedOperationException("Session messages are not available from this runtime"))
     suspend fun getSessionTree(): Result<JsonObject> =
