@@ -69,25 +69,41 @@ import com.example.ui.theme.LocalAirCodeColors
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+    private var pendingOAuthCallbackUri by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val initialTaskId = intent?.getStringExtra("open_task_id")
+        val initialData = intent?.data?.toString()
+        if (com.example.marketplace.McpOAuthClient.isOAuthCallbackUri(initialData)) {
+            pendingOAuthCallbackUri = initialData
+        }
 
         setContent {
-            AirCodeAppRoot(initialNotificationTaskId = initialTaskId)
+            AirCodeAppRoot(
+                initialNotificationTaskId = initialTaskId,
+                oauthCallbackUri = pendingOAuthCallbackUri,
+                onOAuthCallbackConsumed = { pendingOAuthCallbackUri = null }
+            )
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val data = intent.data?.toString()
+        if (com.example.marketplace.McpOAuthClient.isOAuthCallbackUri(data)) {
+            pendingOAuthCallbackUri = data
+        }
     }
 }
 
 @Composable
 fun AirCodeAppRoot(
     initialNotificationTaskId: String?,
+    oauthCallbackUri: String? = null,
+    onOAuthCallbackConsumed: () -> Unit = {},
     vm: AirCodeViewModel = viewModel()
 ) {
     // Keep only app-wide state at the root. Screen-specific flows are collected
@@ -124,6 +140,14 @@ fun AirCodeAppRoot(
     LaunchedEffect(initialNotificationTaskId) {
         if (!initialNotificationTaskId.isNullOrBlank()) {
             navController.navigate(AirCodeRoute.AgentWorkspace(initialNotificationTaskId))
+        }
+    }
+
+    LaunchedEffect(oauthCallbackUri) {
+        val uri = oauthCallbackUri
+        if (!uri.isNullOrBlank()) {
+            onOAuthCallbackConsumed()
+            vm.handleMcpOAuthCallback(uri)
         }
     }
 
@@ -344,11 +368,27 @@ fun AirCodeAppRoot(
                 composable<AirCodeRoute.Marketplace> { entry ->
                     val route = entry.toRoute<AirCodeRoute.Marketplace>()
                     val busyIds by vm.marketplaceBusyIds.collectAsStateWithLifecycle()
+                    val oauthState by vm.mcpOAuthState.collectAsStateWithLifecycle()
+                    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
                     MarketplaceScreen(
                         initialTab = route.initialTab,
                         mcpServers = mcpServers,
                         skills = skills,
                         busyIds = busyIds,
+                        oauthState = oauthState,
+                        onClearOAuthState = vm::clearMcpOAuthState,
+                        onStartOAuthForListing = { listing, clientId, trusted ->
+                            vm.startMcpOAuthForListing(listing, clientId, trusted) { url ->
+                                runCatching { uriHandler.openUri(url) }
+                                    .onFailure { vm.showUiNotice("Could not open browser for OAuth sign-in.") }
+                            }
+                        },
+                        onStartOAuthForServer = { server, clientId ->
+                            vm.startMcpOAuthForServer(server, clientId) { url ->
+                                runCatching { uriHandler.openUri(url) }
+                                    .onFailure { vm.showUiNotice("Could not open browser for OAuth sign-in.") }
+                            }
+                        },
                         onBack = { navController.popBackStack() },
                         onInstallMcp = vm::installMcpServer,
                         onInstallDiscoveredMcp = vm::installDiscoveredMcpServer,

@@ -84,6 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.marketplace.MarketplaceTab
 import com.example.marketplace.McpConnectionStatus
+import com.example.marketplace.McpOAuthUiState
 import com.example.marketplace.McpServerConfig
 import com.example.marketplace.McpTransport
 import com.example.marketplace.SkillItemConfig
@@ -133,6 +134,10 @@ fun MarketplaceScreen(
     mcpServers: List<McpServerConfig>,
     skills: List<SkillItemConfig>,
     busyIds: Set<String>,
+    oauthState: McpOAuthUiState = McpOAuthUiState.Idle,
+    onClearOAuthState: () -> Unit = {},
+    onStartOAuthForListing: (listing: RemoteMcpListing, customClientId: String, trustedByUser: Boolean) -> Unit = { _, _, _ -> },
+    onStartOAuthForServer: (server: McpServerConfig, customClientId: String) -> Unit = { _, _ -> },
     onBack: () -> Unit,
     onInstallMcp: (String) -> Unit,
     onInstallDiscoveredMcp: (
@@ -214,6 +219,30 @@ fun MarketplaceScreen(
     var previewingMcpListing by remember { mutableStateOf<RemoteMcpListing?>(null) }
     var installingDiscoveredMcp by remember { mutableStateOf(false) }
     var previewMcpError by remember { mutableStateOf<String?>(null) }
+    var pendingOAuthListingId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(oauthState, mcpServers) {
+        val current = oauthState
+        val listing = previewingMcpListing
+        if (listing != null && current is McpOAuthUiState.Exchanging && current.targetKey == listing.id) {
+            pendingOAuthListingId = listing.id
+        } else if (listing != null && pendingOAuthListingId == listing.id && current is McpOAuthUiState.Idle) {
+            val installedMatch = mcpServers.any {
+                it.installed && (
+                    it.url.equals(listing.endpoint, ignoreCase = true) ||
+                        it.id == "mcp-reg-${listing.id.replace(Regex("[^a-zA-Z0-9_-]"), "-").lowercase()}"
+                    )
+            }
+            if (installedMatch) {
+                previewingMcpListing = null
+                previewMcpError = null
+                selectedTab = MarketplaceTab.MCP
+            }
+            pendingOAuthListingId = null
+        } else if (current is McpOAuthUiState.Error) {
+            pendingOAuthListingId = null
+        }
+    }
 
     var previewingSkillListing by remember { mutableStateOf<RemoteSkillListing?>(null) }
     var previewingSkill by remember { mutableStateOf<RemoteSkillPreview?>(null) }
@@ -692,9 +721,9 @@ fun MarketplaceScreen(
                                 val label = when {
                                     discoveryLoading && isSearchingMcp -> "Searching $scopeTag…"
                                     isSearchingMcp && activeMcpQuery == searchQuery.trim() && discoveryError == null ->
-                                        "${filteredRemoteMcp.size} ${if (filteredRemoteMcp.size == 1) "result" else "results"} · $scopeTag"
-                                    isSearchingMcp -> "Search results · $scopeTag"
-                                    else -> if (mcpOfficialOnly) "Official MCPs · Live Registry" else "Discover · Official MCP Registry"
+                                        "${filteredRemoteMcp.size} ${if (filteredRemoteMcp.size == 1) "result" else "results"} in $scopeTag"
+                                    isSearchingMcp -> "Search results in $scopeTag"
+                                    else -> if (mcpOfficialOnly) "Official MCPs" else "Discover ($scopeTag)"
                                 }
                                 MarketplaceSectionLabel(label)
                             }
@@ -729,7 +758,7 @@ fun MarketplaceScreen(
                                     add(listing.transport.label)
                                     if (listing.requiresAuth) add("Auth required")
                                     if (listing.version.isNotBlank()) add("v${listing.version}")
-                                }.joinToString(" · ")
+                                }.joinToString(", ")
                                 RemoteMarketplaceRow(
                                     title = listing.name,
                                     publisher = subtitle,
@@ -865,9 +894,9 @@ fun MarketplaceScreen(
                                 val label = when {
                                     discoveryLoading && isSearchingSkills -> "Searching skills.sh & GitHub…"
                                     isSearchingSkills && activeSkillsQuery == searchQuery.trim() && discoveryError == null ->
-                                        "${filteredRemoteSkills.size} ${if (filteredRemoteSkills.size == 1) "result" else "results"} · skills.sh & GitHub"
-                                    isSearchingSkills -> "Search results · skills.sh & GitHub"
-                                    else -> "Discover · skills.sh & anthropics/skills"
+                                        "${filteredRemoteSkills.size} ${if (filteredRemoteSkills.size == 1) "result" else "results"} in skills.sh & GitHub"
+                                    isSearchingSkills -> "Search results in skills.sh & GitHub"
+                                    else -> "Discover (skills.sh & anthropics/skills)"
                                 }
                                 MarketplaceSectionLabel(label)
                             }
@@ -909,7 +938,7 @@ fun MarketplaceScreen(
                                     add(listing.sourceProvider)
                                     if (listing.installs > 0) add("${formatInstallCount(listing.installs)} installs")
                                     if (listing.license.isNotBlank()) add(listing.license)
-                                }.joinToString(" · ")
+                                }.joinToString(", ")
                                 RemoteMarketplaceRow(
                                     title = listing.name,
                                     publisher = listing.source,
@@ -989,6 +1018,9 @@ fun MarketplaceScreen(
     McpServerDetailSheet(
         server = activeServer,
         isBusy = activeServer?.id in busyIds,
+        oauthState = oauthState,
+        onStartOAuth = onStartOAuthForServer,
+        onClearOAuthState = onClearOAuthState,
         onDismiss = { inspectingServerId = null },
         onSaveAndTest = { url, transport, command, args, headers, enabled ->
             val target = activeServer ?: return@McpServerDetailSheet
@@ -1026,10 +1058,14 @@ fun MarketplaceScreen(
         listing = previewingMcpListing,
         isBusy = installingDiscoveredMcp,
         errorMessage = previewMcpError,
+        oauthState = oauthState,
+        onStartOAuth = onStartOAuthForListing,
+        onClearOAuthState = onClearOAuthState,
         onDismiss = {
             if (!installingDiscoveredMcp) {
                 previewingMcpListing = null
                 previewMcpError = null
+                onClearOAuthState()
             }
         },
         onInstall = { listing, headerName, headerValue, trusted ->
@@ -1308,14 +1344,14 @@ private fun McpServerRow(
                 isBusy || server.lastStatus == McpConnectionStatus.CONNECTING ->
                     "${McpConnectionStatus.CONNECTING.label}…"
                 server.lastStatus == McpConnectionStatus.CONNECTED ->
-                    "${McpConnectionStatus.CONNECTED.label} · ${server.transport.label} · ${server.discoveredTools.size} tools"
+                    "${McpConnectionStatus.CONNECTED.label}, ${server.transport.label}, ${server.discoveredTools.size} tools"
                 server.lastStatus == McpConnectionStatus.ERROR ->
                     "${McpConnectionStatus.ERROR.label}${server.lastError?.let { ": $it" } ?: ""}"
                 server.requiresAuth && !server.hasRequiredAuth() ->
-                    "${server.sourceProvider} · Key required"
+                    "${server.sourceProvider}, Auth required"
                 server.installed ->
-                    "${McpConnectionStatus.DISCONNECTED.label} · ${server.transport.label}"
-                else -> "${server.sourceProvider} · ${server.transport.label}"
+                    "${McpConnectionStatus.DISCONNECTED.label}, ${server.transport.label}"
+                else -> "${server.sourceProvider}, ${server.transport.label}"
             }
             val metaColor = when {
                 server.lastStatus == McpConnectionStatus.ERROR -> ext.statusDanger
@@ -1398,7 +1434,7 @@ private fun SkillRow(
             }
             val attribution = skill.sourceProvider.ifBlank { skill.author }
             AirText(
-                "$stateLabel · $attribution",
+                if (attribution.isNotBlank()) "$stateLabel, $attribution" else stateLabel,
                 color = if (skill.installed && skill.enabled) ext.statusSuccess else ext.textSecondary,
                 style = AirCodeType.secondary,
                 maxLines = 1,

@@ -15,11 +15,16 @@ import com.example.data.security.ComposerMode
 import com.example.data.security.ProviderCredential
 import com.example.data.security.ThemeMode
 import com.example.marketplace.MarketplaceCategory
+import com.example.marketplace.McpOAuthClient
+import com.example.marketplace.McpOAuthClientIdRequiredException
+import com.example.marketplace.McpOAuthUiState
 import com.example.marketplace.McpServerConfig
 import com.example.marketplace.McpTransport
+import com.example.marketplace.PendingMcpOAuthSession
 import com.example.marketplace.RemoteMcpListing
 import com.example.marketplace.RemoteSkillPreview
 import com.example.marketplace.SkillItemConfig
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.example.runtime.AgentApprovalRequest
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.AgentRuntimeStatus
@@ -82,6 +87,11 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     val mcpServers: StateFlow<List<McpServerConfig>> = marketplaceRepo.mcpServers
     val skills: StateFlow<List<SkillItemConfig>> = marketplaceRepo.skills
     val marketplaceBusyIds: StateFlow<Set<String>> = marketplaceRepo.busyIds
+
+    private val mcpOAuthClient = McpOAuthClient()
+    private var pendingOAuthSession: PendingMcpOAuthSession? = null
+    private val _mcpOAuthState = MutableStateFlow<McpOAuthUiState>(McpOAuthUiState.Idle)
+    val mcpOAuthState: StateFlow<McpOAuthUiState> = _mcpOAuthState.asStateFlow()
 
     val settings: StateFlow<AppSettings> = settingsRepo.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
@@ -893,6 +903,139 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                 _uiNotice.value = err.message ?: "Could not connect MCP server"
             }
             onComplete(result)
+        }
+    }
+
+    fun clearMcpOAuthState() {
+        _mcpOAuthState.value = McpOAuthUiState.Idle
+    }
+
+    fun startMcpOAuthForListing(
+        listing: RemoteMcpListing,
+        customClientId: String,
+        trustedByUser: Boolean,
+        onOpenBrowser: (String) -> Unit
+    ) {
+        if (!trustedByUser) {
+            _mcpOAuthState.value = McpOAuthUiState.Error(
+                targetKey = listing.id,
+                message = "Confirm you trust this external server before authorizing."
+            )
+            return
+        }
+        startMcpOAuthInternal(
+            targetKey = listing.id,
+            endpointUrl = listing.endpoint,
+            serverName = listing.name,
+            listing = listing,
+            existingServerId = null,
+            customClientId = customClientId,
+            onOpenBrowser = onOpenBrowser
+        )
+    }
+
+    fun startMcpOAuthForServer(
+        server: McpServerConfig,
+        customClientId: String,
+        onOpenBrowser: (String) -> Unit
+    ) {
+        startMcpOAuthInternal(
+            targetKey = server.id,
+            endpointUrl = server.url,
+            serverName = server.name,
+            listing = null,
+            existingServerId = server.id,
+            customClientId = customClientId,
+            onOpenBrowser = onOpenBrowser
+        )
+    }
+
+    private fun startMcpOAuthInternal(
+        targetKey: String,
+        endpointUrl: String,
+        serverName: String,
+        listing: RemoteMcpListing?,
+        existingServerId: String?,
+        customClientId: String,
+        onOpenBrowser: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            _mcpOAuthState.value = McpOAuthUiState.Discovering(targetKey)
+            val result = mcpOAuthClient.prepareAuthorization(
+                endpointUrl = endpointUrl,
+                serverName = serverName,
+                listing = listing,
+                existingServerId = existingServerId,
+                customClientId = customClientId.ifBlank { null }
+            )
+            result.onSuccess { start ->
+                pendingOAuthSession = start.session
+                val host = start.session.metadata.authorizationEndpoint.toHttpUrlOrNull()?.host ?: "browser"
+                _mcpOAuthState.value = McpOAuthUiState.AwaitingBrowser(targetKey, host)
+                onOpenBrowser(start.authorizationUrl)
+            }.onFailure { err ->
+                _mcpOAuthState.value = McpOAuthUiState.Error(
+                    targetKey = targetKey,
+                    message = err.message ?: "Could not start OAuth authorization.",
+                    needsClientId = err is McpOAuthClientIdRequiredException
+                )
+            }
+        }
+    }
+
+    fun handleMcpOAuthCallback(uriString: String) {
+        if (!McpOAuthClient.isOAuthCallbackUri(uriString)) return
+        val session = pendingOAuthSession ?: run {
+            _uiNotice.value = "OAuth session expired. Please try signing in again."
+            return
+        }
+        val targetKey = session.listing?.id ?: session.existingServerId ?: session.endpoint
+        pendingOAuthSession = null
+
+        viewModelScope.launch {
+            _mcpOAuthState.value = McpOAuthUiState.Exchanging(targetKey)
+            val tokenResult = mcpOAuthClient.exchangeAuthorizationCode(session, uriString)
+            tokenResult.onSuccess { token ->
+                val authValue = token.toAuthorizationHeaderValue()
+                val connectResult = when {
+                    session.listing != null -> marketplaceRepo.installDiscoveredMcpServer(
+                        listing = session.listing,
+                        authHeaderName = "Authorization",
+                        authHeaderValue = authValue,
+                        trustedByUser = true
+                    )
+                    session.existingServerId != null -> {
+                        val existing = mcpServers.value.firstOrNull { it.id == session.existingServerId }
+                        if (existing != null) {
+                            val updatedHeaders = existing.headers + ("Authorization" to authValue)
+                            marketplaceRepo.updateMcpServerConfig(
+                                serverId = existing.id,
+                                url = existing.url,
+                                transport = existing.transport,
+                                command = existing.command,
+                                args = existing.args,
+                                headers = updatedHeaders,
+                                enabled = true
+                            )
+                        } else {
+                            Result.failure(IllegalStateException("MCP server was removed before OAuth completed."))
+                        }
+                    }
+                    else -> Result.failure(IllegalStateException("Missing MCP server target."))
+                }
+                connectResult.onSuccess { server ->
+                    _mcpOAuthState.value = McpOAuthUiState.Idle
+                    _uiNotice.value = "${server.name} authorized and connected (${server.discoveredTools.size} tools)"
+                }.onFailure { err ->
+                    val msg = err.message ?: "Authorized, but could not connect to MCP server."
+                    _mcpOAuthState.value = McpOAuthUiState.Error(targetKey, msg)
+                    _uiNotice.value = msg
+                }
+            }.onFailure { err ->
+                val msg = err.message ?: "OAuth authorization failed."
+                _mcpOAuthState.value = McpOAuthUiState.Error(targetKey, msg)
+                _uiNotice.value = msg
+            }
         }
     }
 
