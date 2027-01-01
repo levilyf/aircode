@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,9 +46,39 @@ class EmbeddedAgentRuntimeInstrumentedTest {
         val sessionId = opened.getOrThrow().first
         assertTrue("Pi did not return a session id", !sessionId.isNullOrBlank())
 
+        runtime.setSessionName("Runtime smoke session").getOrThrow()
+        runtime.setAutoCompactionEnabled(false).getOrThrow()
+        runtime.setAutoRetryEnabled(false).getOrThrow()
+        runtime.setThinkingLevel("off").getOrThrow()
+
         val state = runtime.getSessionState().getOrThrow()
         assertEquals(sessionId, state["sessionId"]?.jsonPrimitive?.content)
+        assertEquals("Runtime smoke session", state["sessionName"]?.jsonPrimitive?.content)
         assertFalse(state["isStreaming"]?.jsonPrimitive?.content == "true")
+        assertFalse(state["autoCompactionEnabled"]?.jsonPrimitive?.content == "true")
+        assertFalse(state["autoRetryEnabled"]?.jsonPrimitive?.content == "true")
         assertTrue(runtime.getSessionMessages().getOrThrow().isEmpty())
+
+        val tools = runtime.getSessionTools().getOrThrow()
+        val toolNames = tools["all"]?.jsonArray?.mapNotNull { item ->
+            item.jsonObject["name"]?.jsonPrimitive?.content
+        }.orEmpty()
+        assertTrue("Pi read tool missing", "read" in toolNames)
+        assertTrue("Pi bash tool missing", "bash" in toolNames)
+
+        val tree = runtime.getSessionTree().getOrThrow()
+        assertEquals(sessionId, tree["sessionId"]?.jsonPrimitive?.content)
+        val leafId = tree["leafId"]?.jsonPrimitive?.content
+        assertTrue("Session tree leaf was not persisted", !leafId.isNullOrBlank())
+
+        val exported = runtime.exportSession().getOrThrow()
+        val imported = runtime.importSession("instrumented-runtime-import", exported).getOrThrow()
+        assertNotEquals(sessionId, imported.first)
+
+        val forked = runtime.forkSession("instrumented-runtime-fork", leafId!!).getOrThrow()
+        assertNotEquals(imported.first, forked.first)
+        val forkState = runtime.getSessionState().getOrThrow()
+        assertEquals(forked.first, forkState["sessionId"]?.jsonPrimitive?.content)
+        runtime.clearQueuedMessages().getOrThrow()
     }
 }
