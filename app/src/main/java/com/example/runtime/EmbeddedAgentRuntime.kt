@@ -1,6 +1,7 @@
 package com.example.runtime
 
 import android.content.Context
+import android.util.Base64
 import android.util.Log
 import com.example.data.security.ApprovalPolicy
 import com.example.data.security.ProviderCredential
@@ -759,13 +760,18 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
 
 
 
-    private fun encodeImages(images: List<AgentImageInput>): JsonArray =
-        buildJsonArray {
+    private fun encodeImages(images: List<AgentImageInput>): JsonArray {
+        var totalBytes = 0L
+        return buildJsonArray {
             images.forEach { image ->
                 require(image.data.isNotBlank()) { "Image data cannot be blank" }
                 require(image.mimeType in setOf("image/jpeg", "image/png", "image/gif", "image/webp")) {
                     "Unsupported image MIME type: ${image.mimeType}"
                 }
+                val decodedSize = Base64.decode(image.data, Base64.DEFAULT).size
+                require(decodedSize <= MAX_IMAGE_BYTES) { "Image exceeds the 10 MB attachment limit" }
+                totalBytes += decodedSize
+                require(totalBytes <= MAX_TOTAL_IMAGE_BYTES) { "Combined images exceed the 20 MB prompt limit" }
                 add(buildJsonObject {
                     put("type", "image")
                     put("data", image.data)
@@ -773,6 +779,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                 })
             }
         }
+    }
 
     private fun requireSuccess(response: JsonObject, fallbackMessage: String) {
         if (response["success"]?.jsonPrimitive?.booleanOrNull != true) {
@@ -926,6 +933,8 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
     }
 
     companion object {
+        private const val MAX_IMAGE_BYTES = 10 * 1024 * 1024
+        private const val MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024
         private const val TAG = "EmbeddedAgentRuntime"
     }
 }
