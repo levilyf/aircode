@@ -96,6 +96,7 @@ function createDialogPromise(opts, defaultValue, request, parseResponse) {
 }
 
 function createExtensionUIContext(taskId) {
+  let toolsExpanded = false;
   return {
     select: (title, options, opts) =>
       createDialogPromise(opts, undefined, { taskId, method: "select", title, options, timeout: opts?.timeout }, (r) =>
@@ -113,40 +114,60 @@ function createExtensionUIContext(taskId) {
       emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "notify", message, notifyType });
     },
     onTerminalInput() {
-      return () => {};
+      throw new Error("Terminal input subscriptions are not supported by the Android host");
     },
     setStatus(statusKey, statusText) {
       emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "setStatus", statusKey, statusText });
     },
-    setWorkingMessage() {},
-    setWorkingVisible() {},
-    setWorkingIndicator() {},
-    setHiddenThinkingLabel() {},
+    setWorkingMessage(message) {
+      emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "setWorkingMessage", message });
+    },
+    setWorkingVisible(visible) {
+      emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "setWorkingVisible", visible: Boolean(visible) });
+    },
+    setWorkingIndicator(indicator) {
+      emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "setWorkingIndicator", indicator });
+    },
+    setHiddenThinkingLabel(label) {
+      emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "setHiddenThinkingLabel", label });
+    },
     setWidget(widgetKey, content, options) {
       if (content === undefined || Array.isArray(content)) {
         emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "setWidget", widgetKey, widgetLines: content, widgetPlacement: options?.placement });
       }
     },
-    setFooter() {},
-    setHeader() {},
+    setFooter(content) {
+      emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "setFooter", content });
+    },
+    setHeader(content) {
+      emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "setHeader", content });
+    },
     setTitle(title) {
       emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "setTitle", title });
     },
     async custom() {
-      return undefined;
+      throw new Error("Custom extension UI is not supported by the Android host");
     },
-    pasteToEditor() {},
-    setEditorText() {},
+    pasteToEditor() {
+      throw new Error("Editor paste is not supported by the Android host");
+    },
+    setEditorText() {
+      throw new Error("Editor text control is not supported by the Android host");
+    },
     getEditorText() {
-      return "";
+      throw new Error("Editor text access is not supported by the Android host");
     },
     async editor() {
-      return undefined;
+      throw new Error("Custom editor sessions are not supported by the Android host");
     },
-    addAutocompleteProvider() {},
-    setEditorComponent() {},
+    addAutocompleteProvider() {
+      throw new Error("Extension autocomplete providers are not supported by the Android host");
+    },
+    setEditorComponent() {
+      throw new Error("Custom editor components are not supported by the Android host");
+    },
     getEditorComponent() {
-      return undefined;
+      throw new Error("Custom editor components are not supported by the Android host");
     },
     getAllThemes() {
       return [];
@@ -158,9 +179,12 @@ function createExtensionUIContext(taskId) {
       return { success: false, error: "Not supported" };
     },
     getToolsExpanded() {
-      return false;
+      return toolsExpanded;
     },
-    setToolsExpanded() {},
+    setToolsExpanded(expanded) {
+      toolsExpanded = Boolean(expanded);
+      emit({ type: "extension_ui_request", taskId, id: crypto.randomUUID(), method: "setToolsExpanded", expanded: toolsExpanded });
+    },
   };
 }
 
