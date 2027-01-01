@@ -244,6 +244,33 @@ test("Legacy HTTP+SSE MCP transport discovers and executes tools over GET SSE + 
 });
 
 
+
+test("Stdio MCP waits for initialize response before sending initialized notification and tool request", async () => {
+  const script = [
+    "const readline = require('node:readline');",
+    "let initialized = false;",
+    "readline.createInterface({ input: process.stdin }).on('line', (line) => {",
+    "  const message = JSON.parse(line);",
+    "  if (message.method === 'initialize') {",
+    "    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: '2024-11-05' } }) + '\\n');",
+    "  } else if (message.method === 'notifications/initialized') {",
+    "    initialized = true;",
+    "  } else if (message.method === 'tools/list') {",
+    "    if (!initialized) process.exit(3);",
+    "    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { tools: [{ name: 'ordered_tool' }] } }) + '\\n');",
+    "  }",
+    "});",
+  ].join("\n");
+  const result = await callStdioMcp(
+    { command: process.execPath, args: ["-e", script] },
+    {},
+    "tools/list",
+    {},
+    process.cwd()
+  );
+  assert.equal(result.tools[0].name, "ordered_tool");
+});
+
 test("Pi abort signal cancels in-flight remote and stdio MCP tool execution", async () => {
   let toolCallStarted;
   const started = new Promise((resolve) => { toolCallStarted = resolve; });
