@@ -39,6 +39,7 @@ const mcpSecrets = new Map(); // serverId -> { headers: Record<string, string>, 
 let currentCwd = defaultWorkspaceDir;
 let currentSession = null;
 let currentSessionManager = null;
+let currentTaskId = null;
 let currentUnsubscribe = null;
 let activeSocket = null;
 const pendingDialogs = new Map();
@@ -46,7 +47,10 @@ const pendingDialogs = new Map();
 function emit(obj) {
   if (!activeSocket || activeSocket.destroyed) return;
   try {
-    activeSocket.write(JSON.stringify(obj) + "\n");
+    const payload = obj.type === "response" || obj.taskId != null
+      ? obj
+      : { ...obj, taskId: currentTaskId };
+    activeSocket.write(JSON.stringify(payload) + "\n");
   } catch (err) {
     console.error("Failed to write JSONL:", err);
   }
@@ -158,7 +162,8 @@ function createExtensionUIContext() {
   };
 }
 
-async function openOrCreateSession({ cwd, sessionFile, newSession = false, provider, modelId }) {
+async function openOrCreateSession({ cwd, sessionFile, newSession = false, provider, modelId, taskId }) {
+  currentTaskId = taskId || null;
   if (currentUnsubscribe) {
     currentUnsubscribe();
     currentUnsubscribe = null;
@@ -241,7 +246,7 @@ async function openOrCreateSession({ cwd, sessionFile, newSession = false, provi
   });
 
   currentUnsubscribe = currentSession.subscribe((event) => {
-    emit(event);
+    emit({ ...event, taskId: currentTaskId });
   });
 
   return {
@@ -346,6 +351,7 @@ async function handleCommand(cmd) {
           newSession: Boolean(cmd.newSession),
           provider: cmd.provider,
           modelId: cmd.modelId,
+          taskId: cmd.taskId,
         });
         sendResponse(id, type, true, data);
         return;
@@ -360,6 +366,7 @@ async function handleCommand(cmd) {
       }
       case "prompt": {
         if (!currentSession) throw new Error("No active session");
+        if (cmd.taskId) currentTaskId = cmd.taskId;
         sendResponse(id, type, true);
         const promptMessage = approvalPolicy === "plan"
           ? "You are in PLAN MODE. Inspect the project, understand the requested change, and return a concrete implementation plan. Do not modify files, run commands, or perform implementation. Ask clarifying questions only when essential.\n\nUser request:\n" + cmd.message
@@ -376,12 +383,14 @@ async function handleCommand(cmd) {
       }
       case "steer": {
         if (!currentSession) throw new Error("No active session");
+        if (cmd.taskId) currentTaskId = cmd.taskId;
         await currentSession.steer(cmd.message, cmd.images);
         sendResponse(id, type, true);
         return;
       }
       case "follow_up": {
         if (!currentSession) throw new Error("No active session");
+        if (cmd.taskId) currentTaskId = cmd.taskId;
         await currentSession.followUp(cmd.message, cmd.images);
         sendResponse(id, type, true);
         return;
