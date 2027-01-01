@@ -6,6 +6,9 @@ import com.example.runtime.AgentApprovalRequest
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.AgentRuntimeStatus
 import com.example.runtime.AgentStreamEvent
+import com.example.runtime.AgentImageInput
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import com.example.runtime.McpServerSecrets
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +43,28 @@ interface AgentRuntime {
         provider: String?,
         modelId: String?
     ): Result<Pair<String?, String?>>
-    suspend fun sendPrompt(taskId: String, message: String, streamingBehavior: String? = null): Result<Unit>
+    suspend fun sendPrompt(
+        taskId: String,
+        message: String,
+        streamingBehavior: String? = null,
+        images: List<AgentImageInput> = emptyList()
+    ): Result<Unit>
+    suspend fun steer(
+        taskId: String,
+        message: String,
+        images: List<AgentImageInput> = emptyList()
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("Steering is not supported by this runtime"))
+    suspend fun followUp(
+        taskId: String,
+        message: String,
+        images: List<AgentImageInput> = emptyList()
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("Follow-up queue is not supported by this runtime"))
+    suspend fun compact(customInstructions: String? = null): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Manual compaction is not supported by this runtime"))
+    suspend fun getSessionState(): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Session state is not available from this runtime"))
+    suspend fun getSessionMessages(): Result<JsonArray> =
+        Result.failure(UnsupportedOperationException("Session messages are not available from this runtime"))
     suspend fun setModel(provider: String, modelId: String): Result<Unit>
     suspend fun abortRun(): Result<Unit>
     suspend fun respondToApproval(requestId: String, approved: Boolean)
