@@ -494,6 +494,44 @@ class AgentCoordinator(
         }
     }
 
+    /**
+     * Queue a message after the active Pi turn, without interrupting its current
+     * tool work. This is deliberately separate from sendMessageInTask(), which
+     * steers the current turn.
+     */
+    suspend fun queueFollowUpInTask(taskId: String, message: String): Result<Unit> {
+        val trimmed = message.trim()
+        if (trimmed.isEmpty()) return Result.success(Unit)
+
+        return runtimeLaunchMutex.withLock {
+            eventMutex.withLock eventLock@ {
+                val task = taskDao.getById(taskId)
+                    ?: return@eventLock Result.failure(IllegalStateException("Conversation no longer exists"))
+                if (activeRuntimeTaskId != taskId ||
+                    (task.status != TaskStatus.RUNNING && task.status != TaskStatus.WAITING_APPROVAL)
+                ) {
+                    return@eventLock Result.failure(
+                        IllegalStateException("A follow-up can only be queued while this conversation is running")
+                    )
+                }
+
+                appendEntry(taskId, TimelineRole.USER, trimmed)
+                scope.launch {
+                    val result = agentRuntime.followUp(taskId = taskId, message = trimmed)
+                    if (result.isFailure) {
+                        val error = result.exceptionOrNull()?.message ?: "Failed to queue follow-up"
+                        appendEntry(taskId, TimelineRole.ERROR, error, isError = true)
+                        taskDao.updateStatus(taskId, TaskStatus.FAILED, error.take(80), unread = true)
+                        eventMutex.withLock {
+                            if (activeRuntimeTaskId == taskId) activeRuntimeTaskId = null
+                        }
+                    }
+                }
+                Result.success(Unit)
+            }
+        }
+    }
+
     suspend fun stopTask(taskId: String): Result<Unit> = runtimeLaunchMutex.withLock {
         stopTaskLocked(taskId)
     }
