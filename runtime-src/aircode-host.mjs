@@ -580,7 +580,7 @@ async function handleCommand(cmd) {
         if (currentSession?.isStreaming || currentSession?.isCompacting) {
           throw new Error("Cannot import a session while the agent is busy");
         }
-        const normalized = normalizeImportedSession(cmd.content);
+        const normalized = normalizeImportedSession(cmd.content, currentCwd);
         const sessionDir = path.join(agentDir, "sessions");
         fs.mkdirSync(sessionDir, { recursive: true });
         const importFile = path.join(sessionDir, `import_${crypto.randomUUID()}.jsonl`);
