@@ -70,6 +70,10 @@ class EmbeddedAgentRuntimeInstrumentedTest {
         }.orEmpty()
         assertTrue("Pi read tool missing", "read" in toolNames)
         assertTrue("Pi bash tool missing", "bash" in toolNames)
+        val activeTools = runtime.setActiveTools(listOf("read", "bash")).getOrThrow()
+            .map { it.jsonPrimitive.content }
+        assertEquals(listOf("read", "bash"), activeTools)
+        runtime.getExtensionCommands().getOrThrow()
 
         val tree = runtime.getSessionTree().getOrThrow()
         assertEquals(sessionId, tree["sessionId"]?.jsonPrimitive?.content)
