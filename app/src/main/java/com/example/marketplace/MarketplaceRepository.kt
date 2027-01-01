@@ -221,7 +221,7 @@ class MarketplaceRepository(
             sourceProvider = listing.sourceProvider,
             trustedByUser = true,
             installed = true,
-            enabled = !listing.requiresAuth || headers.isNotEmpty(),
+            enabled = false, // Off until the user switches it on
             isBuiltInCatalog = false
         )
 

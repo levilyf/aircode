@@ -146,12 +146,23 @@ async function readLimitedText(response, maxBytes = MAX_RESPONSE_BYTES) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+function assertNoPlainHttpCredentials(url, headers) {
+  const target = new URL(url);
+  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname);
+  const plain = /^(accept|content-type|mcp-session-id|mcp-protocol-version|user-agent)$/i;
+  const sendsCredentials = Object.keys(headers || {}).some((name) => !plain.test(name));
+  if (sendsCredentials && target.protocol === "http:" && !isLocal) {
+    throw new Error("Use https:// for a server that needs a key.");
+  }
+}
+
 async function safeFetch(url, init, secretBundle) {
   let currentUrl = validateMcpRemoteUrl(url);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), init.timeoutMs || DEFAULT_RPC_TIMEOUT_MS);
     try {
+      assertNoPlainHttpCredentials(currentUrl, init.headers);
       const response = await fetch(currentUrl, {
         ...init,
         redirect: "manual",
@@ -237,6 +248,7 @@ async function rpcStreamableHttp(endpoint, headers, sessionId, payload, secretBu
 
 async function openLegacySseSession(endpoint, headers, secretBundle, timeoutMs = 15_000) {
   const safeEndpoint = validateMcpRemoteUrl(endpoint);
+  assertNoPlainHttpCredentials(safeEndpoint, headers);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const reqHeaders = {

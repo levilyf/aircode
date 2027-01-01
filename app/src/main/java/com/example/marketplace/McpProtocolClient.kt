@@ -95,6 +95,12 @@ object MarketplaceSecurity {
         var hops = 0
         while (true) {
             val currentUrl = validateRemoteUrl(currentReq.url.toString(), requireHttps = requireHttps)
+            val plainHeaders = listOf("Accept", "Content-Type", "Mcp-Session-Id", "MCP-Protocol-Version", "User-Agent")
+            val sendsCredentials = currentReq.headers.names().any { name -> plainHeaders.none { it.equals(name, true) } }
+            val isLocal = currentReq.url.host in setOf("localhost", "127.0.0.1", "::1")
+            if (sendsCredentials && currentReq.url.scheme == "http" && !isLocal) {
+                throw SecurityException("Use https:// for a server that needs a key.")
+            }
             val resp = client.newCall(currentReq).execute()
             if (resp.code in 300..399) {
                 val location = resp.header("Location")
