@@ -23,6 +23,7 @@ import { createMcpExtension } from "./aircode-mcp-extension.mjs";
 import { cancelPendingDialogs, createSessionEventForwarder } from "./agent-event-routing.mjs";
 import { normalizeImportedSession } from "./session-import.mjs";
 import { assertImageInputSupported } from "./image-input-validation.mjs";
+import { createSessionTransitionQueue } from "./session-transition.mjs";
 
 const args = process.argv.slice(2);
 const ipcInfoPath = args[0] || process.env.AIRCODE_IPC_INFO;
@@ -46,6 +47,17 @@ let currentTaskId = null;
 let currentUnsubscribe = null;
 let activeSocket = null;
 const pendingDialogs = new Map();
+const sessionTransitions = createSessionTransitionQueue();
+const SESSION_BOUND_COMMANDS = new Set([
+  "reload_resources", "set_model", "cycle_model", "set_thinking_level",
+  "cycle_thinking_level", "get_thinking_levels", "prompt", "steer",
+  "follow_up", "abort", "get_state", "get_messages", "export_session",
+  "import_session", "get_session_tree", "navigate_tree", "fork_session",
+  "set_session_name", "set_queue_modes", "set_auto_compaction",
+  "set_auto_retry", "abort_compaction", "abort_branch_summary",
+  "set_active_tools", "get_extension_commands", "get_tools", "clear_queue",
+  "compact",
+]);
 
 function emit(obj) {
   if (!activeSocket || activeSocket.destroyed) return;
@@ -203,7 +215,11 @@ function createExtensionUIContext(taskId) {
   };
 }
 
-async function openOrCreateSession({ cwd, sessionFile, newSession = false, provider, modelId, taskId }) {
+async function openOrCreateSession(options) {
+  return sessionTransitions.run(() => openOrCreateSessionNow(options));
+}
+
+async function openOrCreateSessionNow({ cwd, sessionFile, newSession = false, provider, modelId, taskId }) {
   cancelPendingDialogs(pendingDialogs);
   currentTaskId = taskId || null;
   if (currentUnsubscribe) {
@@ -347,6 +363,10 @@ async function handleCommand(cmd) {
       const resolver = pendingDialogs.get(cmd.id);
       if (resolver) resolver(cmd);
       return;
+    }
+
+    if (SESSION_BOUND_COMMANDS.has(type)) {
+      await sessionTransitions.wait();
     }
 
     switch (type) {
