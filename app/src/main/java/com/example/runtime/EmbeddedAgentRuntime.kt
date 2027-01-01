@@ -603,6 +603,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         }
 
         val taskId = obj["taskId"]?.jsonPrimitive?.contentOrNull ?: activeTaskId
+        _events.tryEmit(AgentStreamEvent.PiEvent(taskId, type, obj))
 
         when (type) {
             "agent_start" -> _events.tryEmit(AgentStreamEvent.AgentStart(taskId, obj))
