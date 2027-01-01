@@ -125,7 +125,7 @@ private fun startMockOpenAiProvider(): MockProvider {
     val failure = AtomicReference<Throwable?>(null)
     val responses = listOf(
         """
-        data: {"id":"chatcmpl-aircode-1","object":"chat.completion.chunk","created":1,"model":"aircode-mock-model","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_read_probe","type":"function","function":{"name":"read","arguments":"{\\"path\\":\\"probe.txt\\"}"}}]},"finish_reason":null}]}
+        data: {"id":"chatcmpl-aircode-1","object":"chat.completion.chunk","created":1,"model":"aircode-mock-model","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_read_probe","type":"function","function":{"name":"read","arguments":"{\"path\":\"probe.txt\"}"}}]},"finish_reason":null}]}
 
         data: {"id":"chatcmpl-aircode-1","object":"chat.completion.chunk","created":1,"model":"aircode-mock-model","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
 
