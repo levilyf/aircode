@@ -63,6 +63,8 @@ interface AgentRuntime {
         Result.failure(UnsupportedOperationException("Manual compaction is not supported by this runtime"))
     suspend fun getSessionState(): Result<JsonObject> =
         Result.failure(UnsupportedOperationException("Session state is not available from this runtime"))
+    suspend fun clearQueuedMessages(): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Queue clearing is not supported by this runtime"))
     suspend fun getSessionMessages(): Result<JsonArray> =
         Result.failure(UnsupportedOperationException("Session messages are not available from this runtime"))
     suspend fun getSessionTree(): Result<JsonObject> =
