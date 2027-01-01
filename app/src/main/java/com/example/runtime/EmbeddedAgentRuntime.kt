@@ -279,7 +279,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                 digest.update(buffer, 0, read)
             }
         }
-        return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+        return digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
     }
 
     private suspend fun waitForIpcInfo(timeoutMs: Long): JsonObject {
