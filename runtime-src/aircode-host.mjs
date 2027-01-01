@@ -784,6 +784,9 @@ const server = net.createServer((socket) => {
     if (!authed) {
       if (parsed.type === "auth" && parsed.token === ipcToken) {
         authed = true;
+        if (activeSocket && activeSocket !== socket && !activeSocket.destroyed) {
+          activeSocket.destroy();
+        }
         activeSocket = socket;
         emit({ type: "response", command: "auth", success: true, data: { nodeVersion: process.version } });
       } else {
