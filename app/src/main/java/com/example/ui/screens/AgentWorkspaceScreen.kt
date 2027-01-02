@@ -1340,14 +1340,9 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>, defaultExpanded: Boolea
     val activeEntry = entries.lastOrNull { !it.isCompleted }
     val running = activeEntry != null
     val failed = entries.count { it.isError }
-    var choice by remember(entries.firstOrNull()?.id) { mutableStateOf(defaultExpanded) }
-    LaunchedEffect(defaultExpanded) {
-        choice = defaultExpanded
-    }
-    val expanded = choice
-    LaunchedEffect(running) {
-        if (!running && !defaultExpanded) choice = false
-    }
+    // Follows the run (open while working, closed after) until the user taps.
+    var choice by remember(entries.firstOrNull()?.id, defaultExpanded) { mutableStateOf<Boolean?>(null) }
+    val expanded = choice ?: (running || defaultExpanded)
     val liveSummary = activeEntry?.let { toolActionSummary(it.toolName.orEmpty(), it.toolArgsJson) }
 
     Column(Modifier.fillMaxWidth()) {
@@ -1367,7 +1362,11 @@ private fun ToolGroup(entries: List<ChatTimelineEntity>, defaultExpanded: Boolea
                 else AirIcon(Icons.Outlined.Layers, null, Modifier.size(16.dp), if (failed > 0) ext.statusDanger else ext.textSecondary)
                 Spacer(Modifier.width(8.dp))
                 AirText(
-                    text = if (running) liveSummary.orEmpty() else usedToolsLabel(entries.size),
+                    text = when {
+                        running -> liveSummary.orEmpty()
+                        failed > 0 -> "${usedToolsLabel(entries.size)} · $failed failed"
+                        else -> usedToolsLabel(entries.size)
+                    },
                     style = AgentWorkspaceTypography.bodySmall,
                     color = if (failed > 0) ext.statusDanger else ext.textSecondary,
                     modifier = Modifier.weight(1f)
@@ -1406,26 +1405,21 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
             .replace('_', ' ')
             .replaceFirstChar { it.uppercase() }
     }
-    val stateLabel = when {
-        !entry.isCompleted -> "Running"
-        entry.isError -> "Failed"
-        else -> "Completed"
-    }
     val summary = entry.toolArgsJson.orEmpty().trim()
-    val toolIcon = when (rawToolName.lowercase()) {
-        "read" -> Icons.Outlined.Code
-        "write", "edit" -> Icons.Outlined.Edit
-        "bash" -> Icons.Outlined.Terminal
-        "find", "grep", "ls" -> Icons.Outlined.Folder
-        else -> Icons.Outlined.Layers
+    // The file, command or pattern the call acted on, shown on the collapsed row.
+    val target = remember(summary) {
+        Regex(""""(?:path|file_path|filePath|command|pattern)"\s*:\s*"((?:\\.|[^"\\])*)"""")
+            .find(summary)?.groupValues?.get(1)?.replace("\\\"", "\"")
     }
-
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+                .semantics {
+                    stateDescription = (if (!entry.isCompleted) "Running, " else if (entry.isError) "Failed, " else "Completed, ") +
+                        if (expanded) "Expanded" else "Collapsed"
+                }
                 .clickable(role = Role.Button) { expanded = !expanded }
                 .heightIn(min = 48.dp)
                 .padding(horizontal = 8.dp)
@@ -1433,34 +1427,29 @@ private fun ToolExecutionRow(entry: ChatTimelineEntity) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (!entry.isCompleted) {
-                AirSpinner(Modifier.size(14.dp), ext.accentBlue)
+                AirSpinner(Modifier.size(8.dp), ext.accentBlue)
             } else {
-                AirIcon(
-                    imageVector = if (entry.isError) Icons.Rounded.ErrorOutline else toolIcon,
-                    contentDescription = null,
-                    tint = if (entry.isError) ext.statusDanger else ext.textSecondary,
-                    modifier = Modifier.size(16.dp)
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (entry.isError) ext.statusDanger else ext.statusSuccess)
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
             AirText(
-                text = toolLabel,
+                text = if (target == null) toolLabel else "$toolLabel  $target",
                 style = AgentWorkspaceTypography.bodySmall,
+                fontFamily = CodeFontFamily,
                 color = ext.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            Spacer(Modifier.width(8.dp))
-            AirText(
-                text = stateLabel,
-                style = AgentWorkspaceTypography.labelSmall,
-                color = when {
-                    !entry.isCompleted -> ext.accentBlue
-                    entry.isError -> ext.statusDanger
-                    else -> ext.textSecondary
-                }
-            )
+            if (entry.isError) {
+                Spacer(Modifier.width(8.dp))
+                AirText("Failed", style = AgentWorkspaceTypography.labelSmall, color = ext.statusDanger)
+            }
             Spacer(Modifier.width(4.dp))
             AirIcon(
                 imageVector = if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,

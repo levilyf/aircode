@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -285,7 +283,6 @@ internal fun MarketplaceProfileDialog(
  * Centered App-Store-style hero block: crisp icon, title, tappable publisher, single flat
  * dot-separated metadata row, subtle status cue, and one primary CTA button.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProfileHeroSection(
     title: String,
@@ -299,89 +296,49 @@ internal fun ProfileHeroSection(
     primaryAction: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalAirCodeColors.current
+    val meta = metadataItems.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .padding(top = 6.dp, bottom = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = 20.dp)
+            .padding(top = 8.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        MarketplaceAvatar(
-            title = title,
-            iconUrl = iconUrl,
-            isSkill = isSkill,
-            size = 76.dp,
-            cornerRadius = 20.dp
-        )
-        Spacer(Modifier.height(14.dp))
-        AirText(
-            text = title,
-            style = AirCodeType.title.copy(fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold),
-            color = colors.textPrimary,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (publisher.isNotBlank()) {
-            Spacer(Modifier.height(3.dp))
-            val pubModifier = if (onPublisherClick != null) {
-                Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button, onClick = onPublisherClick)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            } else {
-                Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-            }
-            Row(
-                modifier = pubModifier,
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            MarketplaceAvatar(title = title, iconUrl = iconUrl, isSkill = isSkill, size = 56.dp, cornerRadius = 14.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 AirText(
-                    text = publisher,
-                    style = AirCodeType.secondary.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
-                    color = if (onPublisherClick != null) colors.accentBlue else colors.textSecondary,
-                    maxLines = 1,
+                    text = title,
+                    style = AirCodeType.title.copy(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
+                    color = colors.textPrimary,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-        }
-        val cleanMeta = metadataItems.map { it.trim() }.filter { it.isNotEmpty() }
-        if (cleanMeta.isNotEmpty() || !statusLabel.isNullOrBlank()) {
-            Spacer(Modifier.height(8.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (!statusLabel.isNullOrBlank()) {
-                    BasicText(
-                        text = statusLabel,
-                        style = TextStyle(
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = statusColor ?: colors.textPrimary
-                        ),
-                        maxLines = 1
+                if (publisher.isNotBlank()) {
+                    AirText(
+                        text = publisher,
+                        style = AirCodeType.secondary,
+                        color = if (onPublisherClick != null) colors.accentBlue else colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (onPublisherClick != null) {
+                            Modifier.clickable(role = Role.Button, onClick = onPublisherClick).padding(vertical = 4.dp)
+                        } else Modifier
                     )
                 }
-                cleanMeta.forEach { item ->
-                    BasicText(
-                        text = item,
-                        style = TextStyle(
-                            fontSize = 12.5.sp,
-                            color = colors.textSecondary,
-                            textAlign = TextAlign.Center
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (!statusLabel.isNullOrBlank()) {
+                    AirText(statusLabel, style = AirCodeType.secondary, color = statusColor ?: colors.textPrimary)
+                }
+                if (meta.isNotEmpty()) {
+                    AirText(meta, style = AirCodeType.secondary, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
         if (primaryAction != null) {
-            Spacer(Modifier.height(16.dp))
-            primaryAction()
+            Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) { primaryAction() }
         }
     }
 }
@@ -493,20 +450,12 @@ internal fun ProfileFlatLinks(links: List<ProfileLink>, onOpen: (String) -> Unit
                     modifier = Modifier.size(18.dp),
                     colorFilter = ColorFilter.tint(colors.textSecondary)
                 )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    AirText(
-                        link.label,
-                        style = AirCodeType.rowTitle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
-                        color = colors.textPrimary
-                    )
-                    AirText(
-                        link.url.removePrefix("https://").removePrefix("http://"),
-                        style = AirCodeType.secondary,
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                AirText(
+                    link.label,
+                    style = AirCodeType.rowTitle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
                 Image(
                     painter = rememberVectorPainter(Icons.AutoMirrored.Outlined.OpenInNew),
                     contentDescription = "Open ${link.label}",
@@ -649,10 +598,6 @@ internal fun ProfileToolRow(
                     .padding(top = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                BasicText(
-                    text = "Agent tool: mcp_${serverSlug}_${tool.name}",
-                    style = TextStyle(fontFamily = CodeFontFamily, fontSize = 11.5.sp, color = colors.accentBlue)
-                )
                 if (params.isNotEmpty()) {
                     Column(
                         modifier = Modifier
@@ -711,114 +656,74 @@ internal fun ProfileToolRow(
 @Composable
 internal fun OpenSkillMarkdownViewer(markdown: String) {
     val colors = LocalAirCodeColors.current
-    var showRaw by remember(markdown) { mutableStateOf(false) }
     val bodyWithoutFrontmatter = remember(markdown) { stripYamlFrontmatter(markdown) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ProfileSectionHeading("SKILL.md", modifier = Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button) { showRaw = !showRaw }
-                    .padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                AirText(
-                    if (showRaw) "Formatted" else "Raw",
-                    style = AirCodeType.secondary.copy(fontWeight = FontWeight.Medium),
-                    color = colors.accentBlue
-                )
-            }
-        }
+        ProfileSectionHeading("SKILL.md")
 
-        if (showRaw) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.subtleSurface)
-                    .padding(14.dp)
-            ) {
-                BasicText(
-                    text = markdown,
-                    style = TextStyle(
-                        fontFamily = CodeFontFamily,
-                        fontSize = 12.sp,
-                        lineHeight = 19.sp,
-                        color = colors.textPrimary
-                    )
-                )
-            }
-        } else {
-            val lines = remember(bodyWithoutFrontmatter) { bodyWithoutFrontmatter.lines() }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                var inCodeFence = false
-                val fenceBuffer = StringBuilder()
+        val lines = remember(bodyWithoutFrontmatter) { bodyWithoutFrontmatter.lines() }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            var inCodeFence = false
+            val fenceBuffer = StringBuilder()
 
-                lines.forEach { rawLine ->
-                    if (rawLine.trimStart().startsWith("```")) {
-                        if (inCodeFence) {
-                            val snippet = fenceBuffer.toString().trimEnd()
-                            fenceBuffer.clear()
-                            inCodeFence = false
-                            if (snippet.isNotEmpty()) {
-                                ProfileCodeFence(snippet)
-                            }
-                        } else {
-                            inCodeFence = true
+            lines.forEach { rawLine ->
+                if (rawLine.trimStart().startsWith("```")) {
+                    if (inCodeFence) {
+                        val snippet = fenceBuffer.toString().trimEnd()
+                        fenceBuffer.clear()
+                        inCodeFence = false
+                        if (snippet.isNotEmpty()) {
+                            ProfileCodeFence(snippet)
                         }
-                    } else if (inCodeFence) {
-                        fenceBuffer.append(rawLine).append('\n')
                     } else {
-                        val trimmed = rawLine.trimEnd()
-                        when {
-                            trimmed.isBlank() -> Spacer(Modifier.height(4.dp))
-                            trimmed.startsWith("### ") -> AirText(
-                                trimmed.removePrefix("### "),
-                                style = AirCodeType.rowTitle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
-                                color = colors.textPrimary,
-                                modifier = Modifier.padding(top = 6.dp)
-                            )
-                            trimmed.startsWith("## ") -> AirText(
-                                trimmed.removePrefix("## "),
-                                style = AirCodeType.rowTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-                                color = colors.textPrimary,
-                                modifier = Modifier.padding(top = 10.dp)
-                            )
-                            trimmed.startsWith("# ") -> AirText(
-                                trimmed.removePrefix("# "),
-                                style = AirCodeType.title.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
-                                color = colors.textPrimary,
-                                modifier = Modifier.padding(top = 8.dp)
-                            )
-                            trimmed.startsWith("- ") || trimmed.startsWith("* ") -> Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                AirText("•", style = AirCodeType.body, color = colors.textSecondary)
-                                AirText(
-                                    trimmed.drop(2),
-                                    style = AirCodeType.body.copy(lineHeight = 22.sp),
-                                    color = colors.textPrimary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            else -> AirText(
-                                trimmed,
+                        inCodeFence = true
+                    }
+                } else if (inCodeFence) {
+                    fenceBuffer.append(rawLine).append('\n')
+                } else {
+                    val trimmed = rawLine.trimEnd()
+                    when {
+                        trimmed.isBlank() -> Spacer(Modifier.height(4.dp))
+                        trimmed.startsWith("### ") -> AirText(
+                            trimmed.removePrefix("### "),
+                            style = AirCodeType.rowTitle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
+                            color = colors.textPrimary,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                        trimmed.startsWith("## ") -> AirText(
+                            trimmed.removePrefix("## "),
+                            style = AirCodeType.rowTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                            color = colors.textPrimary,
+                            modifier = Modifier.padding(top = 10.dp)
+                        )
+                        trimmed.startsWith("# ") -> AirText(
+                            trimmed.removePrefix("# "),
+                            style = AirCodeType.title.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                            color = colors.textPrimary,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                        trimmed.startsWith("- ") || trimmed.startsWith("* ") -> Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AirText("•", style = AirCodeType.body, color = colors.textSecondary)
+                            AirText(
+                                trimmed.drop(2),
                                 style = AirCodeType.body.copy(lineHeight = 22.sp),
-                                color = colors.textSecondary
+                                color = colors.textPrimary,
+                                modifier = Modifier.weight(1f)
                             )
                         }
+                        else -> AirText(
+                            trimmed,
+                            style = AirCodeType.body.copy(lineHeight = 22.sp),
+                            color = colors.textSecondary
+                        )
                     }
                 }
+            }
 
-                if (inCodeFence && fenceBuffer.isNotEmpty()) {
-                    ProfileCodeFence(fenceBuffer.toString().trimEnd())
-                }
+            if (inCodeFence && fenceBuffer.isNotEmpty()) {
+                ProfileCodeFence(fenceBuffer.toString().trimEnd())
             }
         }
     }
