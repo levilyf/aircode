@@ -31,15 +31,24 @@ import {
   discoverOAuthServerInfo,
   startMcpSignIn,
 } from "@earendil-works/pi-mcp/oauth";
-import { McpOAuthCredentialStore } from "./node_modules/@earendil-works/pi-coding-agent/dist/extensions/mcp/oauth.js";
-import { McpServerConnection } from "./node_modules/@earendil-works/pi-coding-agent/dist/extensions/mcp/runtime.js";
-import { createMcpToolDefinition, createMcpToolRenderers } from "./node_modules/@earendil-works/pi-coding-agent/dist/extensions/mcp/tools.js";
 import {
   LIST_MCP_RESOURCES_TOOL,
   LIST_MCP_RESOURCE_TEMPLATES_TOOL,
+  McpOAuthCredentialStore,
+  McpServerConnection,
   READ_MCP_RESOURCE_TOOL,
   createMcpResourceToolDefinitions,
-} from "./node_modules/@earendil-works/pi-coding-agent/dist/extensions/mcp/resources.js";
+  createMcpToolDefinition,
+  createMcpToolRenderers,
+} from "./pi-internal-adapter.mjs";
+import {
+  createClientMetadataDocuments,
+  findOfficialProviderByUrl,
+  normalizeCimdBaseUrl,
+  selectOAuthStrategy,
+  validateTokenBrokerUrl,
+  wrapFetchForOfficialProvider,
+} from "./oauth-provider-registry.mjs";
 
 export const AIRCODE_OAUTH_REDIRECT_URI = "aircode://oauth/callback";
 const KEYSTORE_HEADER_MARKER = "__aircode_keystore_injected__";
@@ -408,13 +417,14 @@ function buildEntryConfig(server, secrets = {}) {
           ? { authServerMetadataUrl: String(server.oauth.authServerMetadataUrl).trim() }
           : {}),
         callbackUrl: AIRCODE_OAUTH_REDIRECT_URI,
-        clientName: "Air Code",
-        clientRegistration: server.oauth.clientId ? undefined : "dcr",
+        // Never set clientName inside oauth settings: Pi 1.12.0 disables CIMD when settings.clientName is set.
+        ...(!server.oauth.clientId
+          ? { clientRegistration: server.oauth.clientRegistration || "auto" }
+          : {}),
       }
     : {
         callbackUrl: AIRCODE_OAUTH_REDIRECT_URI,
-        clientName: "Air Code",
-        clientRegistration: "dcr",
+        clientRegistration: "auto",
       };
 
   return {
@@ -430,15 +440,27 @@ function buildEntryConfig(server, secrets = {}) {
   };
 }
 
-function buildOAuthSettings({ clientId, clientSecret, scope, authServerMetadataUrl } = {}) {
+function buildOAuthSettings({
+  clientId,
+  clientSecret,
+  scope,
+  authServerMetadataUrl,
+  clientRegistration,
+} = {}) {
+  const normalizedClientId = typeof clientId === "string" && clientId.trim() ? clientId.trim() : undefined;
+  const regMode = normalizedClientId
+    ? undefined
+    : (clientRegistration === "cimd" || clientRegistration === "dcr" || clientRegistration === "auto"
+      ? clientRegistration
+      : "auto");
   return {
-    ...(clientId ? { clientId: String(clientId).trim() } : {}),
+    ...(normalizedClientId ? { clientId: normalizedClientId } : {}),
     ...(clientSecret ? { clientSecret: String(clientSecret) } : {}),
     ...(scope ? { scope: String(scope).trim() } : {}),
     ...(authServerMetadataUrl ? { authServerMetadataUrl: String(authServerMetadataUrl).trim() } : {}),
     callbackUrl: AIRCODE_OAUTH_REDIRECT_URI,
-    clientName: "Air Code",
-    ...(clientId ? {} : { clientRegistration: "dcr" }),
+    // Omit clientName inside settings so Pi 1.12.0 can select CIMD automatically when available.
+    ...(regMode ? { clientRegistration: regMode } : {}),
   };
 }
 
@@ -493,7 +515,9 @@ export function parseOAuthCallbackUrl(rawUrl) {
   const matchesCallback =
     parsed.protocol === "aircode:" &&
     parsed.hostname === "oauth" &&
-    (parsed.pathname === "/callback" || parsed.pathname === "/callback/");
+    (parsed.pathname === "/callback" ||
+      parsed.pathname === "/callback/" ||
+      /^\/callback\/[A-Za-z0-9_-]{6,32}$/.test(parsed.pathname));
   if (!matchesCallback) {
     throw new Error(`Unexpected OAuth callback URI: ${parsed.origin || parsed.protocol}//${parsed.hostname}${parsed.pathname}`);
   }
@@ -520,12 +544,41 @@ export function createMcpBridge({
   onOAuthStatesChanged,
   onServerStatusChanged,
   fetchImpl = globalThis.fetch,
+  cimdBaseUrl,
+  tokenBrokerUrl,
 }) {
   const configPath = path.join(agentDir, "mcp-servers.json");
   const backend = createInMemoryOAuthBackend((states) => {
     onOAuthStatesChanged?.(states);
   });
   const credentialStore = new McpOAuthCredentialStore(backend, undefined);
+  let defaultCimdBaseUrl = normalizeCimdBaseUrl(cimdBaseUrl);
+  let defaultTokenBrokerUrl = validateTokenBrokerUrl(tokenBrokerUrl);
+
+  const resolveCimdDocuments = (overrideBaseUrl) => {
+    const base = overrideBaseUrl !== undefined
+      ? normalizeCimdBaseUrl(overrideBaseUrl)
+      : defaultCimdBaseUrl;
+    return createClientMetadataDocuments(base, [AIRCODE_OAUTH_REDIRECT_URI]);
+  };
+
+  const resolveTokenBrokerUrl = (overrideBrokerUrl) =>
+    overrideBrokerUrl !== undefined
+      ? validateTokenBrokerUrl(overrideBrokerUrl)
+      : defaultTokenBrokerUrl;
+
+  const configureOAuthRuntime = ({ cimdBaseUrl: nextCimd, tokenBrokerUrl: nextBroker } = {}) => {
+    if (nextCimd !== undefined) {
+      defaultCimdBaseUrl = normalizeCimdBaseUrl(nextCimd);
+    }
+    if (nextBroker !== undefined) {
+      defaultTokenBrokerUrl = validateTokenBrokerUrl(nextBroker);
+    }
+    return {
+      cimdBaseUrl: defaultCimdBaseUrl,
+      tokenBrokerUrlConfigured: Boolean(defaultTokenBrokerUrl),
+    };
+  };
 
   let currentPi = null;
   let sessionCwd = typeof getDefaultCwd === "function" ? getDefaultCwd() : process.cwd();
@@ -606,8 +659,14 @@ export function createMcpBridge({
         clientSecret: s?.oauthClientSecret,
         scope: server.oauth?.scope,
         authServerMetadataUrl: server.oauth?.authServerMetadataUrl,
+        clientRegistration: server.oauth?.clientRegistration,
       });
     };
+    const officialProvider = server.url ? findOfficialProviderByUrl(server.url) : null;
+    const providerAwareFetch = wrapFetchForOfficialProvider(guardedFetch, {
+      provider: officialProvider,
+      tokenBrokerUrl: resolveTokenBrokerUrl(),
+    });
     const connection = new McpServerConnection({
       entry,
       cwd,
@@ -627,7 +686,8 @@ export function createMcpBridge({
         settings: resolveOAuthSettings,
         redirectUrl: AIRCODE_OAUTH_REDIRECT_URI,
         clientName: "Air Code",
-        fetch: guardedFetch,
+        clientMetadataDocuments: resolveCimdDocuments(),
+        fetch: providerAwareFetch,
         onChallenge: (challenge) => {
           connection.challenge = challenge;
         },
@@ -648,6 +708,12 @@ export function createMcpBridge({
         ? classifyLegacySseError(server, connection.error)
         : undefined);
 
+    const tools = (connection?.tools || []).map((t) => ({
+      name: t.name,
+      description: t.description || "",
+      inputSchema: t.inputSchema && typeof t.inputSchema === "object" ? t.inputSchema : { type: "object", properties: {} },
+    }));
+
     return {
       id: server.id,
       name: server.name,
@@ -659,7 +725,8 @@ export function createMcpBridge({
       state: server.enabled === false ? "disabled" : (connection?.state || "connecting"),
       error: connection?.error ? redactSecrets(connection.error, secrets) : null,
       legacySseWarning: legacyWarning || null,
-      toolCount: connection?.tools?.length ?? 0,
+      toolCount: tools.length,
+      tools,
       hasResources: Boolean(connection?.hasResources),
       usesOAuth: Boolean(connection?.oauthUrl),
       hasStoredTokens: Boolean(storedTokens?.access_token),
@@ -1096,6 +1163,36 @@ export function createMcpBridge({
     };
 
     const inlineSecrets = secrets && typeof secrets === "object" ? secrets : getServerSecrets(normalizedServer.id);
+    const activeMatch = managedServers.find(
+      (r) =>
+        isEnabled(r) &&
+        r.connection?.state === "connected" &&
+        r.server.id === normalizedServer.id &&
+        (effectiveTransport === "STDIO" || r.server.url === normalizedServer.url)
+    );
+    if (activeMatch && (!secrets || hashSecrets(secrets) === activeMatch.secretHash)) {
+      const liveTools = (activeMatch.connection.tools || []).map((t) => ({
+        name: t.name,
+        description: t.description || "",
+        inputSchema: t.inputSchema && typeof t.inputSchema === "object" ? t.inputSchema : { type: "object", properties: {} },
+      }));
+      return {
+        serverId: normalizedServer.id,
+        slug: normalizedServer.slug,
+        name: normalizedServer.name,
+        transport: rawTransport,
+        effectiveTransport,
+        upgradedFromSse,
+        state: "connected",
+        requiresAuth: false,
+        authChallenge: null,
+        hasResources: Boolean(activeMatch.connection.hasResources),
+        tools: liveTools,
+        error: null,
+        legacySseWarning: null,
+      };
+    }
+
     const entry = {
       name: normalizedServer.slug,
       config: buildEntryConfig(normalizedServer, inlineSecrets),
@@ -1169,10 +1266,26 @@ export function createMcpBridge({
     throw new Error(`No MCP server found for id "${serverId}".`);
   }
 
-  async function preflightOAuth({ serverId, serverName, serverUrl, clientId, scope, authServerMetadataUrl } = {}) {
+  async function preflightOAuth({
+    serverId,
+    serverName,
+    serverUrl,
+    clientId,
+    scope,
+    authServerMetadataUrl,
+    cimdBaseUrl: overrideCimdBaseUrl,
+    tokenBrokerUrl: overrideBrokerUrl,
+  } = {}) {
     const validatedUrl = validateMcpRemoteUrl(serverUrl, { requireHttps: true, allowLoopbackHttp: true });
     const slug = canonicalServerName(serverName || serverId);
-    const guardedFetch = createGuardedFetch({ baseFetch: fetchImpl });
+    const officialProvider = findOfficialProviderByUrl(validatedUrl);
+    const effectiveBrokerUrl = resolveTokenBrokerUrl(overrideBrokerUrl);
+    const cimdDocuments = resolveCimdDocuments(overrideCimdBaseUrl);
+    const baseGuardedFetch = createGuardedFetch({ baseFetch: fetchImpl });
+    const guardedFetch = wrapFetchForOfficialProvider(baseGuardedFetch, {
+      provider: officialProvider,
+      tokenBrokerUrl: effectiveBrokerUrl,
+    });
     const store = credentialStore.forServer(slug, validatedUrl);
     const stored = store.load();
     const active = managedServers.find((r) => r.server.id === serverId || r.entry.name === slug);
@@ -1187,20 +1300,42 @@ export function createMcpBridge({
     const supportsOAuth = Boolean(asMeta?.authorization_endpoint && asMeta?.token_endpoint);
     const supportsPkce = !asMeta?.code_challenge_methods_supported || asMeta.code_challenge_methods_supported.includes("S256");
     const supportsDcr = Boolean(asMeta?.registration_endpoint);
+    const supportsCimd = Boolean(asMeta?.client_id_metadata_document_supported);
     const supportsRevocation = Boolean(asMeta?.revocation_endpoint);
     const resolvedClientId = (clientId && String(clientId).trim()) || stored?.clientInformation?.client_id || null;
+    const strategy = selectOAuthStrategy({
+      discoveryInfo: info,
+      providerConfig: officialProvider,
+      clientId: resolvedClientId,
+      cimdDocuments,
+      tokenBrokerUrl: effectiveBrokerUrl,
+    });
 
     return {
       serverId: serverId || slug,
       serverName: slug,
       serverUrl: validatedUrl,
+      providerId: officialProvider?.providerId || null,
+      verifiedOfficial: Boolean(officialProvider?.verified),
       authorizationServerUrl: info.authorizationServerUrl || null,
+      issuer: asMeta?.issuer || info.authorizationServerUrl || null,
+      authorizationEndpoint: asMeta?.authorization_endpoint || null,
+      tokenEndpoint: asMeta?.token_endpoint || null,
+      registrationEndpoint: asMeta?.registration_endpoint || null,
+      tokenEndpointAuthMethodsSupported: asMeta?.token_endpoint_auth_methods_supported || [],
       supportsOAuth,
       supportsPkce,
       supportsDcr,
+      supportsCimd,
+      cimdConfigured: Boolean(cimdDocuments),
       supportsRevocation,
-      requiresManualClientId: supportsOAuth && !supportsDcr && !resolvedClientId,
-      scopesSupported: asMeta?.scopes_supported || info.resourceMetadata?.scopes_supported || [],
+      selectedStrategy: strategy.selectedStrategy,
+      registrationRequirement: officialProvider?.registrationRequirement || (supportsDcr ? "NONE_DCR" : supportsCimd ? "CIMD" : "MANUAL_CLIENT_ID"),
+      connectReady: strategy.connectReady,
+      needsBroker: strategy.needsBroker,
+      strategyReason: strategy.reason,
+      requiresManualClientId: supportsOAuth && !strategy.connectReady && !resolvedClientId,
+      scopesSupported: asMeta?.scopes_supported || info.resourceMetadata?.scopes_supported || officialProvider?.supportedScopes || [],
       hasStoredTokens: Boolean(stored?.tokens?.access_token),
       hasRefreshToken: Boolean(stored?.tokens?.refresh_token),
       tokenExpiresAt: stored?.tokensExpireAt ?? null,
@@ -1208,16 +1343,69 @@ export function createMcpBridge({
     };
   }
 
-  async function startOAuth({ serverId, serverName, serverUrl, clientId, clientSecret, scope, authServerMetadataUrl } = {}) {
+  async function startOAuth({
+    serverId,
+    serverName,
+    serverUrl,
+    clientId,
+    clientSecret,
+    scope,
+    authServerMetadataUrl,
+    clientRegistration,
+    cimdBaseUrl: overrideCimdBaseUrl,
+    tokenBrokerUrl: overrideBrokerUrl,
+  } = {}) {
     const validatedUrl = validateMcpRemoteUrl(serverUrl, { requireHttps: true, allowLoopbackHttp: true });
     const slug = canonicalServerName(serverName || serverId);
+    const officialProvider = findOfficialProviderByUrl(validatedUrl);
+    const effectiveBrokerUrl = resolveTokenBrokerUrl(overrideBrokerUrl);
+    const cimdDocuments = resolveCimdDocuments(overrideCimdBaseUrl);
     const store = credentialStore.forServer(slug, validatedUrl);
-    const guardedFetch = createGuardedFetch({
+    const stored = store.load();
+    const baseGuardedFetch = createGuardedFetch({
       baseFetch: fetchImpl,
       getSecretBundle: () => ({ clientSecret }),
     });
+    const guardedFetch = wrapFetchForOfficialProvider(baseGuardedFetch, {
+      provider: officialProvider,
+      tokenBrokerUrl: effectiveBrokerUrl,
+    });
     const active = managedServers.find((r) => r.server.id === serverId || r.entry.name === slug);
-    const settings = buildOAuthSettings({ clientId, clientSecret, scope, authServerMetadataUrl });
+
+    const normalizedClientId = (clientId && String(clientId).trim()) || stored?.clientInformation?.client_id || undefined;
+    const preflightStrategy = selectOAuthStrategy({
+      discoveryInfo: undefined,
+      providerConfig: officialProvider,
+      clientId: normalizedClientId,
+      cimdDocuments,
+      tokenBrokerUrl: effectiveBrokerUrl,
+    });
+
+    if (officialProvider?.authStrategy === "PRE_REGISTERED" && !normalizedClientId) {
+      throw new Error(
+        `[NEEDS_PRE_REGISTERED_CLIENT] ${officialProvider.displayName} does not support automatic DCR or CIMD. ` +
+        `Configure ${officialProvider.clientIdConfigKey || "Air Code's OAuth client ID"} to enable browser sign-in.`
+      );
+    }
+    if (
+      officialProvider?.requiresClientSecret &&
+      !clientSecret &&
+      !effectiveBrokerUrl
+    ) {
+      throw new Error(
+        `[NEEDS_TOKEN_BROKER] ${officialProvider.displayName} requires confidential token exchange. ` +
+        "Configure AIRCODE_OAUTH_BROKER_URL so client secrets never reside in the Android app."
+      );
+    }
+
+    const effectiveScope = scope || (officialProvider?.supportedScopes?.length ? officialProvider.supportedScopes.join(" ") : undefined);
+    const settings = buildOAuthSettings({
+      clientId: normalizedClientId,
+      clientSecret,
+      scope: effectiveScope,
+      authServerMetadataUrl,
+      clientRegistration: clientRegistration || preflightStrategy.clientRegistration,
+    });
 
     let result;
     try {
@@ -1229,13 +1417,14 @@ export function createMcpBridge({
         challenge: active?.connection?.challenge,
         fetch: guardedFetch,
         clientName: "Air Code",
+        clientMetadataDocuments: cimdDocuments,
       });
     } catch (err) {
       const msg = redactSecrets(err?.message || String(err), { clientSecret });
       if (/does not support dynamic client registration/i.test(msg)) {
         throw new Error(
-          "[NEEDS_CLIENT_ID] This OAuth server does not support automatic Dynamic Client Registration (DCR). " +
-          "Enter a pre-registered OAuth Client ID (or CIMD https:// URL) to connect."
+          "[NEEDS_CLIENT_ID] This OAuth server does not support automatic Dynamic Client Registration (DCR) or usable CIMD. " +
+          "Configure a pre-registered OAuth Client ID (or AIRCODE_CIMD_BASE_URL) to connect."
         );
       }
       throw new Error(msg);
@@ -1253,10 +1442,13 @@ export function createMcpBridge({
         serverId: serverId || slug,
         serverName: slug,
         serverUrl: validatedUrl,
+        providerId: officialProvider?.providerId || null,
+        verifiedOfficial: Boolean(officialProvider?.verified),
+        selectedStrategy: preflightStrategy.selectedStrategy,
         hasRefreshToken: Boolean(after?.tokens?.refresh_token),
         expiresAt: after?.tokensExpireAt ?? null,
-        scope: after?.tokens?.scope ?? scope ?? null,
-        clientId: clientId || after?.clientInformation?.client_id || null,
+        scope: after?.tokens?.scope ?? effectiveScope ?? null,
+        clientId: normalizedClientId || after?.clientInformation?.client_id || null,
       };
     }
 
@@ -1265,10 +1457,15 @@ export function createMcpBridge({
       serverId: serverId || slug,
       serverName: slug,
       serverUrl: validatedUrl,
+      providerId: officialProvider?.providerId || null,
+      verifiedOfficial: Boolean(officialProvider?.verified),
+      selectedStrategy: result.redirectUrl !== AIRCODE_OAUTH_REDIRECT_URI
+        ? "CIMD"
+        : (normalizedClientId ? "PRE_REGISTERED" : "DCR"),
       authorizationUrl: result.authorizationUrl,
       redirectUrl: result.redirectUrl,
       state: result.state,
-      scope: result.scope ?? scope ?? null,
+      scope: result.scope ?? effectiveScope ?? null,
     };
   }
 
@@ -1280,6 +1477,9 @@ export function createMcpBridge({
     clientSecret,
     scope,
     authServerMetadataUrl,
+    clientRegistration,
+    cimdBaseUrl: overrideCimdBaseUrl,
+    tokenBrokerUrl: overrideBrokerUrl,
     callbackUrl,
     code,
     state,
@@ -1290,6 +1490,9 @@ export function createMcpBridge({
   } = {}) {
     const validatedUrl = validateMcpRemoteUrl(serverUrl, { requireHttps: true, allowLoopbackHttp: true });
     const slug = canonicalServerName(serverName || serverId);
+    const officialProvider = findOfficialProviderByUrl(validatedUrl);
+    const effectiveBrokerUrl = resolveTokenBrokerUrl(overrideBrokerUrl);
+    const cimdDocuments = resolveCimdDocuments(overrideCimdBaseUrl);
     const parsedResponse = callbackUrl ? parseOAuthCallbackUrl(callbackUrl) : { code, state, iss };
     if (!parsedResponse.code || !parsedResponse.state) {
       throw new Error("OAuth response is missing authorization code or state.");
@@ -1299,12 +1502,23 @@ export function createMcpBridge({
     }
 
     const store = credentialStore.forServer(slug, validatedUrl);
-    const guardedFetch = createGuardedFetch({
+    const baseGuardedFetch = createGuardedFetch({
       baseFetch: fetchImpl,
       getSecretBundle: () => ({ clientSecret }),
     });
+    const guardedFetch = wrapFetchForOfficialProvider(baseGuardedFetch, {
+      provider: officialProvider,
+      tokenBrokerUrl: effectiveBrokerUrl,
+    });
     const active = managedServers.find((r) => r.server.id === serverId || r.entry.name === slug);
-    const settings = buildOAuthSettings({ clientId, clientSecret, scope, authServerMetadataUrl });
+    const effectiveScope = scope || (officialProvider?.supportedScopes?.length ? officialProvider.supportedScopes.join(" ") : undefined);
+    const settings = buildOAuthSettings({
+      clientId,
+      clientSecret,
+      scope: effectiveScope,
+      authServerMetadataUrl,
+      clientRegistration,
+    });
 
     try {
       await completeMcpSignIn({
@@ -1317,7 +1531,7 @@ export function createMcpBridge({
           authorizationUrl: "",
           redirectUrl: expectedRedirectUrl || AIRCODE_OAUTH_REDIRECT_URI,
           state: expectedState || parsedResponse.state,
-          ...(expectedScope || scope ? { scope: expectedScope || scope } : {}),
+          ...(expectedScope || effectiveScope ? { scope: expectedScope || effectiveScope } : {}),
         },
         response: {
           code: parsedResponse.code,
@@ -1326,6 +1540,7 @@ export function createMcpBridge({
         },
         fetch: guardedFetch,
         clientName: "Air Code",
+        clientMetadataDocuments: cimdDocuments,
       });
     } catch (err) {
       if (err instanceof McpSignInCancelledError) {
@@ -1346,9 +1561,11 @@ export function createMcpBridge({
       serverId: serverId || slug,
       serverName: slug,
       serverUrl: validatedUrl,
+      providerId: officialProvider?.providerId || null,
+      verifiedOfficial: Boolean(officialProvider?.verified),
       hasRefreshToken: Boolean(after?.tokens?.refresh_token),
       expiresAt: after?.tokensExpireAt ?? null,
-      scope: after?.tokens?.scope ?? expectedScope ?? scope ?? null,
+      scope: after?.tokens?.scope ?? expectedScope ?? effectiveScope ?? null,
       clientId: clientId || after?.clientInformation?.client_id || null,
     };
   }
@@ -1436,6 +1653,7 @@ export function createMcpBridge({
     startOAuth,
     completeOAuth,
     logoutOAuth,
+    configureOAuthRuntime,
     getStatusSnapshot: () => managedServers.map(serializeServerStatus),
     getDiagnosticsReport: () => ({
       diagnostics: [...configDiagnostics],

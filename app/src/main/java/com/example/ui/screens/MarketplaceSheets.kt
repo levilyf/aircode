@@ -95,7 +95,6 @@ import com.example.launchOAuthCustomTab
 import com.example.marketplace.MCP_OAUTH_REDIRECT_URI
 import com.example.marketplace.McpConnectionStatus
 import com.example.marketplace.McpJsonConfigParser
-import com.example.marketplace.McpOAuthClient
 import com.example.marketplace.McpOAuthMetadata
 import com.example.marketplace.McpOAuthNotRequiredException
 import com.example.marketplace.McpOAuthUiState
@@ -220,6 +219,14 @@ internal fun McpServerDetailSheet(
     onSubmitOAuthRedirect: (String) -> Unit = {},
     onClearOAuthState: () -> Unit = {},
     onLogoutOAuth: (String) -> Unit = {},
+    onPreflightOAuth: suspend (
+        serverId: String?,
+        serverName: String?,
+        serverUrl: String,
+        clientId: String?,
+        scope: String?,
+        authServerMetadataUrl: String?
+    ) -> Result<McpOAuthMetadata> = { _, _, _, _, _, _ -> Result.failure(IllegalStateException("OAuth preflight unavailable")) },
     onDismiss: () -> Unit,
     onSaveAndTest: (
         url: String,
@@ -251,8 +258,6 @@ internal fun McpServerDetailSheet(
     var oauthUrlError by remember(server.id) { mutableStateOf<String?>(null) }
     var oauthPreflight by remember(server.id) { mutableStateOf<OAuthPreflightState>(OAuthPreflightState.Idle) }
 
-    val oauthProbeClient = remember(server.id) { McpOAuthClient() }
-
     val serverOAuthState = remember(oauthState, server.id) {
         when (oauthState) {
             is McpOAuthUiState.Discovering -> if (oauthState.targetKey == server.id) oauthState else McpOAuthUiState.Idle
@@ -276,7 +281,14 @@ internal fun McpServerDetailSheet(
     LaunchedEffect(server.id, url, transport) {
         if (transport != McpTransport.STDIO && url.startsWith("https://", ignoreCase = true)) {
             oauthPreflight = OAuthPreflightState.Checking
-            val outcome = oauthProbeClient.discoverOAuth(url)
+            val outcome = onPreflightOAuth(
+                server.id,
+                server.name,
+                url,
+                customClientId.trim().takeIf { it.isNotEmpty() },
+                customScope.trim().takeIf { it.isNotEmpty() },
+                server.oauthAuthServerMetadataUrl
+            )
             val resolved = outcome.fold(
                 onSuccess = { meta ->
                     if (meta.supportsAutoRegistration) {
@@ -834,6 +846,14 @@ internal fun RemoteMcpPreviewSheet(
     ) -> Unit = { _, _, _, _, _, _, _ -> },
     onSubmitOAuthRedirect: (String) -> Unit = {},
     onClearOAuthState: () -> Unit = {},
+    onPreflightOAuth: suspend (
+        serverId: String?,
+        serverName: String?,
+        serverUrl: String,
+        clientId: String?,
+        scope: String?,
+        authServerMetadataUrl: String?
+    ) -> Result<McpOAuthMetadata> = { _, _, _, _, _, _ -> Result.failure(IllegalStateException("OAuth preflight unavailable")) },
     onDismiss: () -> Unit,
     onInstall: (listing: RemoteMcpListing, headerName: String, headerValue: String, trusted: Boolean) -> Unit
 ) {
@@ -862,11 +882,17 @@ internal fun RemoteMcpPreviewSheet(
 
     var showOptionalCredentialForOpenServer by remember(listing.id) { mutableStateOf(false) }
 
-    val oauthProbeClient = remember(listing.id) { McpOAuthClient() }
     LaunchedEffect(listing.id) {
         if (listing.endpoint.startsWith("https://", ignoreCase = true)) {
             oauthPreflight = OAuthPreflightState.Checking
-            val outcome = oauthProbeClient.discoverOAuth(listing.endpoint)
+            val outcome = onPreflightOAuth(
+                null,
+                listing.name,
+                listing.endpoint,
+                null,
+                null,
+                null
+            )
             val resolved = outcome.fold(
                 onSuccess = { meta ->
                     if (meta.supportsAutoRegistration) {

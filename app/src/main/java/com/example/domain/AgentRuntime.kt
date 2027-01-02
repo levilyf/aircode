@@ -49,7 +49,9 @@ interface AgentRuntime {
         serverUrl: String,
         clientId: String? = null,
         scope: String? = null,
-        authServerMetadataUrl: String? = null
+        authServerMetadataUrl: String? = null,
+        cimdBaseUrl: String? = null,
+        tokenBrokerUrl: String? = null
     ): Result<JsonObject> =
         Result.failure(UnsupportedOperationException("MCP OAuth preflight is not supported by this runtime"))
     suspend fun mcpOAuthStart(
@@ -59,7 +61,10 @@ interface AgentRuntime {
         clientId: String? = null,
         clientSecret: String? = null,
         scope: String? = null,
-        authServerMetadataUrl: String? = null
+        authServerMetadataUrl: String? = null,
+        clientRegistration: String? = null,
+        cimdBaseUrl: String? = null,
+        tokenBrokerUrl: String? = null
     ): Result<JsonObject> =
         Result.failure(UnsupportedOperationException("MCP OAuth sign-in is not supported by this runtime"))
     suspend fun mcpOAuthComplete(payload: JsonObject): Result<JsonObject> =

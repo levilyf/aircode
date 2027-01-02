@@ -52,8 +52,7 @@ data class McpOAuthMetadata(
         get() = !registrationEndpoint.isNullOrBlank()
 
     val supportsCimd: Boolean
-        get() = clientIdMetadataDocumentSupported &&
-            (tokenEndpointAuthMethodsSupported.isEmpty() || "none" in tokenEndpointAuthMethodsSupported)
+        get() = clientIdMetadataDocumentSupported
 
     val supportsDeviceCode: Boolean
         get() = !deviceAuthorizationEndpoint.isNullOrBlank() &&
@@ -1150,14 +1149,27 @@ class McpOAuthClient(
         fun isOAuthCallbackUri(uriString: String?): Boolean {
             if (uriString.isNullOrBlank()) return false
             val trimmed = uriString.trim()
-            val lower = trimmed.lowercase()
-            if (lower.startsWith("$MCP_OAUTH_REDIRECT_SCHEME://$MCP_OAUTH_REDIRECT_HOST$MCP_OAUTH_REDIRECT_PATH")) {
-                return true
+            val schemeEnd = trimmed.indexOf("://")
+            if (schemeEnd > 0) {
+                val scheme = trimmed.substring(0, schemeEnd).lowercase()
+                if (scheme == MCP_OAUTH_REDIRECT_SCHEME) {
+                    val rest = trimmed.substring(schemeEnd + 3)
+                    val pathPart = rest.substringBefore('?').substringBefore('#')
+                    val host = pathPart.substringBefore('/').lowercase()
+                    val path = if (pathPart.contains('/')) "/" + pathPart.substringAfter('/') else ""
+                    return host == MCP_OAUTH_REDIRECT_HOST && (
+                        path == MCP_OAUTH_REDIRECT_PATH ||
+                            path == "$MCP_OAUTH_REDIRECT_PATH/" ||
+                            SERVER_SPECIFIC_CALLBACK_REGEX.matches(path)
+                        )
+                }
             }
             val parsed = trimmed.toHttpUrlOrNull() ?: return false
             val isLoopbackHost = parsed.host == "127.0.0.1" || parsed.host.equals("localhost", ignoreCase = true)
             return parsed.scheme == "http" && isLoopbackHost && parsed.encodedPath.endsWith("/callback")
         }
+
+        private val SERVER_SPECIFIC_CALLBACK_REGEX = Regex("""^/callback/[A-Za-z0-9_-]{6,32}$""")
 
         private val sharedOAuthClient: OkHttpClient by lazy {
             OkHttpClient.Builder()

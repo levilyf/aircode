@@ -6,6 +6,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.security.MessageDigest
 import java.time.Duration
+import java.util.Properties
 import java.util.zip.ZipInputStream
 
 plugins {
@@ -37,6 +38,21 @@ android {
         arguments("-DANDROID_STL=c++_shared")
       }
     }
+
+    val dotEnv = Properties().apply {
+      val envFile = rootProject.file(".env")
+      if (envFile.isFile) envFile.inputStream().use(::load)
+    }
+    fun publicOAuthConfig(key: String): String {
+      val raw = (dotEnv.getProperty(key) ?: System.getenv(key) ?: "").trim().trim('"')
+      val escaped = raw.replace("\\", "\\\\").replace("\"", "\\\"")
+      return "\"$escaped\""
+    }
+    buildConfigField("String", "AIRCODE_GITHUB_OAUTH_CLIENT_ID", publicOAuthConfig("AIRCODE_GITHUB_OAUTH_CLIENT_ID"))
+    buildConfigField("String", "AIRCODE_SLACK_OAUTH_CLIENT_ID", publicOAuthConfig("AIRCODE_SLACK_OAUTH_CLIENT_ID"))
+    buildConfigField("String", "AIRCODE_GOOGLE_OAUTH_CLIENT_ID", publicOAuthConfig("AIRCODE_GOOGLE_OAUTH_CLIENT_ID"))
+    buildConfigField("String", "AIRCODE_CIMD_BASE_URL", publicOAuthConfig("AIRCODE_CIMD_BASE_URL"))
+    buildConfigField("String", "AIRCODE_OAUTH_BROKER_URL", publicOAuthConfig("AIRCODE_OAUTH_BROKER_URL"))
   }
 
   splits {
@@ -125,6 +141,11 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("AIRCODE_GITHUB_OAUTH_CLIENT_ID")
+  ignoreList.add("AIRCODE_SLACK_OAUTH_CLIENT_ID")
+  ignoreList.add("AIRCODE_GOOGLE_OAUTH_CLIENT_ID")
+  ignoreList.add("AIRCODE_CIMD_BASE_URL")
+  ignoreList.add("AIRCODE_OAUTH_BROKER_URL")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }

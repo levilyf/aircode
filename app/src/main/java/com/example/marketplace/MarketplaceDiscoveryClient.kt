@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -21,6 +22,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.ln
 import kotlin.math.min
 
+@Serializable
 data class RemoteMcpListing(
     val id: String,
     val name: String,
@@ -301,10 +303,15 @@ class MarketplaceDiscoveryClient(
         repoUrl: String,
         endpoint: String
     ): Boolean {
+        // 1. Explicit allowlist in OfficialMcpRegistry always wins.
+        if (OfficialMcpRegistry.verifyOfficialEndpoint(endpoint).verified) {
+            return true
+        }
+        // 2. Otherwise require strict HTTPS reverse-DNS domain ownership matching the exact endpoint host
+        //    (e.g. com.stripe/mcp -> https://mcp.stripe.com). Never trust display name, logo, or repo alone.
         val idLower = rawName.trim().lowercase(Locale.US)
         val titleLower = title.trim().lowercase(Locale.US)
         val descLower = description.trim().lowercase(Locale.US)
-
         if (BLOCKED_WRAPPER_PREFIXES.any { idLower.startsWith(it) }) return false
         if (
             titleLower.contains("unofficial") ||
@@ -318,35 +325,19 @@ class MarketplaceDiscoveryClient(
         ) {
             return false
         }
-
-        val endpointHost = endpoint.substringAfter("://", "").substringBefore('/').substringBefore(':').lowercase(Locale.US)
-        val repoOwner = extractGithubOwner(repoUrl)?.lowercase(Locale.US)
         val tail = idLower.substringAfterLast('/')
         if (tail.endsWith("-fork") || tail.endsWith("-unofficial") || tail.endsWith("-proxy")) return false
 
-        // 1. GitHub-namespace servers: owner in io.github.<owner>/ must match github.com/<owner>/ repo
-        //    and cannot be a third-party proxy on workers.dev / apify.
-        if (idLower.startsWith("io.github.")) {
-            val owner = idLower.removePrefix("io.github.").substringBefore('/').trim()
-            if (owner.isBlank()) return false
-            if (endpointHost.endsWith(".workers.dev") || endpointHost.contains("apify")) return false
-            val matchesRepo = repoOwner != null && repoOwner == owner
-            val matchesEndpoint = endpointHost.contains(owner)
-            return matchesRepo || matchesEndpoint
-        }
-
-        // 2. Reverse-DNS domain-verified namespaces: <tld>.<vendor>[.sub]/...
+        val parsedEndpoint = okhttp3.HttpUrl.Companion.run { endpoint.trim().toHttpUrlOrNull() } ?: return false
+        if (!parsedEndpoint.isHttps) return false
+        val endpointHost = parsedEndpoint.host.lowercase(Locale.US)
         val namespace = idLower.substringBefore('/', missingDelimiterValue = "")
         val parts = namespace.split('.').filter { it.isNotBlank() }
         if (parts.size >= 2 && parts[0] in OFFICIAL_TLDS) {
             val vendor = parts[1]
             if (vendor.length < 2) return false
-            // Confirm the endpoint host or repository actually belongs to this vendor (blocks spoofed/wrapper domains).
-            val hostMatchesVendor = endpointHost == "$vendor.${parts[0]}" ||
-                endpointHost.endsWith(".$vendor.${parts[0]}") ||
-                endpointHost.split('.').any { it == vendor }
-            val repoMatchesVendor = repoOwner != null && repoOwner == vendor
-            return hostMatchesVendor || repoMatchesVendor
+            val expectedDomain = "$vendor.${parts[0]}"
+            return endpointHost == expectedDomain || endpointHost.endsWith(".$expectedDomain")
         }
         return false
     }

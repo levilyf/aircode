@@ -39,7 +39,7 @@
                 <data
                     android:scheme="aircode"
                     android:host="oauth"
-                    android:path="/callback" />
+                    android:pathPrefix="/callback" />
             </intent-filter>
         </activity>
 

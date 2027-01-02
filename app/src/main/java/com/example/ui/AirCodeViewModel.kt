@@ -18,9 +18,15 @@ import com.example.marketplace.MCP_OAUTH_REDIRECT_URI
 import com.example.marketplace.MarketplaceCategory
 import com.example.marketplace.McpOAuthClient
 import com.example.marketplace.McpOAuthClientIdRequiredException
+import com.example.marketplace.McpOAuthMetadata
+import com.example.marketplace.McpOAuthNotRequiredException
 import com.example.marketplace.McpOAuthUiState
+import com.example.marketplace.McpOAuthUnsupportedException
 import com.example.marketplace.McpServerConfig
 import com.example.marketplace.McpTransport
+import com.example.marketplace.PendingPiOAuthSession
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -113,23 +119,10 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     private val _pendingSkillUpdate = MutableStateFlow<SkillUpdatePreview?>(null)
     val pendingSkillUpdate: StateFlow<SkillUpdatePreview?> = _pendingSkillUpdate.asStateFlow()
 
-    private data class PendingPiOAuthSession(
-        val targetKey: String,
-        val serverId: String?,
-        val serverName: String,
-        val serverUrl: String,
-        val clientId: String?,
-        val clientSecret: String?,
-        val scope: String?,
-        val authServerMetadataUrl: String?,
-        val expectedState: String,
-        val expectedScope: String?,
-        val expectedRedirectUrl: String,
-        val listing: RemoteMcpListing?
-    )
-
-    private var pendingOAuthSession: PendingPiOAuthSession? = null
-    private var activeOAuthJob: Job? = null
+    private val pendingOAuthSessions = mutableMapOf<String, PendingPiOAuthSession>()
+    private val activeOAuthJobs = mutableMapOf<String, Job>()
+    private val _mcpOAuthStatesByTarget = MutableStateFlow<Map<String, McpOAuthUiState>>(emptyMap())
+    val mcpOAuthStatesByTarget: StateFlow<Map<String, McpOAuthUiState>> = _mcpOAuthStatesByTarget.asStateFlow()
     private val _mcpOAuthState = MutableStateFlow<McpOAuthUiState>(McpOAuthUiState.Idle)
     val mcpOAuthState: StateFlow<McpOAuthUiState> = _mcpOAuthState.asStateFlow()
 
@@ -1283,21 +1276,148 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun cancelActiveOAuthJob() {
-        activeOAuthJob?.cancel()
-        activeOAuthJob = null
+    private fun updateOAuthUiState(targetKey: String, state: McpOAuthUiState) {
+        val next = _mcpOAuthStatesByTarget.value.toMutableMap()
+        if (state is McpOAuthUiState.Idle) {
+            next.remove(targetKey)
+        } else {
+            next[targetKey] = state
+        }
+        _mcpOAuthStatesByTarget.value = next
+        _mcpOAuthState.value = if (state is McpOAuthUiState.Idle) {
+            next.values.lastOrNull() ?: McpOAuthUiState.Idle
+        } else {
+            state
+        }
+    }
+
+    private fun cancelActiveOAuthJob(targetKey: String? = null) {
+        if (targetKey == null) {
+            activeOAuthJobs.values.forEach { it.cancel() }
+            activeOAuthJobs.clear()
+        } else {
+            activeOAuthJobs.remove(targetKey)?.cancel()
+        }
     }
 
     override fun onCleared() {
         cancelActiveOAuthJob()
-        pendingOAuthSession = null
+        // Intentionally preserve Keystore-persisted pendingOAuthSessions so callbacks survive process recreation.
         super.onCleared()
     }
 
-    fun clearMcpOAuthState() {
-        cancelActiveOAuthJob()
-        pendingOAuthSession = null
-        _mcpOAuthState.value = McpOAuthUiState.Idle
+    fun clearMcpOAuthState(targetKey: String? = null) {
+        cancelActiveOAuthJob(targetKey)
+        if (targetKey == null) {
+            pendingOAuthSessions.clear()
+            viewModelScope.launch { marketplaceRepo.clearPendingPiOAuthSession(state = null) }
+            _mcpOAuthStatesByTarget.value = emptyMap()
+            _mcpOAuthState.value = McpOAuthUiState.Idle
+        } else {
+            val matchingStates = pendingOAuthSessions.values
+                .filter { it.targetKey == targetKey }
+                .map { it.expectedState }
+            matchingStates.forEach { stateKey ->
+                pendingOAuthSessions.remove(stateKey)
+                viewModelScope.launch { marketplaceRepo.clearPendingPiOAuthSession(stateKey) }
+            }
+            updateOAuthUiState(targetKey, McpOAuthUiState.Idle)
+        }
+    }
+
+    suspend fun preflightMcpOAuth(
+        serverId: String?,
+        serverName: String?,
+        serverUrl: String,
+        clientId: String? = null,
+        scope: String? = null,
+        authServerMetadataUrl: String? = null
+    ): Result<McpOAuthMetadata> {
+        val host = serverUrl.toHttpUrlOrNull()?.host ?: "this server"
+        return agentRuntime.mcpOAuthPreflight(
+            serverId = serverId,
+            serverName = serverName,
+            serverUrl = serverUrl,
+            clientId = clientId,
+            scope = scope,
+            authServerMetadataUrl = authServerMetadataUrl,
+            cimdBaseUrl = com.example.marketplace.OfficialMcpRegistry.configuredCimdBaseUrl(),
+            tokenBrokerUrl = com.example.marketplace.OfficialMcpRegistry.configuredTokenBrokerUrl()
+        ).mapCatching { data ->
+            val supportsOAuth = data["supportsOAuth"]?.jsonPrimitive?.booleanOrNull == true
+            if (!supportsOAuth) {
+                throw McpOAuthUnsupportedException(
+                    endpointHost = host,
+                    requiresCredentials = true,
+                    message = "This server does not advertise OAuth 2.1 metadata."
+                )
+            }
+            val authServerUrl = data["authorizationServerUrl"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val authEndpoint = data["authorizationEndpoint"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val tokenEndpoint = data["tokenEndpoint"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val regEndpoint = data["registrationEndpoint"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val issuer = data["issuer"]?.jsonPrimitive?.contentOrNull ?: authServerUrl
+            val scopes = (data["scopesSupported"] as? JsonArray)
+                ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+                .orEmpty()
+            val authMethods = (data["tokenEndpointAuthMethodsSupported"] as? JsonArray)
+                ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+                .orEmpty()
+            McpOAuthMetadata(
+                resourceUrl = serverUrl,
+                authorizationServer = authServerUrl.ifBlank { issuer },
+                authorizationEndpoint = authEndpoint,
+                tokenEndpoint = tokenEndpoint,
+                registrationEndpoint = regEndpoint,
+                scopes = scopes,
+                supportsPkceS256 = data["supportsPkce"]?.jsonPrimitive?.booleanOrNull ?: true,
+                issuer = issuer,
+                clientIdMetadataDocumentSupported = data["supportsCimd"]?.jsonPrimitive?.booleanOrNull ?: false,
+                tokenEndpointAuthMethodsSupported = authMethods
+            )
+        }.recoverCatching { err ->
+            when (err) {
+                is McpOAuthUnsupportedException, is McpOAuthNotRequiredException -> throw err
+                else -> throw McpOAuthUnsupportedException(
+                    endpointHost = host,
+                    requiresCredentials = true,
+                    message = err.message ?: "This server does not advertise OAuth 2.1 metadata."
+                )
+            }
+        }
+    }
+
+    fun connectOfficialProvider(
+        provider: com.example.marketplace.OfficialMcpProvider,
+        onOpenBrowser: (String) -> Unit
+    ) {
+        val verification = com.example.marketplace.OfficialMcpRegistry.verifyOfficialEndpoint(provider.officialEndpoint)
+        if (!verification.verified || verification.provider == null) {
+            val targetKey = "official:${provider.providerId}"
+            updateOAuthUiState(
+                targetKey,
+                McpOAuthUiState.Error(targetKey, "Unverified official MCP endpoint rejected.")
+            )
+            return
+        }
+        val existingServer = mcpServers.value.firstOrNull {
+            it.installed && it.url.equals(provider.officialEndpoint, ignoreCase = true)
+        }
+        val configuredClientId = com.example.marketplace.OfficialMcpRegistry.configuredClientId(provider).orEmpty()
+        val listing = com.example.marketplace.OfficialMcpRegistry.toRemoteMcpListing(provider)
+        val defaultScope = provider.supportedScopes.joinToString(" ")
+
+        startMcpOAuthInternal(
+            targetKey = existingServer?.id ?: listing.id,
+            endpointUrl = provider.officialEndpoint,
+            serverName = provider.displayName,
+            listing = if (existingServer == null) listing else null,
+            existingServerId = existingServer?.id,
+            customClientId = configuredClientId,
+            customClientSecret = "",
+            customScope = defaultScope,
+            onOpenBrowser = onOpenBrowser
+        )
     }
 
     fun startMcpOAuthForListing(
@@ -1311,9 +1431,12 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         onOpenBrowser: (String) -> Unit
     ) {
         if (!trustedByUser) {
-            _mcpOAuthState.value = McpOAuthUiState.Error(
-                targetKey = listing.id,
-                message = "Confirm you trust this external server before authorizing."
+            updateOAuthUiState(
+                listing.id,
+                McpOAuthUiState.Error(
+                    targetKey = listing.id,
+                    message = "Confirm you trust this external server before authorizing."
+                )
             )
             return
         }
@@ -1365,19 +1488,37 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         authServerMetadataUrl: String? = null,
         onOpenBrowser: (String) -> Unit
     ) {
-        cancelActiveOAuthJob()
-        pendingOAuthSession = null
-        val cleanClientId = customClientId.trim().ifBlank { null }
-        val cleanClientSecret = customClientSecret.trim().ifBlank { null }
-        val cleanScope = customScope.trim().ifBlank { null }
+        cancelActiveOAuthJob(targetKey)
+        // Clear any stale pending state belonging ONLY to this targetKey; never clobber concurrent flows.
+        val staleStatesForTarget = pendingOAuthSessions.values
+            .filter { it.targetKey == targetKey }
+            .map { it.expectedState }
+        staleStatesForTarget.forEach { stateKey ->
+            pendingOAuthSessions.remove(stateKey)
+            viewModelScope.launch { marketplaceRepo.clearPendingPiOAuthSession(stateKey) }
+        }
 
-        activeOAuthJob = viewModelScope.launch {
-            _mcpOAuthState.value = McpOAuthUiState.Discovering(targetKey)
+        val officialProvider = com.example.marketplace.OfficialMcpRegistry.verifyOfficialEndpoint(endpointUrl).provider
+        val cleanClientId = customClientId.trim().ifBlank {
+            officialProvider?.let { com.example.marketplace.OfficialMcpRegistry.configuredClientId(it) }
+        }
+        val cleanClientSecret = customClientSecret.trim().ifBlank { null }
+        val cleanScope = customScope.trim().ifBlank {
+            officialProvider?.supportedScopes?.takeIf { it.isNotEmpty() }?.joinToString(" ")
+        }
+        val cimdBaseUrl = com.example.marketplace.OfficialMcpRegistry.configuredCimdBaseUrl()
+        val tokenBrokerUrl = com.example.marketplace.OfficialMcpRegistry.configuredTokenBrokerUrl()
+
+        activeOAuthJobs[targetKey] = viewModelScope.launch {
+            updateOAuthUiState(targetKey, McpOAuthUiState.Discovering(targetKey))
             val started = agentRuntime.ensureStarted()
             if (started.isFailure) {
-                _mcpOAuthState.value = McpOAuthUiState.Error(
-                    targetKey = targetKey,
-                    message = started.exceptionOrNull()?.message ?: "Could not start the embedded agent runtime for OAuth."
+                updateOAuthUiState(
+                    targetKey,
+                    McpOAuthUiState.Error(
+                        targetKey = targetKey,
+                        message = started.exceptionOrNull()?.message ?: "Could not start the embedded agent runtime for OAuth."
+                    )
                 )
                 return@launch
             }
@@ -1390,12 +1531,14 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                 clientId = cleanClientId,
                 clientSecret = cleanClientSecret,
                 scope = cleanScope,
-                authServerMetadataUrl = authServerMetadataUrl
+                authServerMetadataUrl = authServerMetadataUrl,
+                cimdBaseUrl = cimdBaseUrl,
+                tokenBrokerUrl = tokenBrokerUrl
             )
             result.onSuccess { data ->
                 val kind = data["kind"]?.jsonPrimitive?.contentOrNull
                 if (kind == "authorized") {
-                    _mcpOAuthState.value = McpOAuthUiState.Exchanging(targetKey)
+                    updateOAuthUiState(targetKey, McpOAuthUiState.Exchanging(targetKey))
                     val resolvedClientId = data["clientId"]?.jsonPrimitive?.contentOrNull ?: cleanClientId
                     val resolvedScope = data["scope"]?.jsonPrimitive?.contentOrNull ?: cleanScope
                     marketplaceRepo.savePiOAuthConnection(
@@ -1406,11 +1549,11 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                         scope = resolvedScope,
                         authServerMetadataUrl = authServerMetadataUrl
                     ).onSuccess { server ->
-                        _mcpOAuthState.value = McpOAuthUiState.Idle
+                        updateOAuthUiState(targetKey, McpOAuthUiState.Idle)
                         _uiNotice.value = "${server.name} authorized and connected (${server.discoveredTools.size} tools)"
                     }.onFailure { err ->
                         val msg = err.message ?: "Authorized, but could not connect to MCP server."
-                        _mcpOAuthState.value = McpOAuthUiState.Error(targetKey, msg)
+                        updateOAuthUiState(targetKey, McpOAuthUiState.Error(targetKey, msg))
                         _uiNotice.value = msg
                     }
                     return@onSuccess
@@ -1420,15 +1563,24 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                 val redirectUrl = data["redirectUrl"]?.jsonPrimitive?.contentOrNull ?: MCP_OAUTH_REDIRECT_URI
                 val state = data["state"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 val scope = data["scope"]?.jsonPrimitive?.contentOrNull ?: cleanScope
+                val selectedStrategy = data["selectedStrategy"]?.jsonPrimitive?.contentOrNull
+                val clientRegistration = when (selectedStrategy) {
+                    "CIMD" -> "cimd"
+                    "DCR" -> "auto"
+                    else -> null
+                }
                 if (authUrl.isBlank() || state.isBlank()) {
-                    _mcpOAuthState.value = McpOAuthUiState.Error(
-                        targetKey = targetKey,
-                        message = "OAuth server did not return a valid authorization URL."
+                    updateOAuthUiState(
+                        targetKey,
+                        McpOAuthUiState.Error(
+                            targetKey = targetKey,
+                            message = "OAuth server did not return a valid authorization URL."
+                        )
                     )
                     return@onSuccess
                 }
 
-                pendingOAuthSession = PendingPiOAuthSession(
+                val createdSession = PendingPiOAuthSession(
                     targetKey = targetKey,
                     serverId = existingServerId,
                     serverName = serverName,
@@ -1437,30 +1589,45 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                     clientSecret = cleanClientSecret,
                     scope = scope,
                     authServerMetadataUrl = authServerMetadataUrl,
+                    clientRegistration = clientRegistration,
                     expectedState = state,
                     expectedScope = scope,
                     expectedRedirectUrl = redirectUrl,
                     listing = listing
                 )
+                pendingOAuthSessions[state] = createdSession
+                marketplaceRepo.savePendingPiOAuthSession(createdSession)
                 val host = authUrl.toHttpUrlOrNull()?.host ?: "browser"
-                _mcpOAuthState.value = McpOAuthUiState.AwaitingBrowser(
-                    targetKey = targetKey,
-                    authorizationHost = host,
-                    redirectUri = redirectUrl,
-                    authorizationUrl = authUrl
+                updateOAuthUiState(
+                    targetKey,
+                    McpOAuthUiState.AwaitingBrowser(
+                        targetKey = targetKey,
+                        authorizationHost = host,
+                        redirectUri = redirectUrl,
+                        authorizationUrl = authUrl
+                    )
                 )
                 onOpenBrowser(authUrl)
             }.onFailure { err ->
                 val rawMessage = err.message ?: "Could not start OAuth authorization."
                 val needsClientId = rawMessage.contains("[NEEDS_CLIENT_ID]") ||
+                    rawMessage.contains("[NEEDS_PRE_REGISTERED_CLIENT]") ||
                     err is McpOAuthClientIdRequiredException ||
                     rawMessage.contains("dynamic client registration", ignoreCase = true)
-                val cleanMessage = rawMessage.replace("[NEEDS_CLIENT_ID]", "").trim()
-                _mcpOAuthState.value = McpOAuthUiState.Error(
-                    targetKey = targetKey,
-                    message = cleanMessage,
-                    needsClientId = needsClientId
+                val cleanMessage = rawMessage
+                    .replace("[NEEDS_CLIENT_ID]", "")
+                    .replace("[NEEDS_PRE_REGISTERED_CLIENT]", "")
+                    .replace("[NEEDS_TOKEN_BROKER]", "")
+                    .trim()
+                updateOAuthUiState(
+                    targetKey,
+                    McpOAuthUiState.Error(
+                        targetKey = targetKey,
+                        message = cleanMessage,
+                        needsClientId = needsClientId
+                    )
                 )
+                _uiNotice.value = cleanMessage
             }
         }
     }
@@ -1473,34 +1640,100 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     fun submitManualMcpOAuthRedirect(pastedInput: String) {
         val trimmed = pastedInput.trim()
         if (trimmed.isEmpty()) return
-        val session = pendingOAuthSession ?: run {
-            _uiNotice.value = "OAuth session expired. Please try signing in again."
-            return
-        }
-        val normalized = when {
-            McpOAuthClient.isOAuthCallbackUri(trimmed) -> trimmed
-            trimmed.startsWith("?") -> "${session.expectedRedirectUrl}$trimmed"
-            trimmed.contains("code=") && trimmed.contains("state=") -> "${session.expectedRedirectUrl}?${trimmed.trimStart('?')}"
-            else -> {
-                _mcpOAuthState.value = McpOAuthUiState.Error(
-                    targetKey = session.targetKey,
-                    message = "Paste the full redirect URL containing code= and state=."
-                )
-                return
+        viewModelScope.launch {
+            marketplaceRepo.awaitLoaded()
+            val allSessions = pendingOAuthSessions.ifEmpty {
+                marketplaceRepo.loadAllPendingPiOAuthSessions().also { pendingOAuthSessions.putAll(it) }
             }
+            val latestSession = allSessions.values.maxByOrNull { it.createdAtEpochMs } ?: run {
+                _uiNotice.value = "OAuth session expired. Please try signing in again."
+                return@launch
+            }
+            val normalized = when {
+                McpOAuthClient.isOAuthCallbackUri(trimmed) -> trimmed
+                trimmed.startsWith("?") -> "${latestSession.expectedRedirectUrl}$trimmed"
+                trimmed.contains("code=") && trimmed.contains("state=") -> "${latestSession.expectedRedirectUrl}?${trimmed.trimStart('?')}"
+                else -> {
+                    updateOAuthUiState(
+                        latestSession.targetKey,
+                        McpOAuthUiState.Error(
+                            targetKey = latestSession.targetKey,
+                            message = "Paste the full redirect URL containing code= and state=."
+                        )
+                    )
+                    return@launch
+                }
+            }
+            completeOAuthWithCallback(normalized)
         }
-        completeOAuthWithCallback(normalized)
+    }
+
+    private fun extractQueryParam(uriString: String, name: String): String? {
+        val query = uriString.substringAfter('?', missingDelimiterValue = "")
+            .substringBefore('#')
+        if (query.isEmpty()) return null
+        return query.split('&')
+            .firstOrNull { it.substringBefore('=') == name }
+            ?.substringAfter('=', missingDelimiterValue = "")
+            ?.let { raw -> runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw) }
+            ?.trim()
+            ?.ifBlank { null }
     }
 
     private fun completeOAuthWithCallback(uriString: String) {
-        val session = pendingOAuthSession ?: run {
-            _uiNotice.value = "OAuth session expired. Please try signing in again."
-            return
-        }
-        pendingOAuthSession = null
-
         viewModelScope.launch {
-            _mcpOAuthState.value = McpOAuthUiState.Exchanging(session.targetKey)
+            marketplaceRepo.awaitLoaded()
+            val callbackState = extractQueryParam(uriString, "state")
+            val oauthError = extractQueryParam(uriString, "error")
+            val oauthErrorDesc = extractQueryParam(uriString, "error_description")
+
+            val session = if (!callbackState.isNullOrBlank()) {
+                pendingOAuthSessions.remove(callbackState)
+                    ?: marketplaceRepo.consumePendingPiOAuthSessionByState(callbackState)
+            } else {
+                null
+            }
+
+            if (session == null) {
+                if (!callbackState.isNullOrBlank()) {
+                    // Clean up if expired in store
+                    marketplaceRepo.clearPendingPiOAuthSession(callbackState)
+                }
+                val notice = when {
+                    !oauthError.isNullOrBlank() -> oauthErrorDesc?.ifBlank { oauthError } ?: "OAuth sign-in cancelled ($oauthError)."
+                    else -> "OAuth session expired or did not match any active sign-in. Please try connecting again."
+                }
+                _uiNotice.value = notice
+                return@launch
+            }
+
+            // Ensure removed from Keystore as well if found in memory
+            marketplaceRepo.clearPendingPiOAuthSession(session.expectedState)
+
+            if (!oauthError.isNullOrBlank()) {
+                val message = if (oauthError.equals("access_denied", ignoreCase = true)) {
+                    "Sign-in cancelled for ${session.serverName}."
+                } else {
+                    oauthErrorDesc ?: "OAuth authorization failed ($oauthError)."
+                }
+                updateOAuthUiState(session.targetKey, McpOAuthUiState.Error(session.targetKey, message))
+                _uiNotice.value = message
+                return@launch
+            }
+
+            updateOAuthUiState(session.targetKey, McpOAuthUiState.Exchanging(session.targetKey))
+            val started = agentRuntime.ensureStarted()
+            if (started.isFailure) {
+                val msg = started.exceptionOrNull()?.message ?: "Could not start the embedded agent runtime to complete OAuth."
+                updateOAuthUiState(session.targetKey, McpOAuthUiState.Error(session.targetKey, msg))
+                _uiNotice.value = msg
+                return@launch
+            }
+            marketplaceRepo.syncRuntimeMcpState()
+
+            val cimdBaseUrl = com.example.marketplace.OfficialMcpRegistry.configuredCimdBaseUrl()
+            val tokenBrokerUrl = com.example.marketplace.OfficialMcpRegistry.configuredTokenBrokerUrl()
+
             val completePayload = buildJsonObject {
                 session.serverId?.let { put("serverId", it) }
                 put("serverName", session.serverName)
@@ -1509,6 +1742,9 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                 session.clientSecret?.let { put("clientSecret", it) }
                 session.scope?.let { put("scope", it) }
                 session.authServerMetadataUrl?.let { put("authServerMetadataUrl", it) }
+                session.clientRegistration?.let { put("clientRegistration", it) }
+                cimdBaseUrl?.let { put("cimdBaseUrl", it) }
+                tokenBrokerUrl?.let { put("tokenBrokerUrl", it) }
                 put("callbackUrl", uriString)
                 put("expectedState", session.expectedState)
                 session.expectedScope?.let { put("expectedScope", it) }
@@ -1525,16 +1761,16 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                     scope = resolvedScope,
                     authServerMetadataUrl = session.authServerMetadataUrl
                 ).onSuccess { server ->
-                    _mcpOAuthState.value = McpOAuthUiState.Idle
+                    updateOAuthUiState(session.targetKey, McpOAuthUiState.Idle)
                     _uiNotice.value = "${server.name} authorized and connected (${server.discoveredTools.size} tools)"
                 }.onFailure { err ->
                     val msg = err.message ?: "Authorized, but could not connect to MCP server."
-                    _mcpOAuthState.value = McpOAuthUiState.Error(session.targetKey, msg)
+                    updateOAuthUiState(session.targetKey, McpOAuthUiState.Error(session.targetKey, msg))
                     _uiNotice.value = msg
                 }
             }.onFailure { err ->
                 val msg = err.message ?: "OAuth authorization failed."
-                _mcpOAuthState.value = McpOAuthUiState.Error(session.targetKey, msg)
+                updateOAuthUiState(session.targetKey, McpOAuthUiState.Error(session.targetKey, msg))
                 _uiNotice.value = msg
             }
         }

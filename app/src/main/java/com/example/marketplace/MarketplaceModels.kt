@@ -158,6 +158,24 @@ data class SkillUpdatePreview(
 )
 
 @Serializable
+data class PendingPiOAuthSession(
+    val targetKey: String,
+    val serverId: String? = null,
+    val serverName: String,
+    val serverUrl: String,
+    val clientId: String? = null,
+    val clientSecret: String? = null,
+    val scope: String? = null,
+    val authServerMetadataUrl: String? = null,
+    val clientRegistration: String? = null,
+    val expectedState: String,
+    val expectedScope: String? = null,
+    val expectedRedirectUrl: String,
+    val listing: RemoteMcpListing? = null,
+    val createdAtEpochMs: Long = System.currentTimeMillis()
+)
+
+@Serializable
 data class MarketplacePersistedState(
     val mcpServers: List<McpServerConfig> = emptyList(),
     val skills: List<SkillItemConfig> = emptyList()

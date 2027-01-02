@@ -18,9 +18,11 @@ import {
   SettingsManager,
   createAgentSession,
 } from "@earendil-works/pi-coding-agent";
-import { AuthStorage } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/auth-storage.js";
-import { InMemoryCodingAgentModelsStore } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/models-store.js";
-import { theme as piDefaultTheme } from "./node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
+import {
+  AuthStorage,
+  InMemoryCodingAgentModelsStore,
+  piDefaultTheme,
+} from "./pi-internal-adapter.mjs";
 import { createAirCodeExtension } from "./aircode-approval-extension.mjs";
 import { createMcpBridge } from "./aircode-mcp-bridge.mjs";
 import { cancelPendingDialogs, createSessionEventForwarder } from "./agent-event-routing.mjs";
@@ -794,6 +796,14 @@ async function handleCommand(cmd) {
         sendResponse(id, type, true, reconnectResult);
         return;
       }
+      case "mcp_configure_oauth": {
+        const result = mcpBridge.configureOAuthRuntime({
+          cimdBaseUrl: cmd.cimdBaseUrl,
+          tokenBrokerUrl: cmd.tokenBrokerUrl,
+        });
+        sendResponse(id, type, true, result);
+        return;
+      }
       case "mcp_oauth_preflight": {
         const preflight = await mcpBridge.preflightOAuth({
           serverId: cmd.serverId,
@@ -802,6 +812,8 @@ async function handleCommand(cmd) {
           clientId: cmd.clientId,
           scope: cmd.scope,
           authServerMetadataUrl: cmd.authServerMetadataUrl,
+          cimdBaseUrl: cmd.cimdBaseUrl,
+          tokenBrokerUrl: cmd.tokenBrokerUrl,
         });
         sendResponse(id, type, true, preflight);
         return;
@@ -815,6 +827,9 @@ async function handleCommand(cmd) {
           clientSecret: cmd.clientSecret,
           scope: cmd.scope,
           authServerMetadataUrl: cmd.authServerMetadataUrl,
+          clientRegistration: cmd.clientRegistration,
+          cimdBaseUrl: cmd.cimdBaseUrl,
+          tokenBrokerUrl: cmd.tokenBrokerUrl,
         });
         sendResponse(id, type, true, startResult);
         return;
@@ -828,6 +843,9 @@ async function handleCommand(cmd) {
           clientSecret: cmd.clientSecret,
           scope: cmd.scope,
           authServerMetadataUrl: cmd.authServerMetadataUrl,
+          clientRegistration: cmd.clientRegistration,
+          cimdBaseUrl: cmd.cimdBaseUrl,
+          tokenBrokerUrl: cmd.tokenBrokerUrl,
           callbackUrl: cmd.callbackUrl,
           code: cmd.code,
           state: cmd.state,

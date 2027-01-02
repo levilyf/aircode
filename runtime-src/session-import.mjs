@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { parseSessionEntries } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/session-manager.js";
+import { parseSessionEntries } from "@earendil-works/pi-coding-agent";
 
 const MAX_SESSION_BYTES = 10 * 1024 * 1024;
 

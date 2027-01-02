@@ -415,6 +415,7 @@ fun AirCodeAppRoot(
                     val route = entry.toRoute<AirCodeRoute.Marketplace>()
                     val busyIds by vm.marketplaceBusyIds.collectAsStateWithLifecycle()
                     val oauthState by vm.mcpOAuthState.collectAsStateWithLifecycle()
+                    val oauthStatesByTarget by vm.mcpOAuthStatesByTarget.collectAsStateWithLifecycle()
                     val secretsError by vm.marketplaceSecretsError.collectAsStateWithLifecycle()
                     val pendingSkillUpdate by vm.pendingSkillUpdate.collectAsStateWithLifecycle()
                     val context = androidx.compose.ui.platform.LocalContext.current
@@ -424,9 +425,18 @@ fun AirCodeAppRoot(
                         skills = skills,
                         busyIds = busyIds,
                         oauthState = oauthState,
-                        onClearOAuthState = vm::clearMcpOAuthState,
+                        oauthStatesByTarget = oauthStatesByTarget,
+                        onConnectOfficialProvider = { provider ->
+                            vm.connectOfficialProvider(provider) { url ->
+                                launchOAuthCustomTab(context, url) { errMsg ->
+                                    vm.showUiNotice(errMsg)
+                                }
+                            }
+                        },
+                        onClearOAuthState = { vm.clearMcpOAuthState() },
                         onSubmitOAuthRedirect = vm::submitManualMcpOAuthRedirect,
                         onLogoutMcpOAuth = vm::logoutMcpOAuth,
+                        onPreflightMcpOAuth = vm::preflightMcpOAuth,
                         onStartOAuthForListing = { listing, clientId, clientSecret, trusted, preferDeviceFlow, useLoopback, scope ->
                             vm.startMcpOAuthForListing(
                                 listing = listing,

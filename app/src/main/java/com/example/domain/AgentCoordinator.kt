@@ -84,6 +84,8 @@ class AgentCoordinator(
     @Volatile
     private var activeRuntimeTaskId: String? = null
     @Volatile
+    private var openedSessionTaskId: String? = null
+    @Volatile
     private var suppressRuntimeErrorsForTaskId: String? = null
 
     private var activeAssistantEntryId: String? = null
@@ -180,8 +182,10 @@ class AgentCoordinator(
         if (eventTaskId != null) {
             if (eventTaskId.isBlank()) {
                 if (event !is AgentStreamEvent.RuntimeError && event !is AgentStreamEvent.ExtensionError) return
-            } else if (eventTaskId != activeRuntimeTaskId) {
-                return
+            } else {
+                val matchesActive = eventTaskId == activeRuntimeTaskId
+                val matchesOpenedIdle = activeRuntimeTaskId == null && eventTaskId == openedSessionTaskId
+                if (!matchesActive && !matchesOpenedIdle) return
             }
         }
 
@@ -521,6 +525,7 @@ class AgentCoordinator(
             }
             "pasteToEditor" -> {
                 val resultText = payload["resultText"]?.jsonPrimitive?.contentOrNull
+                    ?: payload["nextText"]?.jsonPrimitive?.contentOrNull
                     ?: payload["text"]?.jsonPrimitive?.contentOrNull
                     ?: ""
                 val selStart = payload["selectionStart"]?.jsonPrimitive?.intOrNull
@@ -980,7 +985,10 @@ class AgentCoordinator(
 
         val creds = keystoreVault.getAllCredentials()
         agentRuntime.syncCredentials(creds)
-        agentRuntime.syncMcpOAuthStates(mcpOAuthStatesProvider())
+        val oauthStates = mcpOAuthStatesProvider()
+        if (oauthStates.isNotEmpty()) {
+            agentRuntime.syncMcpOAuthStates(oauthStates)
+        }
         agentRuntime.syncMcpSecrets(mcpSecretsProvider())
         val settings = settingsRepository.settingsFlow.first()
         val effectivePolicy = when (settings.composerMode) {
@@ -1014,7 +1022,9 @@ class AgentCoordinator(
             newSession = newSession,
             provider = task.providerId,
             modelId = sessionModelId
-        ).map { }
+        ).map {
+            openedSessionTaskId = task.id
+        }
     }
 
     suspend fun respondToExtensionPrompt(

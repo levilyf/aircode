@@ -7,6 +7,7 @@ import com.example.domain.AgentRuntime
 import com.example.runtime.AgentRuntimeStatus
 import com.example.runtime.AgentStreamEvent
 import com.example.runtime.McpServerSecrets
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -129,6 +130,8 @@ class MarketplaceRepository(
     private val stateFile = File(marketplaceDir, "marketplace_state.json")
     private val secretsFile = File(marketplaceDir, "marketplace_secrets.enc")
     private val piOAuthStatesFile = File(marketplaceDir, "marketplace_mcp_oauth_states.enc")
+    private val pendingOAuthFile = File(marketplaceDir, "marketplace_pending_oauth.enc")
+    private val initialLoadComplete = CompletableDeferred<Unit>()
 
     private val agentDir = File(filesDir, "pi-agent")
     private val agentSkillsDir = File(agentDir, "skills")
@@ -192,32 +195,154 @@ class MarketplaceRepository(
         return latestRuntimeSecrets
     }
 
+    suspend fun awaitLoaded() {
+        initialLoadComplete.await()
+    }
+
     suspend fun loadAndSync() = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            marketplaceDir.mkdirs()
-            val persisted = readPersistedState()
-            val secrets = when (val outcome = readSecretsOutcomeLocked()) {
-                is SecretsReadOutcome.Success -> {
-                    secretsLockedDueToError = false
-                    _secretsDecryptionError.value = null
-                    outcome.secrets
+        try {
+            withContext(Dispatchers.IO) {
+                marketplaceDir.mkdirs()
+                val persisted = readPersistedState()
+                val secrets = when (val outcome = readSecretsOutcomeLocked()) {
+                    is SecretsReadOutcome.Success -> {
+                        secretsLockedDueToError = false
+                        _secretsDecryptionError.value = null
+                        outcome.secrets
+                    }
+                    is SecretsReadOutcome.Failed -> {
+                        secretsLockedDueToError = true
+                        _secretsDecryptionError.value = outcome.message
+                        emptyMap()
+                    }
                 }
-                is SecretsReadOutcome.Failed -> {
-                    secretsLockedDueToError = true
-                    _secretsDecryptionError.value = outcome.message
-                    emptyMap()
+
+                val mergedServers = mergeMcpCatalog(persisted.mcpServers, secrets)
+                val mergedSkills = mergeSkillsCatalog(persisted.skills)
+                latestPiOAuthStates = readPiOAuthStatesLocked()
+
+                _mcpServers.value = mergedServers
+                _skills.value = mergedSkills
+                latestRuntimeSecrets = buildRuntimeSecretsMap(mergedServers)
+                syncAgentDirectoriesLocked(mergedServers, mergedSkills)
+            }
+        } finally {
+            initialLoadComplete.complete(Unit)
+        }
+    }
+
+    suspend fun savePendingPiOAuthSession(session: PendingPiOAuthSession) {
+        mutex.withLock {
+            withContext(Dispatchers.IO) {
+                marketplaceDir.mkdirs()
+                if (!secretsLockedDueToError) {
+                    val now = clockMs()
+                    val existing = readPendingPiOAuthSessionsLocked(maxAgeMs = PENDING_OAUTH_TTL_MS, nowMs = now)
+                        .toMutableMap()
+                    existing[session.expectedState] = session
+                    writePendingPiOAuthSessionsLocked(existing)
                 }
             }
-
-            val mergedServers = mergeMcpCatalog(persisted.mcpServers, secrets)
-            val mergedSkills = mergeSkillsCatalog(persisted.skills)
-            latestPiOAuthStates = readPiOAuthStatesLocked()
-
-            _mcpServers.value = mergedServers
-            _skills.value = mergedSkills
-            latestRuntimeSecrets = buildRuntimeSecretsMap(mergedServers)
-            syncAgentDirectoriesLocked(mergedServers, mergedSkills)
         }
+    }
+
+    suspend fun loadAllPendingPiOAuthSessions(
+        maxAgeMs: Long = PENDING_OAUTH_TTL_MS
+    ): Map<String, PendingPiOAuthSession> = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val now = clockMs()
+            val sessions = readPendingPiOAuthSessionsLocked(maxAgeMs = maxAgeMs, nowMs = now)
+            if (pendingOAuthFile.exists() && sessions.isEmpty()) {
+                pendingOAuthFile.delete()
+            }
+            sessions
+        }
+    }
+
+    suspend fun loadPendingPiOAuthSession(maxAgeMs: Long = PENDING_OAUTH_TTL_MS): PendingPiOAuthSession? =
+        loadAllPendingPiOAuthSessions(maxAgeMs).values.maxByOrNull { it.createdAtEpochMs }
+
+    suspend fun loadPendingPiOAuthSessionByState(
+        state: String,
+        maxAgeMs: Long = PENDING_OAUTH_TTL_MS
+    ): PendingPiOAuthSession? {
+        val cleanState = state.trim()
+        if (cleanState.isEmpty()) return null
+        return loadAllPendingPiOAuthSessions(maxAgeMs)[cleanState]
+    }
+
+    suspend fun consumePendingPiOAuthSessionByState(
+        state: String,
+        maxAgeMs: Long = PENDING_OAUTH_TTL_MS
+    ): PendingPiOAuthSession? = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val cleanState = state.trim()
+            if (cleanState.isEmpty()) return@withContext null
+            val existing = readPendingPiOAuthSessionsLocked(maxAgeMs = maxAgeMs, nowMs = clockMs())
+                .toMutableMap()
+            val match = existing.remove(cleanState)
+            writePendingPiOAuthSessionsLocked(existing)
+            match
+        }
+    }
+
+    suspend fun clearPendingPiOAuthSession(state: String? = null) {
+        mutex.withLock {
+            withContext(Dispatchers.IO) {
+                if (state.isNullOrBlank()) {
+                    if (pendingOAuthFile.exists()) pendingOAuthFile.delete()
+                    return@withContext
+                }
+                val existing = readPendingPiOAuthSessionsLocked(maxAgeMs = PENDING_OAUTH_TTL_MS, nowMs = clockMs())
+                    .toMutableMap()
+                existing.remove(state.trim())
+                writePendingPiOAuthSessionsLocked(existing)
+            }
+        }
+    }
+
+    private fun readPendingPiOAuthSessionsLocked(
+        maxAgeMs: Long,
+        nowMs: Long
+    ): Map<String, PendingPiOAuthSession> {
+        if (!pendingOAuthFile.exists()) return emptyMap()
+        val plaintext = runCatching {
+            val payload = pendingOAuthFile.readText(Charsets.UTF_8)
+            val parts = payload.split(":", limit = 2)
+            if (parts.size != 2) return@runCatching null
+            val iv = decodeBase64(parts[0])
+            val cipherBytes = decodeBase64(parts[1])
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, keyProvider.getOrCreateSecretKey(), GCMParameterSpec(128, iv))
+            cipher.doFinal(cipherBytes).toString(Charsets.UTF_8)
+        }.getOrNull() ?: return emptyMap()
+
+        val decodedMap: Map<String, PendingPiOAuthSession> =
+            runCatching { json.decodeFromString<Map<String, PendingPiOAuthSession>>(plaintext) }
+                .getOrElse {
+                    // Backward-compatible read for pre-existing single-object payloads.
+                    runCatching {
+                        val single = json.decodeFromString<PendingPiOAuthSession>(plaintext)
+                        mapOf(single.expectedState to single)
+                    }.getOrDefault(emptyMap())
+                }
+
+        return decodedMap.filterValues { session ->
+            session.expectedState.isNotBlank() && nowMs - session.createdAtEpochMs <= maxAgeMs
+        }
+    }
+
+    private fun writePendingPiOAuthSessionsLocked(sessions: Map<String, PendingPiOAuthSession>) {
+        if (sessions.isEmpty()) {
+            if (pendingOAuthFile.exists()) pendingOAuthFile.delete()
+            return
+        }
+        val plaintext = json.encodeToString(sessions).toByteArray(Charsets.UTF_8)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, keyProvider.getOrCreateSecretKey())
+        val ivB64 = encodeBase64(cipher.iv)
+        val ctB64 = encodeBase64(cipher.doFinal(plaintext))
+        pendingOAuthFile.writeText("$ivB64:$ctB64", Charsets.UTF_8)
     }
 
     suspend fun persistPiOAuthStates(states: JsonObject) {
@@ -257,6 +382,22 @@ class MarketplaceRepository(
                 val hasRes = st["hasResources"]?.jsonPrimitive?.booleanOrNull ?: server.hasResources
                 val legacyWarn = st["legacySseWarning"]?.jsonPrimitive?.contentOrNull
                 val errText = st["error"]?.jsonPrimitive?.contentOrNull
+                val toolsArr = st["tools"] as? JsonArray
+                val liveTools = toolsArr?.mapNotNull { elem ->
+                    val tObj = elem as? JsonObject ?: return@mapNotNull null
+                    val tName = tObj["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    McpToolInfo(
+                        name = tName,
+                        description = tObj["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        inputSchemaJson = tObj["inputSchema"]?.toString()
+                            ?: "{\"type\":\"object\",\"properties\":{}}"
+                    )
+                }
+                val nextTools = when {
+                    mappedStatus == McpConnectionStatus.CONNECTED && liveTools != null -> liveTools
+                    stateStr == "disabled" || needsAuth -> emptyList()
+                    else -> server.discoveredTools
+                }
                 val next = server.copy(
                     lastStatus = mappedStatus,
                     lastError = errText,
@@ -264,6 +405,7 @@ class MarketplaceRepository(
                     hasOAuthTokens = hasTokens,
                     hasResources = hasRes,
                     legacySseWarning = legacyWarn,
+                    discoveredTools = nextTools,
                     lastSyncedAt = if (mappedStatus == McpConnectionStatus.CONNECTED) clockMs() else server.lastSyncedAt
                 )
                 if (next != server) changed = true
@@ -297,6 +439,9 @@ class MarketplaceRepository(
                 }
                 if (piOAuthStatesFile.exists()) {
                     piOAuthStatesFile.delete()
+                }
+                if (pendingOAuthFile.exists()) {
+                    pendingOAuthFile.delete()
                 }
                 latestPiOAuthStates = buildJsonObject {}
                 secretsLockedDueToError = false
@@ -656,9 +801,9 @@ class MarketplaceRepository(
             commitStateLocked(updated, _skills.value)
         }
         val toggled = target ?: return Result.failure(IllegalArgumentException("MCP server not found"))
-        if (enabled && toggled.oauthSecret != null) {
+        if (enabled && isLegacyStandaloneOAuth(toggled)) {
             ensureFreshOAuthToken(toggled.id).onFailure { return Result.failure(it) }
-        } else if (enabled && toggled.needsReauth) {
+        } else if (enabled && toggled.needsReauth && !toggled.hasOAuthTokens) {
             val msg = "OAuth session expired for ${toggled.name}. Please sign in again."
             _reauthNotices.tryEmit(msg)
             return Result.failure(IllegalStateException(msg))
@@ -811,6 +956,21 @@ class MarketplaceRepository(
     }
 
     suspend fun uninstallMcpServer(serverId: String) {
+        val current = _mcpServers.value.firstOrNull { it.id == serverId }
+        val runtime = agentRuntime
+        if (current != null && (current.hasOAuthTokens || current.oauthClientId != null || current.oauthSecret != null) &&
+            runtime != null && runtime.status.value == AgentRuntimeStatus.READY
+        ) {
+            runCatching {
+                runtime.mcpOAuthLogout(
+                    serverId = current.id,
+                    serverName = current.slug,
+                    serverUrl = current.url.takeIf { it.isNotBlank() },
+                    clientId = current.oauthClientId ?: current.oauthSecret?.clientId?.takeIf { it.isNotBlank() },
+                    clientSecret = current.oauthSecret?.clientSecret
+                )
+            }
+        }
         mutex.withLock {
             val updated = _mcpServers.value.mapNotNull { server ->
                 if (server.id != serverId) {
@@ -827,6 +987,12 @@ class MarketplaceRepository(
                         lastLatencyMs = null,
                         lastSyncedAt = null,
                         needsReauth = false,
+                        hasOAuthTokens = false,
+                        hasResources = false,
+                        legacySseWarning = null,
+                        oauthClientId = null,
+                        oauthScope = null,
+                        oauthAuthServerMetadataUrl = null,
                         oauthSecret = null
                     )
                 } else {
@@ -836,6 +1002,11 @@ class MarketplaceRepository(
             commitStateLocked(updated, _skills.value)
         }
         pushRuntimeUpdates()
+    }
+
+    private fun isLegacyStandaloneOAuth(server: McpServerConfig): Boolean {
+        val oauth = server.oauthSecret ?: return false
+        return oauth.tokenEndpoint.isNotBlank() && !server.hasOAuthTokens
     }
 
     suspend fun ensureFreshOAuthToken(
@@ -927,7 +1098,7 @@ class MarketplaceRepository(
         refreshLeadTimeMs: Long = DEFAULT_OAUTH_REFRESH_LEAD_MS
     ): List<String> {
         val candidates = _mcpServers.value.filter {
-            it.installed && it.enabled && it.oauthSecret != null
+            it.installed && it.enabled && isLegacyStandaloneOAuth(it)
         }
         val failedServerIds = mutableListOf<String>()
         for (server in candidates) {
@@ -945,7 +1116,7 @@ class MarketplaceRepository(
         updateServerStatus(serverId) { it.copy(lastStatus = McpConnectionStatus.CONNECTING, lastError = null) }
 
         return try {
-            if (current.oauthSecret != null && !current.hasOAuthTokens) {
+            if (isLegacyStandaloneOAuth(current)) {
                 current = ensureFreshOAuthToken(serverId).getOrElse { refreshErr ->
                     return Result.failure(refreshErr)
                 }
@@ -966,46 +1137,51 @@ class MarketplaceRepository(
                     }
                 }
                 val startMs = clockMs()
-                runtime.mcpDiscoverServer(serverDescriptor, secretsObj).map { data ->
-                    val latency = (clockMs() - startMs).coerceAtLeast(1L)
-                    val errStr = data["error"]?.jsonPrimitive?.contentOrNull
-                    val legacyWarn = data["legacySseWarning"]?.jsonPrimitive?.contentOrNull
-                    val stateStr = data["state"]?.jsonPrimitive?.contentOrNull
-                    val hasRes = data["hasResources"]?.jsonPrimitive?.booleanOrNull ?: false
-                    if (stateStr == "needs-auth") {
-                        updateServerStatus(serverId) {
-                            it.copy(
-                                lastStatus = McpConnectionStatus.DISCONNECTED,
-                                needsReauth = true,
-                                hasOAuthTokens = false,
-                                legacySseWarning = legacyWarn,
-                                lastError = errStr ?: "Sign in with OAuth to connect ${current.name}."
+                val rawPiResult = runtime.mcpDiscoverServer(serverDescriptor, secretsObj)
+                if (rawPiResult.exceptionOrNull() is UnsupportedOperationException) {
+                    null
+                } else {
+                    rawPiResult.map { data ->
+                        val latency = (clockMs() - startMs).coerceAtLeast(1L)
+                        val errStr = data["error"]?.jsonPrimitive?.contentOrNull
+                        val legacyWarn = data["legacySseWarning"]?.jsonPrimitive?.contentOrNull
+                        val stateStr = data["state"]?.jsonPrimitive?.contentOrNull
+                        val hasRes = data["hasResources"]?.jsonPrimitive?.booleanOrNull ?: false
+                        if (stateStr == "needs-auth") {
+                            updateServerStatus(serverId) {
+                                it.copy(
+                                    lastStatus = McpConnectionStatus.DISCONNECTED,
+                                    needsReauth = true,
+                                    hasOAuthTokens = false,
+                                    legacySseWarning = legacyWarn,
+                                    lastError = errStr ?: "Sign in with OAuth to connect ${current.name}."
+                                )
+                            }
+                            throw IllegalStateException(errStr ?: "Sign in with OAuth to connect ${current.name}.")
+                        }
+                        if (stateStr == "failed" || !errStr.isNullOrBlank()) {
+                            updateServerStatus(serverId) {
+                                it.copy(
+                                    lastStatus = McpConnectionStatus.ERROR,
+                                    legacySseWarning = legacyWarn,
+                                    lastError = errStr ?: "Connection failed"
+                                )
+                            }
+                            throw IllegalStateException(legacyWarn ?: errStr ?: "Connection failed")
+                        }
+                        val toolsArr = data["tools"] as? JsonArray ?: JsonArray(emptyList())
+                        val tools = toolsArr.mapNotNull { elem ->
+                            val obj = elem as? JsonObject ?: return@mapNotNull null
+                            val tName = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                            McpToolInfo(
+                                name = tName,
+                                description = obj["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                inputSchemaJson = obj["inputSchema"]?.toString()
+                                    ?: "{\"type\":\"object\",\"properties\":{}}"
                             )
                         }
-                        throw IllegalStateException(errStr ?: "Sign in with OAuth to connect ${current.name}.")
+                        Triple(tools, latency, hasRes to legacyWarn)
                     }
-                    if (stateStr == "failed" || !errStr.isNullOrBlank()) {
-                        updateServerStatus(serverId) {
-                            it.copy(
-                                lastStatus = McpConnectionStatus.ERROR,
-                                legacySseWarning = legacyWarn,
-                                lastError = errStr ?: "Connection failed"
-                            )
-                        }
-                        throw IllegalStateException(legacyWarn ?: errStr ?: "Connection failed")
-                    }
-                    val toolsArr = data["tools"] as? JsonArray ?: JsonArray(emptyList())
-                    val tools = toolsArr.mapNotNull { elem ->
-                        val obj = elem as? JsonObject ?: return@mapNotNull null
-                        val tName = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                        McpToolInfo(
-                            name = tName,
-                            description = obj["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                            inputSchemaJson = obj["inputSchema"]?.toString()
-                                ?: "{\"type\":\"object\",\"properties\":{}}"
-                        )
-                    }
-                    Triple(tools, latency, hasRes to legacyWarn)
                 }
             } else null
 
@@ -1595,9 +1771,7 @@ class MarketplaceRepository(
                     headers = bundle?.headers.orEmpty(),
                     env = bundle?.env.orEmpty(),
                     oauthSecret = bundle?.oauth,
-                    lastStatus = if (existing.lastStatus == McpConnectionStatus.CONNECTING) {
-                        McpConnectionStatus.DISCONNECTED
-                    } else existing.lastStatus
+                    lastStatus = McpConnectionStatus.DISCONNECTED
                 )
             } else {
                 template
@@ -1612,9 +1786,7 @@ class MarketplaceRepository(
                     headers = bundle?.headers.orEmpty(),
                     env = bundle?.env.orEmpty(),
                     oauthSecret = bundle?.oauth,
-                    lastStatus = if (server.lastStatus == McpConnectionStatus.CONNECTING) {
-                        McpConnectionStatus.DISCONNECTED
-                    } else server.lastStatus
+                    lastStatus = McpConnectionStatus.DISCONNECTED
                 )
             }
         return builtInMerged + customServers
@@ -1730,6 +1902,7 @@ class MarketplaceRepository(
     companion object {
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val DEFAULT_OAUTH_REFRESH_LEAD_MS = 60_000L
+        const val PENDING_OAUTH_TTL_MS = 15 * 60_000L
     }
 }
 

@@ -3,7 +3,7 @@
  * Keeps command argument parsing (quoted strings + escapes), completion, and
  * Pi 1.12.0 built-in command classification shared between host & tests.
  */
-import { BUILTIN_SLASH_COMMANDS } from "./node_modules/@earendil-works/pi-coding-agent/dist/core/slash-commands.js";
+import { BUILTIN_SLASH_COMMANDS } from "./pi-internal-adapter.mjs";
 
 /**
  * Parse command input string (after `/commandName`) respecting single quotes,

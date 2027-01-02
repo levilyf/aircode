@@ -76,6 +76,8 @@ import com.example.marketplace.McpConnectionStatus
 import com.example.marketplace.McpOAuthUiState
 import com.example.marketplace.McpServerConfig
 import com.example.marketplace.McpTransport
+import com.example.marketplace.OfficialMcpProvider
+import com.example.marketplace.OfficialMcpRegistry
 import com.example.marketplace.RemoteMcpListing
 import com.example.marketplace.RemoteSkillListing
 import com.example.marketplace.RemoteSkillPreview
@@ -87,6 +89,7 @@ import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirLoadingIndicator
 import com.example.ui.components.AirPopupItem
 import com.example.ui.components.AirText
+import com.example.ui.components.OfficialProviderCard
 import com.example.ui.components.airPressScale
 import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.AirCodeCorners
@@ -122,9 +125,21 @@ fun MarketplaceScreen(
     skills: List<SkillItemConfig>,
     busyIds: Set<String>,
     oauthState: McpOAuthUiState = McpOAuthUiState.Idle,
+    oauthStatesByTarget: Map<String, McpOAuthUiState> = emptyMap(),
+    onConnectOfficialProvider: (OfficialMcpProvider) -> Unit = {},
     onClearOAuthState: () -> Unit = {},
     onSubmitOAuthRedirect: (String) -> Unit = {},
     onLogoutMcpOAuth: (String) -> Unit = {},
+    onPreflightMcpOAuth: suspend (
+        serverId: String?,
+        serverName: String?,
+        serverUrl: String,
+        clientId: String?,
+        scope: String?,
+        authServerMetadataUrl: String?
+    ) -> Result<com.example.marketplace.McpOAuthMetadata> = { _, _, _, _, _, _ ->
+        Result.failure(IllegalStateException("OAuth preflight unavailable"))
+    },
     onStartOAuthForListing: (
         listing: RemoteMcpListing,
         customClientId: String,
@@ -1112,68 +1127,114 @@ fun MarketplaceScreen(
                                     }
                                 }
                                 item(key = "remote_mcp_header") {
-                                    val scopeTag = if (mcpOfficialOnly) "Official MCPs" else "Official MCP Registry"
+                                    val scopeTag = if (mcpOfficialOnly) "Verified Official MCPs" else "Official MCP Registry"
                                     val label = when {
+                                        mcpOfficialOnly -> "Verified Official Integrations"
                                         discoveryLoading && isSearchingMcp -> "Searching $scopeTag…"
                                         isSearchingMcp && activeMcpQuery == searchQuery.trim() && discoveryError == null ->
                                             "${filteredRemoteMcp.size} ${if (filteredRemoteMcp.size == 1) "result" else "results"} in $scopeTag"
                                         isSearchingMcp -> "Search results in $scopeTag"
-                                        else -> if (mcpOfficialOnly) "Official MCP Servers" else "MCP Registry"
+                                        else -> "MCP Registry"
                                     }
                                     MarketplaceSectionHeader(label)
                                 }
-                                if (discoveryLoading && (filteredRemoteMcp.isEmpty() || (isSearchingMcp && activeMcpQuery != searchQuery.trim()))) {
-                                    item(key = "remote_mcp_loading") {
-                                        MarketplaceBentoLoadingRow(
-                                            if (isSearchingMcp) "Searching for \"${searchQuery.trim()}\"…"
-                                            else if (mcpOfficialOnly) "Loading official MCP servers…"
-                                            else "Loading MCP servers from the Official Registry…"
-                                        )
+                                if (mcpOfficialOnly) {
+                                    val q = searchQuery.trim().lowercase()
+                                    val verifiedProviders = OfficialMcpRegistry.providers.filter { provider ->
+                                        q.isEmpty() ||
+                                            provider.displayName.lowercase().contains(q) ||
+                                            provider.description.lowercase().contains(q) ||
+                                            provider.category.lowercase().contains(q) ||
+                                            provider.officialEndpoint.lowercase().contains(q)
                                     }
-                                }
-                                discoveryError?.let { message ->
-                                    item(key = "remote_mcp_error") {
-                                        MarketplaceBentoErrorRow(message = message, onRetry = { feedRefreshKey++ })
-                                    }
-                                }
-                                renderMcpGridSection(
-                                    keyPrefix = "mcp_tab",
-                                    listings = filteredRemoteMcp,
-                                    columns = gridColumns,
-                                    mcpServers = mcpServers,
-                                    ext = ext,
-                                    onOpen = ::openRemoteMcp
-                                )
-                                if (!discoveryLoading && discoveryError == null && filteredRemoteMcp.isEmpty()) {
-                                    item(key = "remote_mcp_empty") {
-                                        MarketplaceBentoEmptyInline(
-                                            message = when {
-                                                mcpFeedFilter == McpFeedFilter.OFFICIAL && isSearchingMcp ->
-                                                    "No official MCP server found for \"${searchQuery.trim()}\"."
-                                                mcpFeedFilter != McpFeedFilter.OFFICIAL && mcpFeedFilter != McpFeedFilter.ALL ->
-                                                    "No servers match the \"${mcpFeedFilter.label}\" filter."
-                                                isSearchingMcp ->
-                                                    "No compatible remote HTTP/SSE servers found for \"${searchQuery.trim()}\"."
-                                                else -> "No remote MCP servers returned right now."
-                                            },
-                                            actionLabel = when {
-                                                mcpFeedFilter == McpFeedFilter.OFFICIAL && isSearchingMcp -> "Include community"
-                                                mcpFeedFilter != McpFeedFilter.OFFICIAL && mcpFeedFilter != McpFeedFilter.ALL -> "Show official"
-                                                else -> "Refresh"
-                                            },
-                                            onAction = {
-                                                when {
-                                                    mcpFeedFilter == McpFeedFilter.OFFICIAL && isSearchingMcp ->
-                                                        mcpFeedFilter = McpFeedFilter.ALL
-                                                    mcpFeedFilter != McpFeedFilter.OFFICIAL && mcpFeedFilter != McpFeedFilter.ALL ->
-                                                        mcpFeedFilter = McpFeedFilter.OFFICIAL
-                                                    else -> feedRefreshKey++
-                                                }
+                                    if (verifiedProviders.isEmpty()) {
+                                        item(key = "official_mcp_empty") {
+                                            MarketplaceBentoEmptyInline(
+                                                message = "No verified official integration matches \"${searchQuery.trim()}\".",
+                                                actionLabel = "Search community",
+                                                onAction = { mcpFeedFilter = McpFeedFilter.ALL }
+                                            )
+                                        }
+                                    } else {
+                                        items(
+                                            count = verifiedProviders.size,
+                                            key = { idx -> "official_provider_${verifiedProviders[idx].providerId}" }
+                                        ) { idx ->
+                                            val provider = verifiedProviders[idx]
+                                            val installedServer = mcpServers.firstOrNull { server ->
+                                                server.installed && server.url.equals(provider.officialEndpoint, ignoreCase = true)
                                             }
-                                        )
+                                            val targetKey = installedServer?.id ?: "official:${provider.providerId}"
+                                            val cardOAuthState = oauthStatesByTarget[targetKey]
+                                                ?: oauthState.takeIf { state ->
+                                                    when (state) {
+                                                        is McpOAuthUiState.Discovering -> state.targetKey == targetKey
+                                                        is McpOAuthUiState.AwaitingBrowser -> state.targetKey == targetKey
+                                                        is McpOAuthUiState.AwaitingDeviceCode -> state.targetKey == targetKey
+                                                        is McpOAuthUiState.Exchanging -> state.targetKey == targetKey
+                                                        is McpOAuthUiState.Error -> state.targetKey == targetKey
+                                                        McpOAuthUiState.Idle -> false
+                                                    }
+                                                }
+                                                ?: McpOAuthUiState.Idle
+                                            OfficialProviderCard(
+                                                provider = provider,
+                                                installedServer = installedServer,
+                                                oauthState = cardOAuthState,
+                                                onConnect = { onConnectOfficialProvider(provider) },
+                                                onDisconnect = {
+                                                    installedServer?.let { onLogoutMcpOAuth(it.id) }
+                                                }
+                                            )
+                                        }
                                     }
-                                }
-                                if (mcpFeedCursor != null && !discoveryLoading && mcpFeedFilter == McpFeedFilter.ALL) {
+                                } else {
+                                    if (discoveryLoading && (filteredRemoteMcp.isEmpty() || (isSearchingMcp && activeMcpQuery != searchQuery.trim()))) {
+                                        item(key = "remote_mcp_loading") {
+                                            MarketplaceBentoLoadingRow(
+                                                if (isSearchingMcp) "Searching for \"${searchQuery.trim()}\"…"
+                                                else "Loading MCP servers from the Official Registry…"
+                                            )
+                                        }
+                                    }
+                                    discoveryError?.let { message ->
+                                        item(key = "remote_mcp_error") {
+                                            MarketplaceBentoErrorRow(message = message, onRetry = { feedRefreshKey++ })
+                                        }
+                                    }
+                                    renderMcpGridSection(
+                                        keyPrefix = "mcp_tab",
+                                        listings = filteredRemoteMcp,
+                                        columns = gridColumns,
+                                        mcpServers = mcpServers,
+                                        ext = ext,
+                                        onOpen = ::openRemoteMcp
+                                    )
+                                    if (!discoveryLoading && discoveryError == null && filteredRemoteMcp.isEmpty()) {
+                                        item(key = "remote_mcp_empty") {
+                                            MarketplaceBentoEmptyInline(
+                                                message = when {
+                                                    mcpFeedFilter != McpFeedFilter.ALL ->
+                                                        "No servers match the \"${mcpFeedFilter.label}\" filter."
+                                                    isSearchingMcp ->
+                                                        "No compatible remote HTTP/SSE servers found for \"${searchQuery.trim()}\"."
+                                                    else -> "No remote MCP servers returned right now."
+                                                },
+                                                actionLabel = when {
+                                                    mcpFeedFilter != McpFeedFilter.ALL -> "Show official"
+                                                    else -> "Refresh"
+                                                },
+                                                onAction = {
+                                                    when {
+                                                        mcpFeedFilter != McpFeedFilter.ALL ->
+                                                            mcpFeedFilter = McpFeedFilter.OFFICIAL
+                                                        else -> feedRefreshKey++
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                    if (mcpFeedCursor != null && !discoveryLoading && mcpFeedFilter == McpFeedFilter.ALL) {
                                     item(key = "remote_mcp_load_more") {
                                         Box(
                                             modifier = Modifier
@@ -1221,6 +1282,7 @@ fun MarketplaceScreen(
                                                 )
                                             }
                                         }
+                                    }
                                     }
                                 }
                             }
@@ -1388,6 +1450,7 @@ fun MarketplaceScreen(
         onSubmitOAuthRedirect = onSubmitOAuthRedirect,
         onClearOAuthState = onClearOAuthState,
         onLogoutOAuth = onLogoutMcpOAuth,
+        onPreflightOAuth = onPreflightMcpOAuth,
         onDismiss = { inspectingServerId = null },
         onSaveAndTest = { url, transport, command, args, headers, enabled ->
             val target = activeServer ?: return@McpServerDetailSheet
@@ -1429,6 +1492,7 @@ fun MarketplaceScreen(
         onStartOAuth = onStartOAuthForListing,
         onSubmitOAuthRedirect = onSubmitOAuthRedirect,
         onClearOAuthState = onClearOAuthState,
+        onPreflightOAuth = onPreflightMcpOAuth,
         onDismiss = {
             if (!installingDiscoveredMcp) {
                 previewingMcpListing = null
