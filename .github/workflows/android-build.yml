@@ -156,6 +156,8 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
 
       - name: Verify native JNI exports
         run: |
