@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { loadProjectContextFiles } from "../node_modules/@mariozechner/pi-coding-agent/dist/core/resource-loader.js";
-import { loadSkills } from "../node_modules/@mariozechner/pi-coding-agent/dist/core/skills.js";
+import { loadProjectContextFiles } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/resource-loader.js";
+import { loadSkills } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/skills.js";
 
 test("Pi project context loads global and ancestor instructions in project order", () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "aircode-context-"));

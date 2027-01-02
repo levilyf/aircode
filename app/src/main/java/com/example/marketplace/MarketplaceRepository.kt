@@ -5,12 +5,16 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.example.domain.AgentRuntime
 import com.example.runtime.AgentRuntimeStatus
+import com.example.runtime.AgentStreamEvent
 import com.example.runtime.McpServerSecrets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -20,10 +24,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
 import java.security.KeyStore
@@ -36,7 +47,8 @@ import javax.crypto.spec.GCMParameterSpec
 @Serializable
 data class McpSecretBundle(
     val headers: Map<String, String> = emptyMap(),
-    val env: Map<String, String> = emptyMap()
+    val env: Map<String, String> = emptyMap(),
+    val oauth: McpOAuthSecretState? = null
 )
 
 fun interface MarketplaceKeyProvider {
@@ -76,27 +88,37 @@ class MarketplaceRepository(
     private val filesDir: File,
     private val protocolClient: McpProtocolClient = McpProtocolClient(),
     private val discoveryClient: MarketplaceDiscoveryClient = MarketplaceDiscoveryClient(protocolClient = protocolClient),
+    private val oauthClient: McpOAuthClient = McpOAuthClient(),
     private val agentRuntime: AgentRuntime? = null,
     private val keyProvider: MarketplaceKeyProvider = AndroidKeyStoreKeyProvider(),
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
     autoLoad: Boolean = true
 ) {
     constructor(
         context: Context,
         protocolClient: McpProtocolClient = McpProtocolClient(),
         discoveryClient: MarketplaceDiscoveryClient = MarketplaceDiscoveryClient(protocolClient = protocolClient),
+        oauthClient: McpOAuthClient = McpOAuthClient(),
         agentRuntime: AgentRuntime? = null,
         keyProvider: MarketplaceKeyProvider = AndroidKeyStoreKeyProvider()
     ) : this(
         filesDir = context.filesDir,
         protocolClient = protocolClient,
         discoveryClient = discoveryClient,
+        oauthClient = oauthClient,
         agentRuntime = agentRuntime,
         keyProvider = keyProvider,
         autoLoad = true
     )
 
+    private sealed interface SecretsReadOutcome {
+        data class Success(val secrets: Map<String, McpSecretBundle>) : SecretsReadOutcome
+        data class Failed(val message: String, val cause: Throwable? = null) : SecretsReadOutcome
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
+    private val refreshMutex = Mutex()
     private val json = Json {
         ignoreUnknownKeys = true
         prettyPrint = true
@@ -106,6 +128,7 @@ class MarketplaceRepository(
     private val marketplaceDir = File(filesDir, "marketplace")
     private val stateFile = File(marketplaceDir, "marketplace_state.json")
     private val secretsFile = File(marketplaceDir, "marketplace_secrets.enc")
+    private val piOAuthStatesFile = File(marketplaceDir, "marketplace_mcp_oauth_states.enc")
 
     private val agentDir = File(filesDir, "pi-agent")
     private val agentSkillsDir = File(agentDir, "skills")
@@ -122,8 +145,20 @@ class MarketplaceRepository(
     private val _busyIds = MutableStateFlow<Set<String>>(emptySet())
     val busyIds: StateFlow<Set<String>> = _busyIds.asStateFlow()
 
+    private val _secretsDecryptionError = MutableStateFlow<String?>(null)
+    val secretsDecryptionError: StateFlow<String?> = _secretsDecryptionError.asStateFlow()
+
+    private val _reauthNotices = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    val reauthNotices: SharedFlow<String> = _reauthNotices.asSharedFlow()
+
+    @Volatile
+    private var secretsLockedDueToError = false
+
     @Volatile
     private var latestRuntimeSecrets: Map<String, McpServerSecrets> = emptyMap()
+
+    @Volatile
+    private var latestPiOAuthStates: JsonObject = buildJsonObject {}
 
     init {
         if (autoLoad) {
@@ -131,24 +166,144 @@ class MarketplaceRepository(
                 loadAndSync()
             }
         }
+        agentRuntime?.let { runtime ->
+            scope.launch {
+                runtime.events.collect { event ->
+                    when (event) {
+                        is AgentStreamEvent.McpOAuthStateChanged -> {
+                            persistPiOAuthStates(event.states)
+                        }
+                        is AgentStreamEvent.McpServersStatus -> {
+                            applyRuntimeServerStatuses(event.servers)
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        }
     }
 
+    fun getPiOAuthStatesSnapshot(): JsonObject = latestPiOAuthStates
+
     fun getRuntimeSecretsSnapshot(): Map<String, McpServerSecrets> = latestRuntimeSecrets
+
+    suspend fun getFreshRuntimeSecretsSnapshot(): Map<String, McpServerSecrets> {
+        refreshExpiringOAuthTokens()
+        return latestRuntimeSecrets
+    }
 
     suspend fun loadAndSync() = mutex.withLock {
         withContext(Dispatchers.IO) {
             marketplaceDir.mkdirs()
             val persisted = readPersistedState()
-            val secrets = readSecretsMap()
+            val secrets = when (val outcome = readSecretsOutcomeLocked()) {
+                is SecretsReadOutcome.Success -> {
+                    secretsLockedDueToError = false
+                    _secretsDecryptionError.value = null
+                    outcome.secrets
+                }
+                is SecretsReadOutcome.Failed -> {
+                    secretsLockedDueToError = true
+                    _secretsDecryptionError.value = outcome.message
+                    emptyMap()
+                }
+            }
 
             val mergedServers = mergeMcpCatalog(persisted.mcpServers, secrets)
             val mergedSkills = mergeSkillsCatalog(persisted.skills)
+            latestPiOAuthStates = readPiOAuthStatesLocked()
 
             _mcpServers.value = mergedServers
             _skills.value = mergedSkills
             latestRuntimeSecrets = buildRuntimeSecretsMap(mergedServers)
             syncAgentDirectoriesLocked(mergedServers, mergedSkills)
         }
+    }
+
+    suspend fun persistPiOAuthStates(states: JsonObject) {
+        mutex.withLock {
+            withContext(Dispatchers.IO) {
+                marketplaceDir.mkdirs()
+                latestPiOAuthStates = states
+                if (!secretsLockedDueToError) {
+                    writePiOAuthStatesLocked(states)
+                }
+            }
+        }
+    }
+
+    suspend fun applyRuntimeServerStatuses(serversArray: JsonArray) {
+        val statusById = mutableMapOf<String, JsonObject>()
+        serversArray.forEach { item ->
+            val obj = item as? JsonObject ?: return@forEach
+            val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+            statusById[id] = obj
+        }
+        if (statusById.isEmpty()) return
+
+        mutex.withLock {
+            var changed = false
+            val updated = _mcpServers.value.map { server ->
+                val st = statusById[server.id] ?: return@map server
+                val stateStr = st["state"]?.jsonPrimitive?.contentOrNull
+                val mappedStatus = when (stateStr) {
+                    "connected" -> McpConnectionStatus.CONNECTED
+                    "connecting" -> McpConnectionStatus.CONNECTING
+                    "failed" -> McpConnectionStatus.ERROR
+                    else -> McpConnectionStatus.DISCONNECTED
+                }
+                val needsAuth = stateStr == "needs-auth"
+                val hasTokens = st["hasStoredTokens"]?.jsonPrimitive?.booleanOrNull ?: server.hasOAuthTokens
+                val hasRes = st["hasResources"]?.jsonPrimitive?.booleanOrNull ?: server.hasResources
+                val legacyWarn = st["legacySseWarning"]?.jsonPrimitive?.contentOrNull
+                val errText = st["error"]?.jsonPrimitive?.contentOrNull
+                val next = server.copy(
+                    lastStatus = mappedStatus,
+                    lastError = errText,
+                    needsReauth = needsAuth,
+                    hasOAuthTokens = hasTokens,
+                    hasResources = hasRes,
+                    legacySseWarning = legacyWarn,
+                    lastSyncedAt = if (mappedStatus == McpConnectionStatus.CONNECTED) clockMs() else server.lastSyncedAt
+                )
+                if (next != server) changed = true
+                next
+            }
+            if (changed) {
+                _mcpServers.value = updated
+            }
+        }
+    }
+
+    suspend fun syncRuntimeMcpState() {
+        val runtime = agentRuntime ?: return
+        if (runtime.status.value == AgentRuntimeStatus.READY) {
+            runtime.syncMcpOAuthStates(latestPiOAuthStates)
+            runtime.syncMcpSecrets(latestRuntimeSecrets)
+        }
+    }
+
+    suspend fun retryDecryptSecrets(): Result<Unit> {
+        loadAndSync()
+        val err = _secretsDecryptionError.value
+        return if (err != null) Result.failure(IllegalStateException(err)) else Result.success(Unit)
+    }
+
+    suspend fun resetCorruptedSecretsFile() {
+        mutex.withLock {
+            withContext(Dispatchers.IO) {
+                if (secretsFile.exists()) {
+                    secretsFile.delete()
+                }
+                if (piOAuthStatesFile.exists()) {
+                    piOAuthStatesFile.delete()
+                }
+                latestPiOAuthStates = buildJsonObject {}
+                secretsLockedDueToError = false
+                _secretsDecryptionError.value = null
+            }
+        }
+        loadAndSync()
     }
 
     suspend fun installMcpServer(serverId: String): Result<McpServerConfig> {
@@ -174,7 +329,8 @@ class MarketplaceRepository(
         listing: RemoteMcpListing,
         authHeaderName: String,
         authHeaderValue: String,
-        trustedByUser: Boolean = true
+        trustedByUser: Boolean = true,
+        oauthSecret: McpOAuthSecretState? = null
     ): Result<McpServerConfig> {
         if (!trustedByUser) {
             return Result.failure(IllegalStateException("Confirm trust warning before installing an external MCP server."))
@@ -186,6 +342,15 @@ class MarketplaceRepository(
         val headers = if (authHeaderName.isNotBlank() && authHeaderValue.isNotBlank()) {
             mapOf(authHeaderName.trim() to authHeaderValue.trim())
         } else emptyMap()
+
+        if ((headers.isNotEmpty() || oauthSecret != null) && secretsLockedDueToError) {
+            return Result.failure(
+                IllegalStateException(
+                    _secretsDecryptionError.value
+                        ?: "Encrypted secrets file could not be decrypted and will not be overwritten."
+                )
+            )
+        }
 
         if (listing.requiresAuth && headers.isEmpty()) {
             return Result.failure(
@@ -222,13 +387,257 @@ class MarketplaceRepository(
             trustedByUser = true,
             installed = true,
             enabled = false, // Off until the user switches it on
-            isBuiltInCatalog = false
+            isBuiltInCatalog = false,
+            needsReauth = false,
+            oauthSecret = oauthSecret
         )
 
         mutex.withLock {
             commitStateLocked(_mcpServers.value + created, _skills.value)
         }
         return testAndDiscoverMcpServer(created.id)
+    }
+
+    suspend fun saveOAuthAuthorization(
+        session: PendingMcpOAuthSession,
+        token: McpOAuthTokenResult
+    ): Result<McpServerConfig> = persistOAuthAuthorization(
+        listing = session.listing,
+        existingServerId = session.existingServerId,
+        metadata = session.metadata,
+        clientId = session.clientId,
+        clientSecret = session.clientSecret,
+        token = token
+    )
+
+    suspend fun saveDeviceOAuthAuthorization(
+        start: McpDeviceAuthStart,
+        token: McpOAuthTokenResult
+    ): Result<McpServerConfig> = persistOAuthAuthorization(
+        listing = start.listing,
+        existingServerId = start.existingServerId,
+        metadata = start.metadata,
+        clientId = start.clientId,
+        clientSecret = start.clientSecret,
+        token = token
+    )
+
+    private suspend fun persistOAuthAuthorization(
+        listing: RemoteMcpListing?,
+        existingServerId: String?,
+        metadata: McpOAuthMetadata,
+        clientId: String,
+        clientSecret: String?,
+        token: McpOAuthTokenResult
+    ): Result<McpServerConfig> {
+        if (secretsLockedDueToError) {
+            return Result.failure(
+                IllegalStateException(
+                    _secretsDecryptionError.value
+                        ?: "Encrypted secrets file could not be decrypted and will not be overwritten."
+                )
+            )
+        }
+        val authValue = token.toAuthorizationHeaderValue()
+        val expiresAtEpochMs = token.expiresInSeconds?.takeIf { it > 0 }?.let { clockMs() + it * 1000L }
+        val oauthState = McpOAuthSecretState(
+            refreshToken = token.refreshToken,
+            expiresAtEpochMs = expiresAtEpochMs,
+            tokenEndpoint = metadata.tokenEndpoint,
+            clientId = clientId,
+            clientSecret = clientSecret,
+            resourceUrl = metadata.resourceUrl,
+            scope = token.scope ?: metadata.scopes.joinToString(" ").ifBlank { null },
+            tokenEndpointAuthMethods = metadata.tokenEndpointAuthMethodsSupported
+        )
+        return when {
+            listing != null -> installDiscoveredMcpServer(
+                listing = listing,
+                authHeaderName = "Authorization",
+                authHeaderValue = authValue,
+                trustedByUser = true,
+                oauthSecret = oauthState
+            )
+            existingServerId != null -> {
+                var target: McpServerConfig? = null
+                mutex.withLock {
+                    val existing = _mcpServers.value.firstOrNull { it.id == existingServerId }
+                        ?: return Result.failure(IllegalStateException("MCP server was removed before OAuth completed."))
+                    val updatedHeaders = existing.headers + ("Authorization" to authValue)
+                    val mergedRefresh = oauthState.refreshToken ?: existing.oauthSecret?.refreshToken
+                    val updated = _mcpServers.value.map { server ->
+                        if (server.id == existing.id) {
+                            server.copy(
+                                headers = updatedHeaders,
+                                installed = true,
+                                enabled = true,
+                                needsReauth = false,
+                                lastError = null,
+                                oauthSecret = oauthState.copy(refreshToken = mergedRefresh)
+                            ).also { target = it }
+                        } else server
+                    }
+                    commitStateLocked(updated, _skills.value)
+                }
+                val saved = target ?: return Result.failure(IllegalStateException("MCP server not found"))
+                if (saved.transport != McpTransport.STDIO) {
+                    testAndDiscoverMcpServer(saved.id)
+                } else {
+                    pushRuntimeUpdates()
+                    Result.success(saved)
+                }
+            }
+            else -> Result.failure(IllegalStateException("Missing MCP server target."))
+        }
+    }
+
+    /**
+     * Records a server authorized through Pi 1.12.0's official split-half OAuth flow.
+     * Tokens remain exclusively inside Pi's in-memory `McpOAuthCredentialStore` (mirrored encrypted
+     * to `marketplace_mcp_oauth_states.enc` via Android Keystore). Only non-secret metadata and an
+     * optional confidential `clientSecret` are saved locally.
+     */
+    suspend fun savePiOAuthConnection(
+        listing: RemoteMcpListing?,
+        existingServerId: String?,
+        clientId: String?,
+        clientSecret: String?,
+        scope: String?,
+        authServerMetadataUrl: String? = null
+    ): Result<McpServerConfig> {
+        val cleanClientId = clientId?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanClientSecret = clientSecret?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanScope = scope?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanMetaUrl = authServerMetadataUrl?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanClientSecret != null && secretsLockedDueToError) {
+            return Result.failure(
+                IllegalStateException(
+                    _secretsDecryptionError.value
+                        ?: "Encrypted secrets file could not be decrypted and will not be overwritten."
+                )
+            )
+        }
+        val secretHolder = if (cleanClientSecret != null) {
+            McpOAuthSecretState(clientId = cleanClientId.orEmpty(), clientSecret = cleanClientSecret)
+        } else null
+
+        var target: McpServerConfig? = null
+        mutex.withLock {
+            val updatedList = when {
+                existingServerId != null -> {
+                    _mcpServers.value.map { server ->
+                        if (server.id == existingServerId) {
+                            server.copy(
+                                installed = true,
+                                enabled = true,
+                                needsReauth = false,
+                                hasOAuthTokens = true,
+                                lastError = null,
+                                oauthClientId = cleanClientId ?: server.oauthClientId,
+                                oauthScope = cleanScope ?: server.oauthScope,
+                                oauthAuthServerMetadataUrl = cleanMetaUrl ?: server.oauthAuthServerMetadataUrl,
+                                oauthSecret = secretHolder ?: server.oauthSecret
+                            ).also { target = it }
+                        } else server
+                    }
+                }
+                listing != null -> {
+                    val validatedUrl = runCatching {
+                        MarketplaceSecurity.validateRemoteUrl(listing.endpoint, requireHttps = true)
+                    }.getOrElse { return Result.failure(it) }
+                    val existingByUrl = _mcpServers.value.firstOrNull {
+                        it.installed && it.url.equals(validatedUrl, ignoreCase = true)
+                    }
+                    if (existingByUrl != null) {
+                        _mcpServers.value.map { server ->
+                            if (server.id == existingByUrl.id) {
+                                server.copy(
+                                    enabled = true,
+                                    needsReauth = false,
+                                    hasOAuthTokens = true,
+                                    lastError = null,
+                                    oauthClientId = cleanClientId ?: server.oauthClientId,
+                                    oauthScope = cleanScope ?: server.oauthScope,
+                                    oauthAuthServerMetadataUrl = cleanMetaUrl ?: server.oauthAuthServerMetadataUrl,
+                                    oauthSecret = secretHolder ?: server.oauthSecret
+                                ).also { target = it }
+                            } else server
+                        }
+                    } else {
+                        val slug = uniqueMcpSlug(protocolClient.sanitizeSkillSlug(listing.name.ifBlank { listing.id }))
+                        val created = McpServerConfig(
+                            id = "mcp-reg-${protocolClient.sanitizeSkillSlug(listing.id)}",
+                            slug = slug,
+                            name = listing.name,
+                            summary = listing.description,
+                            category = MarketplaceCategory.WEB_DATA,
+                            transport = listing.transport,
+                            url = validatedUrl,
+                            requiresAuth = true,
+                            authHeaderName = "Authorization",
+                            authHint = listing.authHint,
+                            docsUrl = listing.docsUrl.ifBlank { listing.sourceUrl },
+                            repoUrl = listing.repoUrl,
+                            iconUrl = listing.iconUrl,
+                            publisher = listing.publisher,
+                            version = listing.version,
+                            sourceProvider = listing.sourceProvider,
+                            trustedByUser = true,
+                            installed = true,
+                            enabled = true,
+                            isBuiltInCatalog = false,
+                            needsReauth = false,
+                            hasOAuthTokens = true,
+                            oauthClientId = cleanClientId,
+                            oauthScope = cleanScope,
+                            oauthAuthServerMetadataUrl = cleanMetaUrl,
+                            oauthSecret = secretHolder
+                        ).also { target = it }
+                        _mcpServers.value + created
+                    }
+                }
+                else -> return Result.failure(IllegalStateException("Missing MCP server target."))
+            }
+            commitStateLocked(updatedList, _skills.value)
+        }
+        val saved = target ?: return Result.failure(IllegalStateException("MCP server not found"))
+        pushRuntimeUpdates()
+        return testAndDiscoverMcpServer(saved.id)
+    }
+
+    suspend fun logoutMcpOAuth(serverId: String): Result<Unit> = runCatching {
+        val current = _mcpServers.value.firstOrNull { it.id == serverId }
+            ?: throw IllegalArgumentException("MCP server not found")
+        val runtime = agentRuntime
+        if (runtime != null && runtime.status.value == AgentRuntimeStatus.READY) {
+            runtime.mcpOAuthLogout(
+                serverId = current.id,
+                serverName = current.slug,
+                serverUrl = current.url.takeIf { it.isNotBlank() },
+                clientId = current.oauthClientId ?: current.oauthSecret?.clientId?.takeIf { it.isNotBlank() },
+                clientSecret = current.oauthSecret?.clientSecret
+            )
+        }
+        mutex.withLock {
+            val updated = _mcpServers.value.map { server ->
+                if (server.id == serverId) {
+                    val cleanedHeaders = if (server.oauthSecret != null || server.hasOAuthTokens) {
+                        server.headers - "Authorization"
+                    } else server.headers
+                    server.copy(
+                        headers = cleanedHeaders,
+                        oauthSecret = null,
+                        hasOAuthTokens = false,
+                        needsReauth = true,
+                        lastStatus = McpConnectionStatus.DISCONNECTED,
+                        lastError = null,
+                        discoveredTools = emptyList()
+                    )
+                } else server
+            }
+            commitStateLocked(updated, _skills.value)
+        }
+        pushRuntimeUpdates()
     }
 
     suspend fun toggleMcpServer(serverId: String, enabled: Boolean): Result<McpServerConfig> {
@@ -247,11 +656,19 @@ class MarketplaceRepository(
             commitStateLocked(updated, _skills.value)
         }
         val toggled = target ?: return Result.failure(IllegalArgumentException("MCP server not found"))
-        if (enabled && toggled.discoveredTools.isEmpty() && toggled.transport != McpTransport.STDIO) {
-            return testAndDiscoverMcpServer(toggled.id)
+        if (enabled && toggled.oauthSecret != null) {
+            ensureFreshOAuthToken(toggled.id).onFailure { return Result.failure(it) }
+        } else if (enabled && toggled.needsReauth) {
+            val msg = "OAuth session expired for ${toggled.name}. Please sign in again."
+            _reauthNotices.tryEmit(msg)
+            return Result.failure(IllegalStateException(msg))
+        }
+        val latest = _mcpServers.value.firstOrNull { it.id == serverId } ?: toggled
+        if (enabled && latest.discoveredTools.isEmpty() && latest.transport != McpTransport.STDIO) {
+            return testAndDiscoverMcpServer(latest.id)
         }
         pushRuntimeUpdates()
-        return Result.success(toggled)
+        return Result.success(latest)
     }
 
     suspend fun updateMcpServerConfig(
@@ -268,19 +685,32 @@ class MarketplaceRepository(
                 .getOrElse { return Result.failure(it) }
         } else url.trim()
 
+        val cleanedHeaders = headers.filterKeys { it.isNotBlank() }.filterValues { it.isNotBlank() }
+        if (cleanedHeaders.isNotEmpty() && secretsLockedDueToError) {
+            return Result.failure(
+                IllegalStateException(
+                    _secretsDecryptionError.value
+                        ?: "Encrypted secrets file could not be decrypted and will not be overwritten."
+                )
+            )
+        }
+
         var updatedServer: McpServerConfig? = null
         mutex.withLock {
             val updated = _mcpServers.value.map { server ->
                 if (server.id == serverId) {
+                    val authChanged = server.headers["Authorization"] != cleanedHeaders["Authorization"]
                     server.copy(
                         url = cleanUrl,
                         transport = transport,
                         command = command.trim(),
                         args = args,
-                        headers = headers.filterKeys { it.isNotBlank() }.filterValues { it.isNotBlank() },
+                        headers = cleanedHeaders,
                         installed = true,
                         enabled = enabled,
-                        lastError = null
+                        lastError = null,
+                        needsReauth = if (authChanged) false else server.needsReauth,
+                        oauthSecret = if (authChanged) null else server.oauthSecret
                     ).also { updatedServer = it }
                 } else server
             }
@@ -303,7 +733,9 @@ class MarketplaceRepository(
         command: String,
         argsText: String,
         authHeaderName: String,
-        authHeaderValue: String
+        authHeaderValue: String,
+        extraHeaders: Map<String, String> = emptyMap(),
+        extraEnv: Map<String, String> = emptyMap()
     ): Result<McpServerConfig> {
         val cleanName = name.trim()
         if (cleanName.isBlank()) return Result.failure(IllegalArgumentException("Server name is required"))
@@ -324,9 +756,23 @@ class MarketplaceRepository(
         }
 
         val slug = uniqueMcpSlug(protocolClient.sanitizeSkillSlug(cleanName))
-        val headers = if (authHeaderName.isNotBlank() && authHeaderValue.isNotBlank()) {
-            mapOf(authHeaderName.trim() to authHeaderValue.trim())
-        } else emptyMap()
+        val headers = buildMap {
+            extraHeaders.forEach { (k, v) ->
+                if (k.isNotBlank() && v.isNotBlank()) put(k.trim(), v.trim())
+            }
+            if (authHeaderName.isNotBlank() && authHeaderValue.isNotBlank()) {
+                put(authHeaderName.trim(), authHeaderValue.trim())
+            }
+        }
+        val env = extraEnv.filterKeys { it.isNotBlank() }.filterValues { it.isNotBlank() }
+        if ((headers.isNotEmpty() || env.isNotEmpty()) && secretsLockedDueToError) {
+            return Result.failure(
+                IllegalStateException(
+                    _secretsDecryptionError.value
+                        ?: "Encrypted secrets file could not be decrypted and will not be overwritten."
+                )
+            )
+        }
         val parsedArgs = argsText.split(Regex("\\s+")).map { it.trim() }.filter { it.isNotBlank() }
 
         val custom = McpServerConfig(
@@ -342,8 +788,9 @@ class MarketplaceRepository(
             command = command.trim(),
             args = parsedArgs,
             headers = headers,
+            env = env,
             requiresAuth = headers.isNotEmpty(),
-            authHeaderName = authHeaderName.ifBlank { "Authorization" },
+            authHeaderName = authHeaderName.ifBlank { headers.keys.firstOrNull() ?: "Authorization" },
             sourceProvider = "Custom",
             trustedByUser = true,
             installed = true,
@@ -378,7 +825,9 @@ class MarketplaceRepository(
                         lastStatus = McpConnectionStatus.DISCONNECTED,
                         lastError = null,
                         lastLatencyMs = null,
-                        lastSyncedAt = null
+                        lastSyncedAt = null,
+                        needsReauth = false,
+                        oauthSecret = null
                     )
                 } else {
                     null
@@ -389,47 +838,265 @@ class MarketplaceRepository(
         pushRuntimeUpdates()
     }
 
-    suspend fun testAndDiscoverMcpServer(serverId: String): Result<McpServerConfig> {
+    suspend fun ensureFreshOAuthToken(
+        serverId: String,
+        refreshLeadTimeMs: Long = DEFAULT_OAUTH_REFRESH_LEAD_MS,
+        forceRefresh: Boolean = false
+    ): Result<McpServerConfig> = refreshMutex.withLock {
         val current = _mcpServers.value.firstOrNull { it.id == serverId }
+            ?: return@withLock Result.failure(IllegalArgumentException("MCP server not found"))
+        val oauth = current.oauthSecret ?: return@withLock Result.success(current)
+        val expiresAt = oauth.expiresAtEpochMs
+        val needsRefresh = forceRefresh || (expiresAt != null && clockMs() >= expiresAt - refreshLeadTimeMs)
+        if (!needsRefresh) {
+            return@withLock Result.success(current)
+        }
+
+        val refreshToken = oauth.refreshToken?.takeIf { it.isNotBlank() }
+        if (refreshToken == null || oauth.tokenEndpoint.isBlank() || oauth.clientId.isBlank()) {
+            val message = "OAuth session expired for ${current.name}. Please sign in again."
+            updateServerStatus(serverId) {
+                it.copy(
+                    needsReauth = true,
+                    lastStatus = McpConnectionStatus.ERROR,
+                    lastError = message
+                )
+            }
+            _reauthNotices.tryEmit(message)
+            return@withLock Result.failure(IllegalStateException(message))
+        }
+
+        val refreshed = oauthClient.refreshAccessToken(
+            tokenEndpoint = oauth.tokenEndpoint,
+            refreshToken = refreshToken,
+            clientId = oauth.clientId,
+            clientSecret = oauth.clientSecret,
+            resourceUrl = oauth.resourceUrl.ifBlank { current.url },
+            scope = oauth.scope,
+            tokenEndpointAuthMethodsSupported = oauth.tokenEndpointAuthMethods
+        )
+        return@withLock refreshed.fold(
+            onSuccess = { tok ->
+                if (secretsLockedDueToError) {
+                    val lockErr = _secretsDecryptionError.value
+                        ?: "Encrypted secrets file could not be decrypted and will not be overwritten."
+                    return@fold Result.failure(IllegalStateException(lockErr))
+                }
+                val newExpiresAt = tok.expiresInSeconds?.takeIf { it > 0 }?.let { clockMs() + it * 1000L }
+                val updatedOauth = oauth.copy(
+                    refreshToken = tok.refreshToken ?: refreshToken,
+                    expiresAtEpochMs = newExpiresAt,
+                    scope = tok.scope ?: oauth.scope
+                )
+                val updatedHeaders = current.headers + ("Authorization" to tok.toAuthorizationHeaderValue())
+                var saved: McpServerConfig = current
+                mutex.withLock {
+                    val updatedList = _mcpServers.value.map { server ->
+                        if (server.id == serverId) {
+                            server.copy(
+                                headers = updatedHeaders,
+                                oauthSecret = updatedOauth,
+                                needsReauth = false,
+                                lastError = null
+                            ).also { saved = it }
+                        } else server
+                    }
+                    commitStateLocked(updatedList, _skills.value)
+                }
+                pushRuntimeUpdates()
+                Result.success(saved)
+            },
+            onFailure = { err ->
+                val safeDetail = MarketplaceSecurity.sanitizeThrowableMessage(err, current.headers, current.env)
+                val message = "OAuth session expired for ${current.name} ($safeDetail). Please sign in again."
+                updateServerStatus(serverId) {
+                    it.copy(
+                        needsReauth = true,
+                        lastStatus = McpConnectionStatus.ERROR,
+                        lastError = message
+                    )
+                }
+                pushRuntimeUpdates()
+                _reauthNotices.tryEmit(message)
+                Result.failure(IllegalStateException(message, err))
+            }
+        )
+    }
+
+    suspend fun refreshExpiringOAuthTokens(
+        refreshLeadTimeMs: Long = DEFAULT_OAUTH_REFRESH_LEAD_MS
+    ): List<String> {
+        val candidates = _mcpServers.value.filter {
+            it.installed && it.enabled && it.oauthSecret != null
+        }
+        val failedServerIds = mutableListOf<String>()
+        for (server in candidates) {
+            ensureFreshOAuthToken(server.id, refreshLeadTimeMs = refreshLeadTimeMs)
+                .onFailure { failedServerIds += server.id }
+        }
+        return failedServerIds
+    }
+
+    suspend fun testAndDiscoverMcpServer(serverId: String): Result<McpServerConfig> {
+        var current = _mcpServers.value.firstOrNull { it.id == serverId }
             ?: return Result.failure(IllegalArgumentException("MCP server not found"))
 
         _busyIds.update { it + serverId }
         updateServerStatus(serverId) { it.copy(lastStatus = McpConnectionStatus.CONNECTING, lastError = null) }
 
         return try {
-            val result = protocolClient.discoverTools(current)
-            result.fold(
-                onSuccess = { discovery ->
-                    var saved: McpServerConfig = current
-                    mutex.withLock {
-                        val updated = _mcpServers.value.map { server ->
-                            if (server.id == serverId) {
-                                server.copy(
-                                    installed = true,
-                                    discoveredTools = discovery.tools,
-                                    lastStatus = McpConnectionStatus.CONNECTED,
-                                    lastError = null,
-                                    lastLatencyMs = discovery.latencyMs,
-                                    lastSyncedAt = System.currentTimeMillis()
-                                ).also { saved = it }
-                            } else server
-                        }
-                        commitStateLocked(updated, _skills.value)
+            if (current.oauthSecret != null && !current.hasOAuthTokens) {
+                current = ensureFreshOAuthToken(serverId).getOrElse { refreshErr ->
+                    return Result.failure(refreshErr)
+                }
+            }
+
+            val runtime = agentRuntime
+            val discoveredViaPi = if (runtime != null && runtime.status.value == AgentRuntimeStatus.READY) {
+                val serverDescriptor = buildMcpDescriptorJson(current)
+                val secretsObj = buildJsonObject {
+                    put("headers", buildJsonObject {
+                        current.headers.forEach { (k, v) -> put(k, v) }
+                    })
+                    put("env", buildJsonObject {
+                        current.env.forEach { (k, v) -> put(k, v) }
+                    })
+                    current.oauthSecret?.clientSecret?.takeIf { it.isNotBlank() }?.let {
+                        put("oauthClientSecret", it)
                     }
-                    pushRuntimeUpdates()
-                    Result.success(saved)
-                },
-                onFailure = { error ->
-                    val msg = MarketplaceSecurity.sanitizeThrowableMessage(error, current.headers, current.env)
-                    updateServerStatus(serverId) {
-                        it.copy(
-                            lastStatus = McpConnectionStatus.ERROR,
-                            lastError = msg
+                }
+                val startMs = clockMs()
+                runtime.mcpDiscoverServer(serverDescriptor, secretsObj).map { data ->
+                    val latency = (clockMs() - startMs).coerceAtLeast(1L)
+                    val errStr = data["error"]?.jsonPrimitive?.contentOrNull
+                    val legacyWarn = data["legacySseWarning"]?.jsonPrimitive?.contentOrNull
+                    val stateStr = data["state"]?.jsonPrimitive?.contentOrNull
+                    val hasRes = data["hasResources"]?.jsonPrimitive?.booleanOrNull ?: false
+                    if (stateStr == "needs-auth") {
+                        updateServerStatus(serverId) {
+                            it.copy(
+                                lastStatus = McpConnectionStatus.DISCONNECTED,
+                                needsReauth = true,
+                                hasOAuthTokens = false,
+                                legacySseWarning = legacyWarn,
+                                lastError = errStr ?: "Sign in with OAuth to connect ${current.name}."
+                            )
+                        }
+                        throw IllegalStateException(errStr ?: "Sign in with OAuth to connect ${current.name}.")
+                    }
+                    if (stateStr == "failed" || !errStr.isNullOrBlank()) {
+                        updateServerStatus(serverId) {
+                            it.copy(
+                                lastStatus = McpConnectionStatus.ERROR,
+                                legacySseWarning = legacyWarn,
+                                lastError = errStr ?: "Connection failed"
+                            )
+                        }
+                        throw IllegalStateException(legacyWarn ?: errStr ?: "Connection failed")
+                    }
+                    val toolsArr = data["tools"] as? JsonArray ?: JsonArray(emptyList())
+                    val tools = toolsArr.mapNotNull { elem ->
+                        val obj = elem as? JsonObject ?: return@mapNotNull null
+                        val tName = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                        McpToolInfo(
+                            name = tName,
+                            description = obj["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                            inputSchemaJson = obj["inputSchema"]?.toString()
+                                ?: "{\"type\":\"object\",\"properties\":{}}"
                         )
                     }
-                    Result.failure(IllegalStateException(msg, error))
+                    Triple(tools, latency, hasRes to legacyWarn)
                 }
-            )
+            } else null
+
+            if (discoveredViaPi != null) {
+                discoveredViaPi.fold(
+                    onSuccess = { (tools, latency, caps) ->
+                        var saved: McpServerConfig = current
+                        mutex.withLock {
+                            val updated = _mcpServers.value.map { server ->
+                                if (server.id == serverId) {
+                                    server.copy(
+                                        installed = true,
+                                        discoveredTools = tools,
+                                        lastStatus = McpConnectionStatus.CONNECTED,
+                                        lastError = null,
+                                        needsReauth = false,
+                                        hasResources = caps.first,
+                                        legacySseWarning = caps.second,
+                                        lastLatencyMs = latency,
+                                        lastSyncedAt = clockMs()
+                                    ).also { saved = it }
+                                } else server
+                            }
+                            commitStateLocked(updated, _skills.value)
+                        }
+                        pushRuntimeUpdates()
+                        Result.success(saved)
+                    },
+                    onFailure = { error ->
+                        val msg = MarketplaceSecurity.sanitizeThrowableMessage(error, current.headers, current.env)
+                        Result.failure(IllegalStateException(msg, error))
+                    }
+                )
+            } else {
+                var result = protocolClient.discoverTools(current)
+                val errMsg = result.exceptionOrNull()?.message.orEmpty()
+                if (result.isFailure && current.oauthSecret?.refreshToken != null &&
+                    (errMsg.contains("401") || errMsg.contains("unauthorized", ignoreCase = true))
+                ) {
+                    val retried = ensureFreshOAuthToken(serverId, forceRefresh = true)
+                    if (retried.isSuccess) {
+                        current = retried.getOrThrow()
+                        result = protocolClient.discoverTools(current)
+                    } else {
+                        return Result.failure(retried.exceptionOrNull()!!)
+                    }
+                }
+
+                result.fold(
+                    onSuccess = { discovery ->
+                        var saved: McpServerConfig = current
+                        mutex.withLock {
+                            val updated = _mcpServers.value.map { server ->
+                                if (server.id == serverId) {
+                                    server.copy(
+                                        installed = true,
+                                        discoveredTools = discovery.tools,
+                                        lastStatus = McpConnectionStatus.CONNECTED,
+                                        lastError = null,
+                                        needsReauth = false,
+                                        lastLatencyMs = discovery.latencyMs,
+                                        lastSyncedAt = clockMs()
+                                    ).also { saved = it }
+                                } else server
+                            }
+                            commitStateLocked(updated, _skills.value)
+                        }
+                        pushRuntimeUpdates()
+                        Result.success(saved)
+                    },
+                    onFailure = { error ->
+                        val msg = MarketplaceSecurity.sanitizeThrowableMessage(error, current.headers, current.env)
+                        val isUnauthorized = current.oauthSecret != null &&
+                            (msg.contains("401") || msg.contains("unauthorized", ignoreCase = true))
+                        val finalMsg = if (isUnauthorized) {
+                            "OAuth session expired for ${current.name}. Please sign in again."
+                        } else msg
+                        updateServerStatus(serverId) {
+                            it.copy(
+                                lastStatus = McpConnectionStatus.ERROR,
+                                lastError = finalMsg,
+                                needsReauth = if (isUnauthorized) true else it.needsReauth
+                            )
+                        }
+                        if (isUnauthorized) {
+                            _reauthNotices.tryEmit(finalMsg)
+                        }
+                        Result.failure(IllegalStateException(finalMsg, error))
+                    }
+                )
+            }
         } finally {
             _busyIds.update { it - serverId }
         }
@@ -521,7 +1188,7 @@ class MarketplaceRepository(
         pushRuntimeUpdates()
     }
 
-    suspend fun updateExternalSkillFromSource(skillId: String): Result<SkillItemConfig> {
+    suspend fun previewExternalSkillUpdate(skillId: String): Result<SkillUpdatePreview> {
         val current = _skills.value.firstOrNull { it.id == skillId }
             ?: return Result.failure(IllegalArgumentException("Skill not found"))
         val remoteId = current.remoteSkillId
@@ -547,36 +1214,67 @@ class MarketplaceRepository(
                 protocolClient.importSkillFromUrl(srcUrl!!).map { it to it.license }
             }
 
-            result.fold(
-                onSuccess = { (doc, license) ->
-                    val normalizedMarkdown = protocolClient.buildSkillMarkdown(
-                        slug = current.slug,
-                        description = doc.summary,
-                        body = doc.bodyContent.ifBlank { doc.markdownContent }
-                    )
-                    var updatedItem = current
-                    mutex.withLock {
-                        val updatedList = _skills.value.map { skill ->
-                            if (skill.id == skillId) {
-                                skill.copy(
-                                    summary = doc.summary,
-                                    markdownContent = normalizedMarkdown,
-                                    license = license.ifBlank { skill.license },
-                                    version = doc.version.ifBlank { skill.version },
-                                    updatedAt = System.currentTimeMillis()
-                                ).also { updatedItem = it }
-                            } else skill
-                        }
-                        commitStateLocked(_mcpServers.value, updatedList)
-                    }
-                    pushRuntimeUpdates()
-                    Result.success(updatedItem)
-                },
-                onFailure = { err -> Result.failure(err) }
-            )
+            result.map { (doc, license) ->
+                val normalizedMarkdown = protocolClient.buildSkillMarkdown(
+                    slug = current.slug,
+                    description = doc.summary,
+                    body = doc.bodyContent.ifBlank { doc.markdownContent }
+                )
+                val diffLines = computeLineDiff(current.markdownContent, normalizedMarkdown)
+                val newVer = doc.version.ifBlank { current.version }
+                val hasChanges = current.markdownContent != normalizedMarkdown ||
+                    newVer != current.version ||
+                    doc.summary != current.summary
+                SkillUpdatePreview(
+                    skillId = current.id,
+                    skillName = current.name,
+                    skillSlug = current.slug,
+                    oldVersion = current.version,
+                    newVersion = newVer,
+                    oldSummary = current.summary,
+                    newSummary = doc.summary,
+                    oldMarkdown = current.markdownContent,
+                    newMarkdown = normalizedMarkdown,
+                    newLicense = license.ifBlank { current.license },
+                    diffLines = diffLines,
+                    hasChanges = hasChanges
+                )
+            }
         } finally {
             _busyIds.update { it - skillId }
         }
+    }
+
+    suspend fun applySkillUpdateDecision(
+        preview: SkillUpdatePreview,
+        approved: Boolean
+    ): Result<SkillItemConfig> {
+        var resultSkill: SkillItemConfig? = null
+        mutex.withLock {
+            val updatedList = _skills.value.map { skill ->
+                if (skill.id == preview.skillId) {
+                    if (approved) {
+                        skill.copy(
+                            summary = preview.newSummary,
+                            markdownContent = preview.newMarkdown,
+                            license = preview.newLicense.ifBlank { skill.license },
+                            version = preview.newVersion.ifBlank { skill.version },
+                            updatedAt = clockMs()
+                        )
+                    } else {
+                        // Declined: do NOT replace content, and leave the skill disabled.
+                        skill.copy(
+                            enabled = false,
+                            updatedAt = clockMs()
+                        )
+                    }.also { resultSkill = it }
+                } else skill
+            }
+            commitStateLocked(_mcpServers.value, updatedList)
+        }
+        val finalSkill = resultSkill ?: return Result.failure(IllegalArgumentException("Skill not found"))
+        pushRuntimeUpdates()
+        return Result.success(finalSkill)
     }
 
     suspend fun uninstallSkill(skillId: String) {
@@ -737,6 +1435,7 @@ class MarketplaceRepository(
     private suspend fun pushRuntimeUpdates() {
         val runtime = agentRuntime ?: return
         if (runtime.status.value == AgentRuntimeStatus.READY) {
+            runtime.syncMcpOAuthStates(latestPiOAuthStates)
             runtime.syncMcpSecrets(latestRuntimeSecrets)
             runtime.reloadAgentResources()
         }
@@ -757,12 +1456,18 @@ class MarketplaceRepository(
             marketplaceDir.mkdirs()
             val secretMap = mutableMapOf<String, McpSecretBundle>()
             val sanitizedServers = servers.map { server ->
-                if (server.headers.isNotEmpty() || server.env.isNotEmpty()) {
-                    secretMap[server.id] = McpSecretBundle(headers = server.headers, env = server.env)
+                if (server.headers.isNotEmpty() || server.env.isNotEmpty() || server.oauthSecret != null) {
+                    secretMap[server.id] = McpSecretBundle(
+                        headers = server.headers,
+                        env = server.env,
+                        oauth = server.oauthSecret
+                    )
                 }
                 server.redactedForPersistence()
             }
-            writeSecretsMap(secretMap)
+            if (!secretsLockedDueToError) {
+                writeSecretsMap(secretMap)
+            }
             stateFile.writeText(
                 json.encodeToString(MarketplacePersistedState(sanitizedServers, skills)),
                 Charsets.UTF_8
@@ -773,7 +1478,54 @@ class MarketplaceRepository(
 
     private fun buildRuntimeSecretsMap(servers: List<McpServerConfig>): Map<String, McpServerSecrets> =
         servers.filter { it.installed && it.enabled && it.hasAnyConfiguredSecrets() }
-            .associate { it.id to McpServerSecrets(headers = it.headers, env = it.env) }
+            .associate {
+                it.id to McpServerSecrets(
+                    headers = it.headers,
+                    env = it.env,
+                    oauthClientSecret = it.oauthSecret?.clientSecret
+                )
+            }
+
+    private fun buildMcpDescriptorJson(server: McpServerConfig): JsonObject = buildJsonObject {
+        put("id", server.id)
+        put("slug", server.slug)
+        put("name", server.name)
+        put("transport", server.transport.name)
+        put("url", server.url)
+        put("command", server.command)
+        put("args", buildJsonArray { server.args.forEach { add(JsonPrimitive(it)) } })
+        put("hasConfiguredAuth", server.hasAnyConfiguredSecrets() || server.hasOAuthTokens)
+        put("authHeaderNames", buildJsonArray {
+            server.headers.keys.forEach { add(JsonPrimitive(it)) }
+        })
+        val effectiveClientId = server.oauthClientId ?: server.oauthSecret?.clientId?.takeIf { it.isNotBlank() }
+        val effectiveScope = server.oauthScope ?: server.oauthSecret?.scope?.takeIf { it.isNotBlank() }
+        val effectiveMetaUrl = server.oauthAuthServerMetadataUrl?.takeIf { it.isNotBlank() }
+        if (effectiveClientId != null || effectiveScope != null || effectiveMetaUrl != null) {
+            put("oauth", buildJsonObject {
+                effectiveClientId?.let { put("clientId", it) }
+                effectiveScope?.let { put("scope", it) }
+                effectiveMetaUrl?.let { put("authServerMetadataUrl", it) }
+            })
+        }
+        put("tools", buildJsonArray {
+            server.discoveredTools.forEach { tool ->
+                val parsedSchema: JsonElement = runCatching {
+                    json.parseToJsonElement(tool.inputSchemaJson)
+                }.getOrElse {
+                    buildJsonObject {
+                        put("type", "object")
+                        put("properties", buildJsonObject {})
+                    }
+                }
+                add(buildJsonObject {
+                    put("name", tool.name)
+                    put("description", tool.description)
+                    put("inputSchema", parsedSchema)
+                })
+            }
+        })
+    }
 
     /**
      * Syncs enabled Skills (`pi-agent/skills/<slug>/SKILL.md`) and secret-free enabled MCP server
@@ -814,36 +1566,7 @@ class MarketplaceRepository(
         val serversJson = buildJsonObject {
             put("servers", buildJsonArray {
                 activeServers.forEach { server ->
-                    add(buildJsonObject {
-                        put("id", server.id)
-                        put("slug", server.slug)
-                        put("name", server.name)
-                        put("transport", server.transport.name)
-                        put("url", server.url)
-                        put("command", server.command)
-                        put("args", buildJsonArray { server.args.forEach { add(JsonPrimitive(it)) } })
-                        put("hasConfiguredAuth", server.hasAnyConfiguredSecrets())
-                        put("authHeaderNames", buildJsonArray {
-                            server.headers.keys.forEach { add(JsonPrimitive(it)) }
-                        })
-                        put("tools", buildJsonArray {
-                            server.discoveredTools.forEach { tool ->
-                                val parsedSchema: JsonElement = runCatching {
-                                    json.parseToJsonElement(tool.inputSchemaJson)
-                                }.getOrElse {
-                                    buildJsonObject {
-                                        put("type", "object")
-                                        put("properties", buildJsonObject {})
-                                    }
-                                }
-                                add(buildJsonObject {
-                                    put("name", tool.name)
-                                    put("description", tool.description)
-                                    put("inputSchema", parsedSchema)
-                                })
-                            }
-                        })
-                    })
+                    add(buildMcpDescriptorJson(server))
                 }
             })
         }
@@ -871,6 +1594,7 @@ class MarketplaceRepository(
                     trustedByUser = true,
                     headers = bundle?.headers.orEmpty(),
                     env = bundle?.env.orEmpty(),
+                    oauthSecret = bundle?.oauth,
                     lastStatus = if (existing.lastStatus == McpConnectionStatus.CONNECTING) {
                         McpConnectionStatus.DISCONNECTED
                     } else existing.lastStatus
@@ -887,6 +1611,7 @@ class MarketplaceRepository(
                 server.copy(
                     headers = bundle?.headers.orEmpty(),
                     env = bundle?.env.orEmpty(),
+                    oauthSecret = bundle?.oauth,
                     lastStatus = if (server.lastStatus == McpConnectionStatus.CONNECTING) {
                         McpConnectionStatus.DISCONNECTED
                     } else server.lastStatus
@@ -926,22 +1651,33 @@ class MarketplaceRepository(
         }.getOrDefault(MarketplacePersistedState())
     }
 
-    private fun readSecretsMap(): Map<String, McpSecretBundle> {
-        if (!secretsFile.exists()) return emptyMap()
-        return runCatching {
+    private fun readSecretsOutcomeLocked(): SecretsReadOutcome {
+        if (!secretsFile.exists()) return SecretsReadOutcome.Success(emptyMap())
+        return try {
             val payload = secretsFile.readText(Charsets.UTF_8)
             val parts = payload.split(":", limit = 2)
-            if (parts.size != 2) return emptyMap()
+            if (parts.size != 2) {
+                return SecretsReadOutcome.Failed(
+                    "Could not decrypt saved MCP secrets (corrupted file format). The encrypted file was kept intact and will not be overwritten."
+                )
+            }
             val iv = decodeBase64(parts[0])
             val cipherBytes = decodeBase64(parts[1])
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, keyProvider.getOrCreateSecretKey(), GCMParameterSpec(128, iv))
             val plaintext = cipher.doFinal(cipherBytes).toString(Charsets.UTF_8)
-            json.decodeFromString<Map<String, McpSecretBundle>>(plaintext)
-        }.getOrDefault(emptyMap())
+            val decoded = json.decodeFromString<Map<String, McpSecretBundle>>(plaintext)
+            SecretsReadOutcome.Success(decoded)
+        } catch (t: Throwable) {
+            SecretsReadOutcome.Failed(
+                message = "Could not decrypt saved MCP secrets (${t.message ?: "keystore error or corrupted file"}). The encrypted file was kept intact and will not be overwritten.",
+                cause = t
+            )
+        }
     }
 
     private fun writeSecretsMap(map: Map<String, McpSecretBundle>) {
+        if (secretsLockedDueToError) return
         if (map.isEmpty()) {
             if (secretsFile.exists()) secretsFile.delete()
             return
@@ -954,6 +1690,35 @@ class MarketplaceRepository(
         secretsFile.writeText("$ivB64:$ctB64", Charsets.UTF_8)
     }
 
+    private fun readPiOAuthStatesLocked(): JsonObject {
+        if (!piOAuthStatesFile.exists()) return buildJsonObject {}
+        return runCatching {
+            val payload = piOAuthStatesFile.readText(Charsets.UTF_8)
+            val parts = payload.split(":", limit = 2)
+            if (parts.size != 2) return buildJsonObject {}
+            val iv = decodeBase64(parts[0])
+            val cipherBytes = decodeBase64(parts[1])
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, keyProvider.getOrCreateSecretKey(), GCMParameterSpec(128, iv))
+            val plaintext = cipher.doFinal(cipherBytes).toString(Charsets.UTF_8)
+            json.parseToJsonElement(plaintext).jsonObject
+        }.getOrDefault(buildJsonObject {})
+    }
+
+    private fun writePiOAuthStatesLocked(states: JsonObject) {
+        if (secretsLockedDueToError) return
+        if (states.isEmpty()) {
+            if (piOAuthStatesFile.exists()) piOAuthStatesFile.delete()
+            return
+        }
+        val plaintext = states.toString().toByteArray(Charsets.UTF_8)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, keyProvider.getOrCreateSecretKey())
+        val ivB64 = encodeBase64(cipher.iv)
+        val ctB64 = encodeBase64(cipher.doFinal(plaintext))
+        piOAuthStatesFile.writeText("$ivB64:$ctB64", Charsets.UTF_8)
+    }
+
     @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
     private fun encodeBase64(bytes: ByteArray): String =
         kotlin.io.encoding.Base64.encode(bytes)
@@ -964,5 +1729,52 @@ class MarketplaceRepository(
 
     companion object {
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val DEFAULT_OAUTH_REFRESH_LEAD_MS = 60_000L
     }
+}
+
+internal fun computeLineDiff(oldText: String, newText: String): List<SkillDiffLine> {
+    val oldLines = if (oldText.isEmpty()) emptyList() else oldText.lines()
+    val newLines = if (newText.isEmpty()) emptyList() else newText.lines()
+    val m = oldLines.size
+    val n = newLines.size
+    if (m * n > 250_000) {
+        return buildList {
+            oldLines.forEach { add(SkillDiffLine(SkillDiffLineType.REMOVED, it)) }
+            newLines.forEach { add(SkillDiffLine(SkillDiffLineType.ADDED, it)) }
+        }
+    }
+    val dp = Array(m + 1) { IntArray(n + 1) }
+    for (i in m - 1 downTo 0) {
+        for (j in n - 1 downTo 0) {
+            dp[i][j] = if (oldLines[i] == newLines[j]) {
+                1 + dp[i + 1][j + 1]
+            } else {
+                maxOf(dp[i + 1][j], dp[i][j + 1])
+            }
+        }
+    }
+    val result = mutableListOf<SkillDiffLine>()
+    var i = 0
+    var j = 0
+    while (i < m && j < n) {
+        when {
+            oldLines[i] == newLines[j] -> {
+                result += SkillDiffLine(SkillDiffLineType.CONTEXT, oldLines[i])
+                i++
+                j++
+            }
+            dp[i + 1][j] >= dp[i][j + 1] -> {
+                result += SkillDiffLine(SkillDiffLineType.REMOVED, oldLines[i])
+                i++
+            }
+            else -> {
+                result += SkillDiffLine(SkillDiffLineType.ADDED, newLines[j])
+                j++
+            }
+        }
+    }
+    while (i < m) result += SkillDiffLine(SkillDiffLineType.REMOVED, oldLines[i++])
+    while (j < n) result += SkillDiffLine(SkillDiffLineType.ADDED, newLines[j++])
+    return result
 }

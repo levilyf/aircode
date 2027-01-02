@@ -25,4 +25,14 @@ test("image input is accepted only when the active model declares image support"
     ),
     /does not support image input/
   );
+  for (const kind of ["audio", "video", "pdf", "document"]) {
+    assert.throws(
+      () => assertImageInputSupported(
+        { id: "vision-model", name: "Vision Model", input: ["text", "image"] },
+        [],
+        [{ type: kind, mimeType: "application/octet-stream" }]
+      ),
+      new RegExp(`Vision Model does not support ${kind} attachments`)
+    );
+  }
 });

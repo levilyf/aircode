@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -384,5 +385,68 @@ class AgentCoordinatorTest {
         coordinator.deleteTask(taskId).getOrThrow()
         assertNull(db.agentTaskDao().getById(taskId))
         assertTrue("Files outside pi-agent/sessions must NEVER be deleted", outsideFile.exists())
+    }
+
+    @Test
+    fun nonFatalExtensionErrorShowsWarningWithoutFailingActiveRun() = runBlocking {
+        val project = ProjectEntity(id = "p-ext-err", name = "ExtErr", rootPath = workspaceDir.absolutePath)
+        db.projectDao().upsert(project)
+
+        val notifications = mutableListOf<String>()
+        val collectJob = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch {
+            coordinator.extensionNotifications.collect { notifications += it }
+        }
+
+        try {
+            val taskId = coordinator.startNewTask(
+                project = project,
+                promptText = "Keep running on extension warning",
+                providerId = "openai",
+                modelId = "gpt-4.1"
+            ).getOrThrow()
+            waitUntil { runtime.sentPrompts.size == 1 }
+
+            // Non-fatal extension_error: emits warning notification + system entry, keeps RUNNING and active run intact
+            runtime.eventBus.emit(
+                AgentStreamEvent.ExtensionError(
+                    taskId = taskId,
+                    error = "Hook threw a benign warning",
+                    extensionPath = "/tmp/extensions/sample-ext.mjs",
+                    eventName = "tool_call"
+                )
+            )
+            waitUntil {
+                notifications.any { it.contains("Hook threw a benign warning") } &&
+                    db.chatTimelineDao().observeTimeline(taskId).first().any {
+                        it.role == TimelineRole.SYSTEM && it.content.contains("Hook threw a benign warning")
+                    }
+            }
+            assertEquals(TaskStatus.RUNNING, db.agentTaskDao().getById(taskId)?.status)
+
+            // Active run can still steer and receive subsequent deltas and complete normally
+            coordinator.sendMessageInTask(taskId, "Still alive").getOrThrow()
+            waitUntil { runtime.steered.size == 1 }
+
+            runtime.eventBus.emit(AgentStreamEvent.TextDelta(taskId, "Recovered text"))
+            runtime.eventBus.emit(AgentStreamEvent.MessageEnd(taskId, "assistant", "Recovered text", null))
+            runtime.eventBus.emit(AgentStreamEvent.AgentEnd(taskId))
+            waitUntil { db.agentTaskDao().getById(taskId)?.status == TaskStatus.COMPLETED }
+
+            // Real runtime error on a second run DOES fail and drop the active run
+            val task2Id = coordinator.startNewTask(
+                project = project,
+                promptText = "Fail on real runtime error",
+                providerId = "openai",
+                modelId = "gpt-4.1"
+            ).getOrThrow()
+            waitUntil { runtime.sentPrompts.size == 2 }
+
+            runtime.eventBus.emit(AgentStreamEvent.RuntimeError(task2Id, "Fatal IPC crash"))
+            waitUntil { db.agentTaskDao().getById(task2Id)?.status == TaskStatus.FAILED }
+            val timeline2 = db.chatTimelineDao().observeTimeline(task2Id).first()
+            assertTrue(timeline2.any { it.role == TimelineRole.ERROR && it.content.contains("Fatal IPC crash") })
+        } finally {
+            collectJob.cancel()
+        }
     }
 }

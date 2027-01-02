@@ -13,11 +13,18 @@ import com.example.data.security.KeystoreVault
 import com.example.data.security.ApprovalPolicy
 import com.example.data.security.ComposerMode
 import com.example.data.security.SettingsRepository
+import com.example.data.security.ThemeMode
 import com.example.domain.AgentRuntime
 import com.example.runtime.AgentImageInput
+import com.example.runtime.AgentMessageUsage
 import com.example.runtime.AgentStreamEvent
+import com.example.runtime.EditorBridgeUpdate
 import com.example.runtime.ExtensionUiPrompt
 import com.example.runtime.ExtensionWorkspaceUiState
+import com.example.runtime.PiCompactionSettings
+import com.example.runtime.PiExtensionShortcut
+import com.example.runtime.PiLoadedExtensionInfo
+import com.example.runtime.PiRuntimeDiagnostics
 import com.example.runtime.PiSlashCommand
 import com.example.runtime.SessionTreeNode
 import com.example.runtime.ThinkingState
@@ -46,6 +53,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -66,13 +75,16 @@ class AgentCoordinator(
     private val keystoreVault: KeystoreVault,
     val agentRuntime: AgentRuntime,
     private val diffEngine: GitDiffEngine,
-    private val mcpSecretsProvider: () -> Map<String, com.example.runtime.McpServerSecrets> = { emptyMap() }
+    private val mcpSecretsProvider: suspend () -> Map<String, com.example.runtime.McpServerSecrets> = { emptyMap() },
+    private val mcpOAuthStatesProvider: suspend () -> JsonObject = { buildJsonObject {} }
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val eventMutex = Mutex()
     private val runtimeLaunchMutex = Mutex()
     @Volatile
     private var activeRuntimeTaskId: String? = null
+    @Volatile
+    private var suppressRuntimeErrorsForTaskId: String? = null
 
     private var activeAssistantEntryId: String? = null
     private val activeAssistantText = StringBuilder()
@@ -100,6 +112,18 @@ class AgentCoordinator(
 
     private val _runtimeCommands = MutableStateFlow<List<PiSlashCommand>>(emptyList())
     val runtimeCommands: StateFlow<List<PiSlashCommand>> = _runtimeCommands.asStateFlow()
+
+    private val _runtimeShortcuts = MutableStateFlow<List<PiExtensionShortcut>>(emptyList())
+    val runtimeShortcuts: StateFlow<List<PiExtensionShortcut>> = _runtimeShortcuts.asStateFlow()
+
+    private val _editorBridgeUpdates = MutableSharedFlow<EditorBridgeUpdate>(extraBufferCapacity = 32)
+    val editorBridgeUpdates: SharedFlow<EditorBridgeUpdate> = _editorBridgeUpdates.asSharedFlow()
+
+    private val _taskUsageTotals = MutableStateFlow<Map<String, AgentMessageUsage>>(emptyMap())
+    val taskUsageTotals: StateFlow<Map<String, AgentMessageUsage>> = _taskUsageTotals.asStateFlow()
+
+    private val _lastTurnUsage = MutableStateFlow<Map<String, AgentMessageUsage>>(emptyMap())
+    val lastTurnUsage: StateFlow<Map<String, AgentMessageUsage>> = _lastTurnUsage.asStateFlow()
 
     init {
         reconcileInterruptedTasksOnBoot()
@@ -146,13 +170,16 @@ class AgentCoordinator(
             is AgentStreamEvent.ToolExecutionUpdate -> event.taskId
             is AgentStreamEvent.ToolExecutionEnd -> event.taskId
             is AgentStreamEvent.ApprovalNeeded -> event.request.taskId
+            is AgentStreamEvent.ExtensionError -> event.taskId
             is AgentStreamEvent.RuntimeError -> event.taskId
             is AgentStreamEvent.ExtensionNotify -> null
             is AgentStreamEvent.ExtensionUiRequest -> event.taskId
+            is AgentStreamEvent.McpOAuthStateChanged,
+            is AgentStreamEvent.McpServersStatus -> null
         }
         if (eventTaskId != null) {
             if (eventTaskId.isBlank()) {
-                if (event !is AgentStreamEvent.RuntimeError) return
+                if (event !is AgentStreamEvent.RuntimeError && event !is AgentStreamEvent.ExtensionError) return
             } else if (eventTaskId != activeRuntimeTaskId) {
                 return
             }
@@ -160,6 +187,9 @@ class AgentCoordinator(
 
         when (event) {
             is AgentStreamEvent.SessionOpened -> {
+                if (suppressRuntimeErrorsForTaskId == event.taskId) {
+                    suppressRuntimeErrorsForTaskId = null
+                }
                 if (event.taskId.isNotBlank()) {
                     taskDao.updateAgentSession(event.taskId, event.sessionId, event.sessionFile)
                 }
@@ -206,6 +236,13 @@ class AgentCoordinator(
             }
             is AgentStreamEvent.MessageEnd -> {
                 if (event.role == "assistant") {
+                    event.usage?.let { turnUsage ->
+                        _lastTurnUsage.update { it + (event.taskId to turnUsage) }
+                        _taskUsageTotals.update { map ->
+                            val prev = map[event.taskId]
+                            map + (event.taskId to accumulateUsage(prev, turnUsage))
+                        }
+                    }
                     val entryId = activeAssistantEntryId
                     val finalContent = event.fullText.ifBlank { activeAssistantText.toString() }
                     if (entryId != null && (finalContent.isNotBlank() || activeThinkingText.isNotBlank())) {
@@ -323,6 +360,12 @@ class AgentCoordinator(
                 }
             }
             is AgentStreamEvent.AgentEnd -> {
+                if (activeRuntimeTaskId == event.taskId) activeRuntimeTaskId = null
+                _activeExtensionPrompt.value = null
+                _extensionUiState.update {
+                    it.copy(workingMessage = null, workingVisible = true, workingIndicator = null)
+                }
+                AgentForegroundService.stop(context)
                 val task = taskDao.getById(event.taskId)
                 if (task != null && task.status != TaskStatus.STOPPED && task.status != TaskStatus.FAILED) {
                     taskDao.updateStatus(event.taskId, TaskStatus.COMPLETED, "Completed", unread = true)
@@ -337,12 +380,6 @@ class AgentCoordinator(
                     }
                     projectDao.getById(task.projectId)?.let { refreshProjectDiffs(it) }
                 }
-                _activeExtensionPrompt.value = null
-                _extensionUiState.update {
-                    it.copy(workingMessage = null, workingVisible = true, workingIndicator = null)
-                }
-                AgentForegroundService.stop(context)
-                if (activeRuntimeTaskId == event.taskId) activeRuntimeTaskId = null
             }
             is AgentStreamEvent.PromptCompleted -> {
                 if (!event.isStreaming && activeRuntimeTaskId == event.taskId) {
@@ -358,8 +395,26 @@ class AgentCoordinator(
                     activeRuntimeTaskId = null
                 }
             }
+            is AgentStreamEvent.ExtensionError -> {
+                val sourceLabel = event.extensionPath
+                    ?.substringAfterLast('/')
+                    ?.takeIf { it.isNotBlank() }
+                val warningMsg = buildString {
+                    append("Warning: Extension error")
+                    if (sourceLabel != null) append(" (").append(sourceLabel).append(')')
+                    append(": ").append(event.error)
+                }
+                _extensionNotifications.tryEmit(warningMsg)
+                val tid = event.taskId?.takeIf { it.isNotBlank() } ?: activeRuntimeTaskId
+                if (!tid.isNullOrBlank()) {
+                    appendEntry(tid, TimelineRole.SYSTEM, warningMsg, isError = false)
+                }
+            }
             is AgentStreamEvent.RuntimeError -> {
                 val tid = event.taskId?.takeIf { it.isNotBlank() } ?: activeRuntimeTaskId
+                if (!tid.isNullOrBlank() && suppressRuntimeErrorsForTaskId == tid) {
+                    return
+                }
                 if (!tid.isNullOrBlank()) {
                     appendEntry(tid, TimelineRole.ERROR, event.error, isError = true)
                     taskDao.updateStatus(tid, TaskStatus.FAILED, event.error.take(80), unread = true)
@@ -380,7 +435,9 @@ class AgentCoordinator(
             is AgentStreamEvent.ExtensionUiRequest -> handleExtensionUiRequest(event)
             is AgentStreamEvent.PiEvent -> handlePiLifecycleEvent(event)
             is AgentStreamEvent.TurnStart,
-            is AgentStreamEvent.TurnEnd -> Unit
+            is AgentStreamEvent.TurnEnd,
+            is AgentStreamEvent.McpOAuthStateChanged,
+            is AgentStreamEvent.McpServersStatus -> Unit
         }
     }
 
@@ -438,6 +495,57 @@ class AgentCoordinator(
                     title = title,
                     placeholder = placeholder
                 )
+            }
+            "editor" -> {
+                val title = payload["title"]?.jsonPrimitive?.contentOrNull ?: "Edit text"
+                val prefill = payload["prefill"]?.jsonPrimitive?.contentOrNull ?: ""
+                _activeExtensionPrompt.value = ExtensionUiPrompt(
+                    requestId = event.requestId,
+                    taskId = event.taskId,
+                    method = "editor",
+                    title = title,
+                    prefill = prefill
+                )
+            }
+            "setEditorText" -> {
+                val text = payload["text"]?.jsonPrimitive?.contentOrNull ?: ""
+                _editorBridgeUpdates.tryEmit(
+                    EditorBridgeUpdate(
+                        taskId = event.taskId,
+                        method = "setEditorText",
+                        text = text,
+                        selectionStart = text.length,
+                        selectionEnd = text.length
+                    )
+                )
+            }
+            "pasteToEditor" -> {
+                val resultText = payload["resultText"]?.jsonPrimitive?.contentOrNull
+                    ?: payload["text"]?.jsonPrimitive?.contentOrNull
+                    ?: ""
+                val selStart = payload["selectionStart"]?.jsonPrimitive?.intOrNull
+                val selEnd = payload["selectionEnd"]?.jsonPrimitive?.intOrNull
+                _editorBridgeUpdates.tryEmit(
+                    EditorBridgeUpdate(
+                        taskId = event.taskId,
+                        method = "pasteToEditor",
+                        text = resultText,
+                        selectionStart = selStart,
+                        selectionEnd = selEnd
+                    )
+                )
+            }
+            "setTheme" -> {
+                val themeName = payload["theme"]?.jsonPrimitive?.contentOrNull?.lowercase()
+                val mappedMode = when (themeName) {
+                    "air-light", "light" -> ThemeMode.LIGHT
+                    "air-dark", "dark" -> ThemeMode.DARK
+                    "air-system", "system" -> ThemeMode.SYSTEM
+                    else -> null
+                }
+                if (mappedMode != null) {
+                    scope.launch { settingsRepository.updateThemeMode(mappedMode) }
+                }
             }
             "setStatus" -> {
                 val key = payload["statusKey"]?.jsonPrimitive?.contentOrNull ?: return
@@ -654,10 +762,12 @@ class AgentCoordinator(
 
                 appendEntry(taskId, TimelineRole.USER, timelineContent)
                 val wasRunning =
-                    (task.status == TaskStatus.RUNNING || task.status == TaskStatus.WAITING_APPROVAL) &&
+                    agentRuntime.status.value == com.example.runtime.AgentRuntimeStatus.READY &&
+                        (task.status == TaskStatus.RUNNING || task.status == TaskStatus.WAITING_APPROVAL) &&
                         activeRuntimeTaskId == taskId
                 activeRuntimeTaskId = taskId
                 if (!wasRunning) {
+                    suppressRuntimeErrorsForTaskId = taskId
                     taskDao.updateStatus(taskId, TaskStatus.RUNNING, "Resuming agent session...", unread = false)
                 }
 
@@ -669,6 +779,7 @@ class AgentCoordinator(
                             appendEntry(taskId, TimelineRole.ERROR, msg, isError = true)
                             taskDao.updateStatus(taskId, TaskStatus.FAILED, msg.take(80), unread = true)
                             eventMutex.withLock {
+                                if (suppressRuntimeErrorsForTaskId == taskId) suppressRuntimeErrorsForTaskId = null
                                 if (activeRuntimeTaskId == taskId) activeRuntimeTaskId = null
                             }
                             return@launch
@@ -869,6 +980,7 @@ class AgentCoordinator(
 
         val creds = keystoreVault.getAllCredentials()
         agentRuntime.syncCredentials(creds)
+        agentRuntime.syncMcpOAuthStates(mcpOAuthStatesProvider())
         agentRuntime.syncMcpSecrets(mcpSecretsProvider())
         val settings = settingsRepository.settingsFlow.first()
         val effectivePolicy = when (settings.composerMode) {
@@ -939,6 +1051,7 @@ class AgentCoordinator(
         }
         agentRuntime.getExtensionCommands().onSuccess { data ->
             _runtimeCommands.value = parseRuntimeCommands(data)
+            _runtimeShortcuts.value = parseRuntimeShortcuts(data)
         }
     }
 
@@ -954,7 +1067,23 @@ class AgentCoordinator(
         val boot = prepareRuntimeAndSession(task, project, newSession = task.agentSessionFilePath == null)
         if (boot.isFailure) return@withLock Result.failure(boot.exceptionOrNull()!!)
         refreshSessionMetadata()
+        refreshUsageFromSessionMessages(taskId)
         Result.success(taskDao.getById(taskId) ?: task)
+    }
+
+    private suspend fun refreshUsageFromSessionMessages(taskId: String) {
+        agentRuntime.getSessionMessages().onSuccess { messages ->
+            var aggregated: AgentMessageUsage? = null
+            var latest: AgentMessageUsage? = null
+            messages.forEach { msgEl ->
+                val obj = msgEl as? JsonObject ?: return@forEach
+                val parsed = parseUsageObject(obj["usage"]?.jsonObject) ?: return@forEach
+                aggregated = accumulateUsage(aggregated, parsed)
+                latest = parsed
+            }
+            aggregated?.let { total -> _taskUsageTotals.update { it + (taskId to total) } }
+            latest?.let { turn -> _lastTurnUsage.update { it + (taskId to turn) } }
+        }
     }
 
     suspend fun setThinkingLevel(taskId: String?, level: String): Result<ThinkingState> {
@@ -974,6 +1103,73 @@ class AgentCoordinator(
             parseThinkingState(data).also { _thinkingState.value = it }
         }
     }
+
+    suspend fun cycleModel(taskId: String?, direction: String = "forward"): Result<Pair<String, String>?> {
+        if (taskId != null && activeRuntimeTaskId == null) {
+            openIdleTaskSession(taskId).onFailure { return Result.failure(it) }
+        }
+        return agentRuntime.cycleModel(direction).map { data ->
+            val changed = data["changed"]?.jsonPrimitive?.booleanOrNull == true
+            val modelObj = data["model"]?.jsonObject
+            val providerId = modelObj?.get("provider")?.jsonPrimitive?.contentOrNull
+            val modelId = modelObj?.get("id")?.jsonPrimitive?.contentOrNull
+            if (changed && !providerId.isNullOrBlank() && !modelId.isNullOrBlank()) {
+                settingsRepository.updateSelectedModel(providerId, modelId)
+                taskId?.let { tid ->
+                    taskDao.getById(tid)?.let { t ->
+                        taskDao.upsert(t.copy(providerId = providerId, modelId = modelId, updatedAt = System.currentTimeMillis()))
+                    }
+                }
+                refreshSessionMetadata()
+                providerId to modelId
+            } else {
+                null
+            }
+        }
+    }
+
+    suspend fun stopRuntime(): Result<Unit> = agentRuntime.stopRuntime()
+
+    suspend fun loadDiagnostics(): Result<PiRuntimeDiagnostics> =
+        agentRuntime.getDiagnostics().map { data -> parseDiagnostics(data) }
+
+    suspend fun loadCompactionSettings(): Result<PiCompactionSettings> =
+        agentRuntime.getPiSettings().map { data ->
+            val comp = data["compaction"]?.jsonObject
+            PiCompactionSettings(
+                enabled = comp?.get("enabled")?.jsonPrimitive?.booleanOrNull ?: true,
+                reserveTokens = comp?.get("reserveTokens")?.jsonPrimitive?.intOrNull ?: 16384,
+                keepRecentTokens = comp?.get("keepRecentTokens")?.jsonPrimitive?.intOrNull ?: 20000
+            )
+        }
+
+    suspend fun updateCompactionSettings(settings: PiCompactionSettings): Result<PiCompactionSettings> =
+        agentRuntime.updatePiSettings(
+            buildJsonObject {
+                put("compaction", buildJsonObject {
+                    put("enabled", settings.enabled)
+                    put("reserveTokens", settings.reserveTokens.coerceIn(1024, 200000))
+                    put("keepRecentTokens", settings.keepRecentTokens.coerceIn(512, 200000))
+                })
+            }
+        ).map { data ->
+            val comp = data["compaction"]?.jsonObject
+            PiCompactionSettings(
+                enabled = comp?.get("enabled")?.jsonPrimitive?.booleanOrNull ?: settings.enabled,
+                reserveTokens = comp?.get("reserveTokens")?.jsonPrimitive?.intOrNull ?: settings.reserveTokens,
+                keepRecentTokens = comp?.get("keepRecentTokens")?.jsonPrimitive?.intOrNull ?: settings.keepRecentTokens
+            )
+        }
+
+    suspend fun setExtensionEnabled(path: String, enabled: Boolean): Result<Unit> =
+        agentRuntime.setExtensionEnabled(path, enabled).map { refreshSessionMetadata() }
+
+    suspend fun syncEditorState(text: String, selectionStart: Int, selectionEnd: Int) {
+        agentRuntime.syncEditorState(text, selectionStart, selectionEnd)
+    }
+
+    suspend fun triggerShortcut(key: String): Result<Unit> =
+        agentRuntime.triggerShortcut(key).map { }
 
     suspend fun compactSession(taskId: String, customInstructions: String? = null): Result<String> {
         if (activeRuntimeTaskId == null) {
@@ -1080,6 +1276,7 @@ class AgentCoordinator(
         if (start.isFailure) return@withLock Result.failure(start.exceptionOrNull()!!)
         val creds = keystoreVault.getAllCredentials()
         agentRuntime.syncCredentials(creds)
+        agentRuntime.syncMcpOAuthStates(mcpOAuthStatesProvider())
         agentRuntime.syncMcpSecrets(mcpSecretsProvider())
 
         val newTaskId = UUID.randomUUID().toString()
@@ -1147,21 +1344,112 @@ class AgentCoordinator(
                 ?: obj["name"]?.jsonPrimitive?.contentOrNull
                 ?: return@forEach
             val desc = obj["description"]?.jsonPrimitive?.contentOrNull ?: "Extension command"
-            result += PiSlashCommand("/$name", desc, "extension")
+            result += PiSlashCommand("/$name", desc, "extension", "supported")
         }
         data["promptTemplates"]?.jsonArray?.forEach { el ->
             val obj = el as? JsonObject ?: return@forEach
             val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@forEach
             val desc = obj["description"]?.jsonPrimitive?.contentOrNull ?: "Prompt template"
-            result += PiSlashCommand("/$name", desc, "prompt")
+            result += PiSlashCommand("/$name", desc, "prompt", "supported")
         }
         data["skills"]?.jsonArray?.forEach { el ->
             val obj = el as? JsonObject ?: return@forEach
             val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@forEach
             val desc = obj["description"]?.jsonPrimitive?.contentOrNull ?: "Skill"
-            result += PiSlashCommand("/$name", desc, "skill")
+            result += PiSlashCommand("/$name", desc, "skill", "supported")
+        }
+        data["builtinCommands"]?.jsonArray?.forEach { el ->
+            val obj = el as? JsonObject ?: return@forEach
+            val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+            val desc = obj["description"]?.jsonPrimitive?.contentOrNull ?: "Built-in command"
+            val support = obj["support"]?.jsonPrimitive?.contentOrNull ?: "supported"
+            result += PiSlashCommand("/$name", desc, "builtin", support)
         }
         return result.distinctBy { it.name }
+    }
+
+    private fun parseRuntimeShortcuts(data: JsonObject): List<PiExtensionShortcut> {
+        return data["shortcuts"]?.jsonArray?.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val key = obj["key"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val desc = obj["description"]?.jsonPrimitive?.contentOrNull ?: "Shortcut"
+            val extPath = obj["extensionPath"]?.jsonPrimitive?.contentOrNull
+            PiExtensionShortcut(key, desc, extPath)
+        }.orEmpty()
+    }
+
+    private fun parseUsageObject(usageObj: JsonObject?): AgentMessageUsage? {
+        if (usageObj == null) return null
+        val input = usageObj["input"]?.jsonPrimitive?.intOrNull
+        val output = usageObj["output"]?.jsonPrimitive?.intOrNull
+        val cacheRead = usageObj["cacheRead"]?.jsonPrimitive?.intOrNull
+        val cacheWrite = usageObj["cacheWrite"]?.jsonPrimitive?.intOrNull
+        val total = usageObj["totalTokens"]?.jsonPrimitive?.intOrNull
+        val cost = usageObj["cost"]?.jsonObject?.get("total")?.jsonPrimitive?.doubleOrNull
+        if (input == null && output == null && cacheRead == null && cacheWrite == null && total == null && cost == null) {
+            return null
+        }
+        return AgentMessageUsage(input, output, cacheRead, cacheWrite, total, cost)
+    }
+
+    private fun accumulateUsage(prev: AgentMessageUsage?, next: AgentMessageUsage): AgentMessageUsage {
+        if (prev == null) return next
+        fun sumNullable(a: Int?, b: Int?): Int? = when {
+            a != null && b != null -> a + b
+            a != null -> a
+            else -> b
+        }
+        fun sumNullableDouble(a: Double?, b: Double?): Double? = when {
+            a != null && b != null -> a + b
+            a != null -> a
+            else -> b
+        }
+        return AgentMessageUsage(
+            inputTokens = sumNullable(prev.inputTokens, next.inputTokens),
+            outputTokens = sumNullable(prev.outputTokens, next.outputTokens),
+            cacheReadTokens = sumNullable(prev.cacheReadTokens, next.cacheReadTokens),
+            cacheWriteTokens = sumNullable(prev.cacheWriteTokens, next.cacheWriteTokens),
+            totalTokens = sumNullable(prev.totalTokens, next.totalTokens),
+            totalCostUsd = sumNullableDouble(prev.totalCostUsd, next.totalCostUsd)
+        )
+    }
+
+    private fun parseDiagnostics(data: JsonObject): PiRuntimeDiagnostics {
+        val loaded = data["loadedExtensions"]?.jsonArray?.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            PiLoadedExtensionInfo(
+                path = o["path"]?.jsonPrimitive?.contentOrNull ?: "",
+                resolvedPath = o["resolvedPath"]?.jsonPrimitive?.contentOrNull ?: "",
+                toolCount = o["toolCount"]?.jsonPrimitive?.intOrNull ?: 0,
+                commandCount = o["commandCount"]?.jsonPrimitive?.intOrNull ?: 0,
+                shortcutCount = o["shortcutCount"]?.jsonPrimitive?.intOrNull ?: 0,
+                internal = o["internal"]?.jsonPrimitive?.booleanOrNull ?: false
+            )
+        }.orEmpty()
+        fun mapMessages(arrayName: String, field: String = "error"): List<String> =
+            data[arrayName]?.jsonArray?.mapNotNull { el ->
+                val o = el as? JsonObject ?: return@mapNotNull null
+                val primary = o[field]?.jsonPrimitive?.contentOrNull
+                    ?: o["message"]?.jsonPrimitive?.contentOrNull
+                    ?: return@mapNotNull null
+                val pathStr = o["path"]?.jsonPrimitive?.contentOrNull?.substringAfterLast('/')
+                if (pathStr.isNullOrBlank()) primary else "$pathStr: $primary"
+            }.orEmpty()
+
+        return PiRuntimeDiagnostics(
+            protocolVersion = data["protocolVersion"]?.jsonPrimitive?.intOrNull ?: 1,
+            piVersion = data["piVersion"]?.jsonPrimitive?.contentOrNull ?: "1.12.0",
+            nodeVersion = data["nodeVersion"]?.jsonPrimitive?.contentOrNull ?: "",
+            pid = data["pid"]?.jsonPrimitive?.intOrNull ?: 0,
+            isStreaming = data["isStreaming"]?.jsonPrimitive?.booleanOrNull ?: false,
+            loadedExtensions = loaded,
+            disabledExtensions = data["disabledExtensions"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty(),
+            extensionErrors = mapMessages("extensionErrors", "error"),
+            extensionCompatibilityWarnings = mapMessages("extensionCompatibility", "message"),
+            skillDiagnostics = mapMessages("skillDiagnostics", "message"),
+            mcpDiagnostics = mapMessages("mcpConfigDiagnostics", "message"),
+            settingsErrors = mapMessages("settingsErrors", "message")
+        )
     }
 
     private fun summarizeTreeEntry(type: String, entry: JsonObject): String = when (type) {

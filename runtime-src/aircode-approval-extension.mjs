@@ -1,16 +1,21 @@
 /**
  * Air Code Pi Extension
  * 1) Hooks Pi's `tool_call` lifecycle event to gate sensitive tool executions
- *    (bash, write, edit) behind user Allow/Deny confirmation via ctx.ui.confirm().
- * 2) Provides Android-safe pure-JS `find` and `grep` tools when native fd/rg
- *    binaries are unavailable under Android W^X / SELinux restrictions.
+ *    (bash, write, edit, and MCP tools/resources) behind user Allow/Deny confirmation via ctx.ui.confirm().
+ * 2) Enforces Plan mode tool allowlist cleanly without overriding MCP exposure or user set_active_tools changes.
+ * 3) Provides Android-safe pure-JS `find` and `grep` tools when native fd/rg binaries are unavailable
+ *    under Android W^X / SELinux restrictions.
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
-import { Type } from "typebox";
 
 const IGNORED_DIRS = new Set([".git", "node_modules", ".gradle", "build", ".idea"]);
 const PLAN_TOOLS = ["read", "grep", "find", "ls"];
+const MCP_RESOURCE_TOOL_NAMES = new Set([
+  "list_mcp_resources",
+  "list_mcp_resource_templates",
+  "read_mcp_resource",
+]);
 
 function isWithinWorkspace(root, candidate) {
   const relative = path.relative(root, candidate);
@@ -86,10 +91,17 @@ function globToRegex(glob) {
   return new RegExp(source + "$");
 }
 
+function isDeclarableExposure(exposure) {
+  return exposure === undefined || exposure === "direct" || exposure === "model-only";
+}
+
 export function createAirCodeExtension(getPolicy) {
   return function airCodeExtension(pi) {
     // External MCP tools the user has already allowed once while in Auto mode.
     const approvedInAuto = new Set();
+    let inPlanToolOverride = false;
+    let savedActiveToolsBeforePlan = null;
+    let savedKnownToolsBeforePlan = null;
 
     pi.on("tool_call", async (event, ctx) => {
       const policy = getPolicy();
@@ -117,7 +129,9 @@ export function createAirCodeExtension(getPolicy) {
 
       const isBash = event.toolName === "bash";
       const isMutation = event.toolName === "write" || event.toolName === "edit";
-      const isMcpTool = typeof event.toolName === "string" && event.toolName.startsWith("mcp_");
+      const isMcpTool =
+        typeof event.toolName === "string" &&
+        (event.toolName.startsWith("mcp_") || MCP_RESOURCE_TOOL_NAMES.has(event.toolName));
 
       if (policy === "auto_all" && (!isMcpTool || approvedInAuto.has(event.toolName))) {
         return undefined;
@@ -162,10 +176,26 @@ export function createAirCodeExtension(getPolicy) {
     });
 
     pi.on("before_agent_start", () => {
-      if (getPolicy() === "plan") {
+      const policy = getPolicy();
+      if (policy === "plan") {
+        if (!inPlanToolOverride) {
+          savedActiveToolsBeforePlan = [...pi.getActiveTools()];
+          savedKnownToolsBeforePlan = new Set(pi.getAllTools().map((t) => t.name));
+          inPlanToolOverride = true;
+        }
         pi.setActiveTools(PLAN_TOOLS);
-      } else {
-        pi.setActiveTools(pi.getAllTools().map((tool) => tool.name));
+      } else if (inPlanToolOverride) {
+        const allTools = pi.getAllTools();
+        const availableSet = new Set(allTools.map((t) => t.name));
+        const restored = (savedActiveToolsBeforePlan || []).filter((name) => availableSet.has(name));
+        const known = savedKnownToolsBeforePlan || new Set();
+        const newlyRegisteredDirect = allTools
+          .filter((tool) => !known.has(tool.name) && isDeclarableExposure(tool.exposure))
+          .map((tool) => tool.name);
+        pi.setActiveTools([...new Set([...restored, ...newlyRegisteredDirect])]);
+        inPlanToolOverride = false;
+        savedActiveToolsBeforePlan = null;
+        savedKnownToolsBeforePlan = null;
       }
     });
 
@@ -173,11 +203,15 @@ export function createAirCodeExtension(getPolicy) {
       name: "find",
       label: "Find Files",
       description: "Find files in the workspace matching a glob pattern (Android pure-JS implementation).",
-      parameters: Type.Object({
-        pattern: Type.String({ description: "Glob pattern such as *.kt, **/*.ts, or *" }),
-        path: Type.Optional(Type.String({ description: "Subdirectory to search (default .)" })),
-        limit: Type.Optional(Type.Number({ description: "Max results (default 200)" })),
-      }),
+      parameters: {
+        type: "object",
+        properties: {
+          pattern: { type: "string", description: "Glob pattern such as *.kt, **/*.ts, or *" },
+          path: { type: "string", description: "Subdirectory to search (default .)" },
+          limit: { type: "number", description: "Max results (default 200)" },
+        },
+        required: ["pattern"],
+      },
       async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
         let targetDir;
         let workspaceRoot;
@@ -201,13 +235,17 @@ export function createAirCodeExtension(getPolicy) {
       name: "grep",
       label: "Search Code",
       description: "Search file contents in the workspace (Android pure-JS implementation).",
-      parameters: Type.Object({
-        pattern: Type.String({ description: "Regex or literal search pattern" }),
-        path: Type.Optional(Type.String({ description: "File or directory to search" })),
-        ignoreCase: Type.Optional(Type.Boolean({ description: "Case-insensitive search" })),
-        literal: Type.Optional(Type.Boolean({ description: "Treat pattern as literal" })),
-        limit: Type.Optional(Type.Number({ description: "Max matches (default 100)" })),
-      }),
+      parameters: {
+        type: "object",
+        properties: {
+          pattern: { type: "string", description: "Regex or literal search pattern" },
+          path: { type: "string", description: "File or directory to search" },
+          ignoreCase: { type: "boolean", description: "Case-insensitive search" },
+          literal: { type: "boolean", description: "Treat pattern as literal" },
+          limit: { type: "number", description: "Max matches (default 100)" },
+        },
+        required: ["pattern"],
+      },
       async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
         let target;
         let workspaceRoot;

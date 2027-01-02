@@ -1,10 +1,14 @@
 {
   "name": "aircode-pi-runtime",
-  "version": "1.0.0",
+  "version": "1.12.0",
   "private": true,
   "type": "module",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "dependencies": {
-    "@mariozechner/pi-coding-agent": "0.73.1"
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-mcp": "1.12.0"
   }
 }

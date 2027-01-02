@@ -82,6 +82,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,6 +107,8 @@ import com.example.data.security.ThemeMode
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.AgentRuntimeStatus
 import com.example.runtime.ModelProvidersCatalog
+import com.example.runtime.PiCompactionSettings
+import com.example.runtime.PiRuntimeDiagnostics
 import com.example.ui.components.AirButton
 import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirIconButton
@@ -225,7 +228,9 @@ private fun CredentialField(
     label: String,
     placeholder: String,
     modifier: Modifier = Modifier,
-    secret: Boolean = false
+    secret: Boolean = false,
+    singleLine: Boolean = true,
+    maxLines: Int = 1
 ) {
     val ext = LocalAirCodeColors.current
     Column(modifier = modifier) {
@@ -238,13 +243,14 @@ private fun CredentialField(
                 .background(ext.insetSurface, RoundedCornerShape(12.dp))
                 .border(1.dp, ext.hairlineBorder, RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp, vertical = 12.dp),
-            contentAlignment = Alignment.CenterStart
+            contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart
         ) {
             if (value.isEmpty()) AirText(placeholder, color = ext.textSecondary)
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                singleLine = true,
+                singleLine = singleLine,
+                maxLines = maxLines,
                 textStyle = TextStyle(fontSize = 14.sp, color = ext.textPrimary),
                 cursorBrush = SolidColor(ext.accentBlue),
                 visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
@@ -253,6 +259,21 @@ private fun CredentialField(
         }
     }
 }
+
+private fun parseCustomHeadersInput(raw: String): Map<String, String> =
+    raw.lineSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && ':' in it }
+        .mapNotNull { line ->
+            val idx = line.indexOf(':')
+            val key = line.substring(0, idx).trim()
+            val value = line.substring(idx + 1).trim()
+            if (key.isNotEmpty()) key to value else null
+        }
+        .toMap()
+
+private fun formatCustomHeadersInput(headers: Map<String, String>): String =
+    headers.entries.joinToString("\n") { "${it.key}: ${it.value}" }
 
 @Composable
 private fun SettingsDialog(
@@ -308,6 +329,17 @@ fun SettingsScreen(
     onInitializeAgentRuntime: () -> Unit,
     onOpenMarketplace: () -> Unit = {},
     marketplaceSummary: String = "MCP servers and agent skills",
+    credentialsError: String? = null,
+    onRetryCredentials: () -> Unit = {},
+    onResetCredentials: () -> Unit = {},
+    piDiagnostics: PiRuntimeDiagnostics? = null,
+    diagnosticsLoading: Boolean = false,
+    compactionSettings: PiCompactionSettings? = null,
+    onStopAgentRuntime: () -> Unit = {},
+    onRefreshDiagnostics: () -> Unit = {},
+    onRefreshCompactionSettings: () -> Unit = {},
+    onUpdateCompactionSettings: (PiCompactionSettings) -> Unit = {},
+    onSetExtensionEnabled: (String, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val ext = LocalAirCodeColors.current
@@ -408,14 +440,52 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 when (activeCategory) {
-                    null -> Category.entries.forEach { item ->
+                    null -> {
+                        credentialsError?.let { errMsg ->
+                            AirSurface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp)
+                                    .testTag("settings_root_credentials_error_banner")
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        AirIcon(Icons.Outlined.ErrorOutline, null, tint = ext.statusDanger, modifier = Modifier.size(18.dp))
+                                        AirText("Encrypted API Keys Locked", style = SettingsTypography.bodyLarge, color = ext.statusDanger)
+                                    }
+                                    AirText(errMsg, style = SettingsTypography.bodySmall, color = ext.textPrimary)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        AirButton(
+                                            label = "Retry Decrypt",
+                                            onClick = onRetryCredentials,
+                                            style = AirButtonStyle.QUIET,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        AirButton(
+                                            label = "Reset Key Vault",
+                                            onClick = onResetCredentials,
+                                            style = AirButtonStyle.DANGER,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Category.entries.forEach { item ->
                         val currentValue = when (item) {
                             Category.GENERAL -> "Alerts ${if (settings.notificationsEnabled) "on" else "off"} · Font ${settings.editorFontSizeSp}sp · Tabs ${settings.editorTabSize}"
                             Category.APPEARANCE -> "Theme: ${settings.themeMode.label}"
                             Category.MODELS -> {
-                                val provider = ModelProvidersCatalog.findProvider(settings.selectedProviderId)
-                                val model = availableModels.firstOrNull { it.provider == settings.selectedProviderId && it.id == settings.selectedModelId }?.name ?: settings.selectedModelId
-                                "${provider.displayName} · $model"
+                                if (credentialsError != null) {
+                                    "Decryption error — saved keys locked"
+                                } else {
+                                    val provider = ModelProvidersCatalog.findProvider(settings.selectedProviderId)
+                                    val model = availableModels.firstOrNull { it.provider == settings.selectedProviderId && it.id == settings.selectedModelId }?.name ?: settings.selectedModelId
+                                    "${provider.displayName} · $model"
+                                }
                             }
                             Category.PERMISSIONS -> settings.approvalPolicy.label
                             Category.ADVANCED -> runtimeStatusMessage
@@ -434,6 +504,7 @@ fun SettingsScreen(
                                 AirIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ext.textSecondary)
                             }
                         }
+                    }
                     }
 
                     Category.GENERAL -> {
@@ -515,6 +586,39 @@ fun SettingsScreen(
                 }
 
                 Category.MODELS -> {
+                    credentialsError?.let { errMsg ->
+                        AirSurface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp)
+                                .testTag("settings_credentials_error_banner")
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AirIcon(Icons.Outlined.ErrorOutline, null, tint = ext.statusDanger, modifier = Modifier.size(18.dp))
+                                    AirText("Encrypted API Keys Locked", style = SettingsTypography.bodyLarge, color = ext.statusDanger)
+                                }
+                                AirText(errMsg, style = SettingsTypography.bodySmall, color = ext.textPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AirButton(
+                                        label = "Retry Decrypt",
+                                        onClick = onRetryCredentials,
+                                        style = AirButtonStyle.QUIET,
+                                        modifier = Modifier.weight(1f).testTag("settings_credentials_retry_button")
+                                    )
+                                    AirButton(
+                                        label = "Reset Key Vault",
+                                        onClick = onResetCredentials,
+                                        style = AirButtonStyle.DANGER,
+                                        modifier = Modifier.weight(1f).testTag("settings_credentials_reset_button")
+                                    )
+                                }
+                            }
+                        }
+                    }
                     val activeProvider = ModelProvidersCatalog.findProvider(settings.selectedProviderId)
                     val activeModelName = availableModels.firstOrNull {
                         it.provider == settings.selectedProviderId && it.id == settings.selectedModelId
@@ -578,23 +682,158 @@ fun SettingsScreen(
                 }
 
                 Category.ADVANCED -> {
+                    LaunchedEffect(runtimeStatus) {
+                        if (runtimeStatus == AgentRuntimeStatus.READY) {
+                            onRefreshDiagnostics()
+                            onRefreshCompactionSettings()
+                        }
+                    }
                     SettingRow(
                         "Air Code Runtime",
                         runtimeStatusMessage + (runtimeNodeVersion?.let { " \u00b7 $it" } ?: "")
                     ) {
-                        AirButton(
-                            label = when (runtimeStatus) {
-                                AgentRuntimeStatus.READY -> "Sync"
-                                AgentRuntimeStatus.ERROR -> "Retry"
-                                else -> "Initialize"
-                            },
-                            onClick = onInitializeAgentRuntime,
-                            enabled = runtimeStatus != AgentRuntimeStatus.EXTRACTING_ASSETS &&
-                                runtimeStatus != AgentRuntimeStatus.STARTING_NODE &&
-                                runtimeStatus != AgentRuntimeStatus.CONNECTING_IPC,
-                            modifier = Modifier.testTag("settings_boot_runtime_button")
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (runtimeStatus == AgentRuntimeStatus.READY ||
+                                runtimeStatus == AgentRuntimeStatus.STARTING_NODE ||
+                                runtimeStatus == AgentRuntimeStatus.CONNECTING_IPC
+                            ) {
+                                AirButton(
+                                    label = "Stop",
+                                    onClick = onStopAgentRuntime,
+                                    style = AirButtonStyle.QUIET,
+                                    modifier = Modifier.testTag("settings_stop_runtime_button")
+                                )
+                            }
+                            AirButton(
+                                label = when (runtimeStatus) {
+                                    AgentRuntimeStatus.READY -> "Sync"
+                                    AgentRuntimeStatus.ERROR -> "Retry"
+                                    else -> "Initialize"
+                                },
+                                onClick = onInitializeAgentRuntime,
+                                enabled = runtimeStatus != AgentRuntimeStatus.EXTRACTING_ASSETS &&
+                                    runtimeStatus != AgentRuntimeStatus.STARTING_NODE &&
+                                    runtimeStatus != AgentRuntimeStatus.CONNECTING_IPC &&
+                                    runtimeStatus != AgentRuntimeStatus.STOPPING,
+                                modifier = Modifier.testTag("settings_boot_runtime_button")
+                            )
+                        }
                     }
+
+                    val effectiveCompaction = compactionSettings ?: PiCompactionSettings()
+                    var compactEnabled by remember(effectiveCompaction) { mutableStateOf(effectiveCompaction.enabled) }
+                    var reserveTokensText by remember(effectiveCompaction) { mutableStateOf(effectiveCompaction.reserveTokens.toString()) }
+                    var keepRecentText by remember(effectiveCompaction) { mutableStateOf(effectiveCompaction.keepRecentTokens.toString()) }
+                    AirSurface(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AirText("Context Compaction", style = SettingsTypography.titleMedium, color = ext.textPrimary)
+                            SettingRow("Auto-compact", "Summarize older turns before hitting the model context limit") {
+                                AirSwitch(checked = compactEnabled, onCheckedChange = { compactEnabled = it })
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                CredentialField(
+                                    value = reserveTokensText,
+                                    onValueChange = { reserveTokensText = it.filter(Char::isDigit) },
+                                    label = "Reserve tokens",
+                                    placeholder = "16384",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                CredentialField(
+                                    value = keepRecentText,
+                                    onValueChange = { keepRecentText = it.filter(Char::isDigit) },
+                                    label = "Keep recent tokens",
+                                    placeholder = "20000",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            AirButton(
+                                label = "Apply compaction settings",
+                                onClick = {
+                                    onUpdateCompactionSettings(
+                                        PiCompactionSettings(
+                                            enabled = compactEnabled,
+                                            reserveTokens = reserveTokensText.toIntOrNull()?.coerceIn(1024, 200000) ?: 16384,
+                                            keepRecentTokens = keepRecentText.toIntOrNull()?.coerceIn(512, 200000) ?: 20000
+                                        )
+                                    )
+                                },
+                                enabled = runtimeStatus == AgentRuntimeStatus.READY,
+                                style = AirButtonStyle.QUIET,
+                                modifier = Modifier.fillMaxWidth().testTag("settings_save_compaction_button")
+                            )
+                        }
+                    }
+
+                    AirSurface(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    AirText("Pi Diagnostics & Extensions", style = SettingsTypography.titleMedium, color = ext.textPrimary)
+                                    val metaSummary = piDiagnostics?.let { diag ->
+                                        "Pi ${diag.piVersion} \u00b7 IPC v${diag.protocolVersion} \u00b7 PID ${diag.pid}"
+                                    } ?: "Initialize runtime to inspect loaded extensions and diagnostics"
+                                    AirText(metaSummary, style = SettingsTypography.bodySmall, color = ext.textSecondary)
+                                }
+                                AirButton(
+                                    label = if (diagnosticsLoading) "Checking..." else "Refresh",
+                                    onClick = onRefreshDiagnostics,
+                                    enabled = runtimeStatus == AgentRuntimeStatus.READY && !diagnosticsLoading,
+                                    style = AirButtonStyle.QUIET,
+                                    modifier = Modifier.testTag("settings_refresh_diagnostics_button")
+                                )
+                            }
+                            piDiagnostics?.let { diag ->
+                                val userExtensions = diag.loadedExtensions.filter { !it.internal }
+                                if (userExtensions.isNotEmpty() || diag.disabledExtensions.isNotEmpty()) {
+                                    AirText("Extensions", style = SettingsTypography.labelSmall, color = ext.textSecondary)
+                                    userExtensions.forEach { extension ->
+                                        SettingRow(
+                                            title = extension.resolvedPath.substringAfterLast('/'),
+                                            summary = "${extension.toolCount} tools \u00b7 ${extension.commandCount} commands \u00b7 ${extension.shortcutCount} shortcuts"
+                                        ) {
+                                            AirSwitch(
+                                                checked = true,
+                                                onCheckedChange = { enabled -> onSetExtensionEnabled(extension.resolvedPath, enabled) }
+                                            )
+                                        }
+                                    }
+                                    diag.disabledExtensions.forEach { disabledPath ->
+                                        SettingRow(
+                                            title = disabledPath.substringAfterLast('/'),
+                                            summary = "Disabled"
+                                        ) {
+                                            AirSwitch(
+                                                checked = false,
+                                                onCheckedChange = { enabled -> onSetExtensionEnabled(disabledPath, enabled) }
+                                            )
+                                        }
+                                    }
+                                }
+                                val allWarnings = diag.extensionCompatibilityWarnings +
+                                    diag.extensionErrors +
+                                    diag.skillDiagnostics +
+                                    diag.mcpDiagnostics +
+                                    diag.settingsErrors
+                                if (allWarnings.isNotEmpty()) {
+                                    AirText("Warnings & Diagnostics", style = SettingsTypography.labelSmall, color = ext.statusWarning)
+                                    allWarnings.forEach { warning ->
+                                        AirText(
+                                            text = "\u2022 $warning",
+                                            style = SettingsTypography.bodySmall,
+                                            color = ext.textPrimary
+                                        )
+                                    }
+                                } else {
+                                    AirText("No extension, skill, MCP, or settings conflicts reported.", style = SettingsTypography.bodySmall, color = ext.textSecondary)
+                                }
+                            }
+                        }
+                    }
+
                     SettingRow(
                         "Open-source licences",
                         modifier = Modifier.testTag("settings_about_button"),
@@ -618,6 +857,15 @@ fun SettingsScreen(
         var customSupportsImages by remember(providerId, existing?.customSupportsImages) { mutableStateOf(existing?.customSupportsImages ?: false) }
         var customContextWindowText by remember(providerId, existing?.customContextWindow) { mutableStateOf((existing?.customContextWindow ?: 128000).toString()) }
         var customMaxTokensText by remember(providerId, existing?.customMaxTokens) { mutableStateOf((existing?.customMaxTokens ?: 8192).toString()) }
+        var customHeadersText by remember(providerId, existing?.customHeaders) {
+            mutableStateOf(formatCustomHeadersInput(existing?.customHeaders.orEmpty()))
+        }
+        var customCompatText by remember(providerId, existing?.customCompatJson) {
+            mutableStateOf(existing?.customCompatJson.orEmpty())
+        }
+        var showAdvancedProviderConfig by remember(providerId) {
+            mutableStateOf(!existing?.customHeaders.isNullOrEmpty() || !existing?.customCompatJson.isNullOrBlank())
+        }
         var modelQuery by remember(providerId) { mutableStateOf("") }
         var showKey by remember(providerId) { mutableStateOf(false) }
         var testing by remember(providerId) { mutableStateOf(false) }
@@ -720,12 +968,48 @@ fun SettingsScreen(
                         }
                         AirText("A local or custom server can connect without an API key.", style = SettingsTypography.bodySmall, color = ext.textSecondary)
                     }
+                    SettingRow(
+                        title = "Advanced headers & compat",
+                        summary = if (showAdvancedProviderConfig) "Tap to collapse" else "Optional HTTP headers and Pi compat JSON",
+                        onClick = { showAdvancedProviderConfig = !showAdvancedProviderConfig }
+                    ) {
+                        AirIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ext.textSecondary)
+                    }
+                    if (showAdvancedProviderConfig) {
+                        CredentialField(
+                            value = customHeadersText,
+                            onValueChange = { customHeadersText = it; testMessage = null },
+                            label = "Custom headers (one per line: Name: Value)",
+                            placeholder = "X-Proxy-Token: value",
+                            singleLine = false,
+                            maxLines = 4,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        CredentialField(
+                            value = customCompatText,
+                            onValueChange = { customCompatText = it },
+                            label = "Pi compat JSON (optional)",
+                            placeholder = "{\"supportsStore\": false}",
+                            singleLine = false,
+                            maxLines = 4,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     AirButton(
                         label = if (testing) "Testing connection…" else "Test connection",
                         onClick = {
                             testing = true
                             testMessage = null
-                            onTestConnection(ProviderCredential(providerId, apiKey.trim(), baseUrl.trim(), customModel.trim())) { result ->
+                            onTestConnection(
+                                ProviderCredential(
+                                    providerId = providerId,
+                                    apiKey = apiKey.trim(),
+                                    baseUrl = baseUrl.trim(),
+                                    customModelId = customModel.trim(),
+                                    customHeaders = parseCustomHeadersInput(customHeadersText),
+                                    customCompatJson = customCompatText.trim()
+                                )
+                            ) { result ->
                                 testing = false
                                 result.fold(
                                     onSuccess = { ids ->
@@ -813,7 +1097,9 @@ fun SettingsScreen(
                                         customSupportsReasoning = customSupportsReasoning,
                                         customSupportsImages = customSupportsImages,
                                         customContextWindow = customContextWindowText.toIntOrNull()?.coerceAtLeast(1024) ?: 128000,
-                                        customMaxTokens = customMaxTokensText.toIntOrNull()?.coerceAtLeast(256) ?: 8192
+                                        customMaxTokens = customMaxTokensText.toIntOrNull()?.coerceAtLeast(256) ?: 8192,
+                                        customHeaders = parseCustomHeadersInput(customHeadersText),
+                                        customCompatJson = customCompatText.trim()
                                     )
                                 )
                                 editingProviderId = null

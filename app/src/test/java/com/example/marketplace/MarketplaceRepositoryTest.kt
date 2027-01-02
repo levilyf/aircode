@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -263,9 +264,22 @@ class MarketplaceRepositoryTest {
             assertTrue(activeSkillFile.readText().contains("Avoid Material 3 in Air Code."))
             assertTrue(fakeRuntime.reloadCount > reloadsBeforeEnable)
 
-            // Update from source -> refreshes SKILL.md while preserving enabled state
+            // Update from source -> preview diff first, decline leaves disabled, approve updates SKILL.md
             skillVersion = "2.0.0"
-            val updated = repo.updateExternalSkillFromSource(installed.id).getOrThrow()
+            val declinePreview = repo.previewExternalSkillUpdate(installed.id).getOrThrow()
+            assertTrue(declinePreview.hasChanges)
+            assertTrue(declinePreview.diffLines.any { it.type == SkillDiffLineType.ADDED && it.text.contains("2.0.0") })
+            assertTrue("Preview alone must not mutate installed markdown", repo.skills.value.first { it.id == installed.id }.markdownContent.contains("1.0.0"))
+
+            val declined = repo.applySkillUpdateDecision(declinePreview, approved = false).getOrThrow()
+            assertFalse("Declining skill update must leave skill disabled", declined.enabled)
+            assertTrue("Declining skill update must not replace v1 markdown", declined.markdownContent.contains("1.0.0"))
+            assertFalse("Disabled skill must be removed from pi-agent/skills", activeSkillFile.exists())
+
+            repo.toggleSkill(installed.id, enabled = true)
+            assertTrue(activeSkillFile.exists())
+            val approvePreview = repo.previewExternalSkillUpdate(installed.id).getOrThrow()
+            val updated = repo.applySkillUpdateDecision(approvePreview, approved = true).getOrThrow()
             assertTrue(updated.enabled)
             assertTrue(updated.markdownContent.contains("2.0.0"))
             assertTrue(activeSkillFile.readText().contains("2.0.0"))
@@ -274,6 +288,288 @@ class MarketplaceRepositoryTest {
             repo.uninstallSkill(installed.id)
             assertFalse(activeSkillFile.exists())
             assertFalse(repo.skills.value.any { it.id == installed.id })
+        } finally {
+            server.stop(0)
+            rootDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun oauthRefreshTokenAndExpiryAreEncryptedRefreshedBeforeExpiryAndPromptReauthOnFailure() = runTest {
+        val rootDir = Files.createTempDirectory("aircode-repo-oauth-").toFile()
+        val fakeRuntime = FakeAgentRuntime()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val baseUrl = "http://127.0.0.1:${server.address.port}"
+
+        var activeAccessToken = "access_v1"
+        var activeRefreshToken = "refresh_v1"
+        var refreshFailsWithInvalidGrant = false
+        var nowMs = 1_000_000L
+
+        server.createContext("/mcp") { ex ->
+            val auth = ex.requestHeaders.getFirst("Authorization")
+            if (auth != "Bearer $activeAccessToken") {
+                ex.sendResponseHeaders(401, -1)
+                ex.close()
+                return@createContext
+            }
+            val body = ex.requestBody.bufferedReader().readText()
+            when {
+                body.contains("\"initialize\"") -> {
+                    val reply = """{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","serverInfo":{"name":"OAuthMCP"}}}""".toByteArray()
+                    ex.responseHeaders.add("Content-Type", "application/json")
+                    ex.sendResponseHeaders(200, reply.size.toLong())
+                    ex.responseBody.use { it.write(reply) }
+                }
+                body.contains("\"tools/list\"") -> {
+                    val reply = """{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"oauth_tool","description":"Authorized"}]}}""".toByteArray()
+                    ex.responseHeaders.add("Content-Type", "application/json")
+                    ex.sendResponseHeaders(200, reply.size.toLong())
+                    ex.responseBody.use { it.write(reply) }
+                }
+                else -> {
+                    ex.sendResponseHeaders(202, -1)
+                    ex.close()
+                }
+            }
+        }
+        server.createContext("/token") { ex ->
+            val raw = ex.requestBody.readBytes().toString(Charsets.UTF_8)
+            if (refreshFailsWithInvalidGrant) {
+                val err = """{"error":"invalid_grant","error_description":"Session revoked"}""".toByteArray()
+                ex.responseHeaders.add("Content-Type", "application/json")
+                ex.sendResponseHeaders(400, err.size.toLong())
+                ex.responseBody.use { it.write(err) }
+            } else {
+                assertTrue(raw.contains("grant_type=refresh_token"))
+                activeAccessToken = "access_v2"
+                activeRefreshToken = "refresh_v2"
+                val reply = """{"access_token":"access_v2","token_type":"Bearer","refresh_token":"refresh_v2","expires_in":3600}""".toByteArray()
+                ex.responseHeaders.add("Content-Type", "application/json")
+                ex.sendResponseHeaders(200, reply.size.toLong())
+                ex.responseBody.use { it.write(reply) }
+            }
+        }
+        server.start()
+
+        try {
+            val keyProvider = testKeyProvider()
+            val protocolClient = McpProtocolClient()
+            val oauthClient = McpOAuthClient(requireHttps = false)
+            val discovery = MarketplaceDiscoveryClient(protocolClient = protocolClient, requireHttpsEndpoints = false)
+            val repo = MarketplaceRepository(
+                filesDir = rootDir,
+                protocolClient = protocolClient,
+                discoveryClient = discovery,
+                oauthClient = oauthClient,
+                agentRuntime = fakeRuntime,
+                keyProvider = keyProvider,
+                clockMs = { nowMs },
+                autoLoad = false
+            )
+            repo.loadAndSync()
+
+            val listing = RemoteMcpListing(
+                id = "oauth/remote-server",
+                name = "OAuth Remote MCP",
+                description = "OAuth protected server",
+                endpoint = "$baseUrl/mcp",
+                transport = McpTransport.STREAMABLE_HTTP,
+                sourceUrl = "$baseUrl/mcp",
+                requiresAuth = true
+            )
+            val session = PendingMcpOAuthSession(
+                state = "st-1",
+                codeVerifier = "ver-1",
+                metadata = McpOAuthMetadata(
+                    resourceUrl = "$baseUrl/mcp",
+                    authorizationServer = baseUrl,
+                    authorizationEndpoint = "$baseUrl/authorize",
+                    tokenEndpoint = "$baseUrl/token"
+                ),
+                clientId = "cid-oauth",
+                endpoint = "$baseUrl/mcp",
+                serverName = "OAuth Remote MCP",
+                listing = listing
+            )
+            val initialToken = McpOAuthTokenResult(
+                accessToken = "access_v1",
+                tokenType = "Bearer",
+                refreshToken = "refresh_v1",
+                expiresInSeconds = 120L, // expires at 1_000_000 + 120_000 = 1_120_000
+                scope = "mcp:read"
+            )
+
+            // Save OAuth tokens (note: installDiscoveredMcpServer validates https by default unless HTTP server is on existing config)
+            // Pre-add existing server so update path works cleanly over loopback HTTP in unit tests:
+            val existing = repo.addCustomMcpServer(
+                name = "OAuth Remote MCP",
+                summary = "OAuth test",
+                transport = McpTransport.STREAMABLE_HTTP,
+                url = "$baseUrl/mcp",
+                command = "",
+                argsText = "",
+                authHeaderName = "Authorization",
+                authHeaderValue = "Bearer $activeAccessToken"
+            ).getOrThrow()
+
+            val existingSession = session.copy(listing = null, existingServerId = existing.id)
+            val authorized = repo.saveOAuthAuthorization(existingSession, initialToken).getOrThrow()
+            assertFalse(authorized.needsReauth)
+            assertEquals("refresh_v1", authorized.oauthSecret?.refreshToken)
+            assertEquals(1_120_000L, authorized.oauthSecret?.expiresAtEpochMs)
+
+            // Ensure refresh token + expiry are stored ONLY encrypted in marketplace_secrets.enc, NOT plaintext JSON
+            val stateJson = File(rootDir, "marketplace/marketplace_state.json").readText()
+            assertFalse(stateJson.contains("refresh_v1"))
+            assertFalse(stateJson.contains("access_v1"))
+            assertFalse(stateJson.contains("expiresAtEpochMs"))
+            assertFalse(repo.exportSafeStateJson().contains("refresh_v1"))
+
+            // Reload from encrypted store and verify refresh token & expiry survive restart
+            val repoReloaded = MarketplaceRepository(
+                filesDir = rootDir,
+                protocolClient = protocolClient,
+                discoveryClient = discovery,
+                oauthClient = oauthClient,
+                agentRuntime = fakeRuntime,
+                keyProvider = keyProvider,
+                clockMs = { nowMs },
+                autoLoad = false
+            )
+            repoReloaded.loadAndSync()
+            val reloaded = repoReloaded.mcpServers.value.first { it.id == existing.id }
+            assertEquals("refresh_v1", reloaded.oauthSecret?.refreshToken)
+            assertEquals(1_120_000L, reloaded.oauthSecret?.expiresAtEpochMs)
+
+            // Advance clock within 60s of expiry -> proactive refresh exchanges refresh_v1 for access_v2 / refresh_v2
+            nowMs = 1_070_000L
+            val freshSecrets = repoReloaded.getFreshRuntimeSecretsSnapshot()
+            assertEquals("Bearer access_v2", freshSecrets[existing.id]?.headers?.get("Authorization"))
+            val afterRefresh = repoReloaded.mcpServers.value.first { it.id == existing.id }
+            assertEquals("refresh_v2", afterRefresh.oauthSecret?.refreshToken)
+            assertFalse(afterRefresh.needsReauth)
+
+            // Advance clock past new expiry and make /token fail -> marks needsReauth = true & emits sign-in-again prompt
+            refreshFailsWithInvalidGrant = true
+            nowMs += 4_000_000L
+            val reauthNotices = mutableListOf<String>()
+            val collectorJob = launch {
+                repoReloaded.reauthNotices.collect { reauthNotices += it }
+            }
+            kotlinx.coroutines.yield()
+
+            val refreshResult = repoReloaded.ensureFreshOAuthToken(existing.id)
+            assertTrue(refreshResult.isFailure)
+            kotlinx.coroutines.yield()
+            collectorJob.cancel()
+
+            val failedServer = repoReloaded.mcpServers.value.first { it.id == existing.id }
+            assertTrue("Failed refresh must require re-authentication", failedServer.needsReauth)
+            assertEquals(McpConnectionStatus.ERROR, failedServer.lastStatus)
+            assertTrue(
+                "Expected sign-in-again notice, got: $reauthNotices",
+                reauthNotices.any { it.contains("sign in again", ignoreCase = true) }
+            )
+        } finally {
+            server.stop(0)
+            rootDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun corruptedSecretsFileIsPreservedNeverOverwrittenAndSurfacesError() = runTest {
+        val rootDir = Files.createTempDirectory("aircode-repo-corrupt-").toFile()
+        val fakeRuntime = FakeAgentRuntime()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val baseUrl = "http://127.0.0.1:${server.address.port}"
+        server.createContext("/mcp") { ex ->
+            val body = ex.requestBody.bufferedReader().readText()
+            when {
+                body.contains("\"initialize\"") -> {
+                    val reply = """{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","serverInfo":{"name":"MCP"}}}""".toByteArray()
+                    ex.responseHeaders.add("Content-Type", "application/json")
+                    ex.sendResponseHeaders(200, reply.size.toLong())
+                    ex.responseBody.use { it.write(reply) }
+                }
+                body.contains("\"tools/list\"") -> {
+                    val reply = """{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}""".toByteArray()
+                    ex.responseHeaders.add("Content-Type", "application/json")
+                    ex.sendResponseHeaders(200, reply.size.toLong())
+                    ex.responseBody.use { it.write(reply) }
+                }
+                else -> {
+                    ex.sendResponseHeaders(202, -1)
+                    ex.close()
+                }
+            }
+        }
+        server.start()
+
+        try {
+            val protocolClient = McpProtocolClient()
+            val repo = MarketplaceRepository(
+                filesDir = rootDir,
+                protocolClient = protocolClient,
+                discoveryClient = MarketplaceDiscoveryClient(protocolClient = protocolClient, requireHttpsEndpoints = false),
+                oauthClient = McpOAuthClient(requireHttps = false),
+                agentRuntime = fakeRuntime,
+                keyProvider = testKeyProvider(),
+                autoLoad = false
+            )
+            repo.loadAndSync()
+
+            repo.addCustomMcpServer(
+                name = "Saved Secret MCP",
+                summary = "Has secret",
+                transport = McpTransport.STREAMABLE_HTTP,
+                url = "$baseUrl/mcp",
+                command = "",
+                argsText = "",
+                authHeaderName = "Authorization",
+                authHeaderValue = "Bearer super-secret-value"
+            ).getOrThrow()
+
+            val encFile = File(rootDir, "marketplace/marketplace_secrets.enc")
+            assertTrue(encFile.exists())
+            // Corrupt/simulate unreadable ciphertext with wrong key or tampered payload
+            val tamperedPayload = "corrupted-ciphertext-must-stay-intact:deadbeef"
+            encFile.writeText(tamperedPayload, Charsets.UTF_8)
+
+            // Reload with wrong/broken payload -> exposes decryption error & preserves exact encrypted file
+            val brokenRepo = MarketplaceRepository(
+                filesDir = rootDir,
+                protocolClient = protocolClient,
+                discoveryClient = MarketplaceDiscoveryClient(protocolClient = protocolClient, requireHttpsEndpoints = false),
+                oauthClient = McpOAuthClient(requireHttps = false),
+                agentRuntime = fakeRuntime,
+                keyProvider = testKeyProvider(),
+                autoLoad = false
+            )
+            brokenRepo.loadAndSync()
+
+            val decErr = brokenRepo.secretsDecryptionError.value
+            assertNotNull("Must expose secrets decryption error", decErr)
+            assertEquals(tamperedPayload, encFile.readText(Charsets.UTF_8))
+
+            // Attempting a write with secrets must refuse and MUST NOT overwrite marketplace_secrets.enc
+            val blocked = brokenRepo.addCustomMcpServer(
+                name = "Another Secret MCP",
+                summary = "Should not overwrite",
+                transport = McpTransport.STREAMABLE_HTTP,
+                url = "$baseUrl/mcp",
+                command = "",
+                argsText = "",
+                authHeaderName = "Authorization",
+                authHeaderValue = "Bearer another-secret"
+            )
+            assertTrue("Must fail instead of overwriting corrupted secrets file", blocked.isFailure)
+            assertEquals(tamperedPayload, encFile.readText(Charsets.UTF_8))
+
+            // Even non-secret state commits (e.g. toggling a custom skill) must keep marketplace_secrets.enc intact
+            val customSkill = brokenRepo.saveCustomSkill(null, "Safe Skill", "Summary", "# Body").getOrThrow()
+            brokenRepo.toggleSkill(customSkill.id, enabled = false)
+            assertEquals(tamperedPayload, encFile.readText(Charsets.UTF_8))
         } finally {
             server.stop(0)
             rootDir.deleteRecursively()

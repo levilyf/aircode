@@ -112,7 +112,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                 requireSuccess(ping, "Existing embedded agent host did not respond")
                 val version = _nodeVersion.value ?: error("Embedded Node.js did not report its version")
                 if (!supportsNodeVersion(version)) {
-                    error("Air Code requires Node.js 20.6.0 or newer; detected ${version}.")
+                    error("Air Code requires Node.js 22.19.0 or newer; detected ${version}.")
                 }
                 _status.value = AgentRuntimeStatus.READY
                 _statusMessage.value = "Agent runtime reconnected (${version})"
@@ -192,7 +192,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
             val detectedNodeVersion = _nodeVersion.value
                 ?: error("Embedded Node.js did not report its version")
             if (!supportsNodeVersion(detectedNodeVersion)) {
-                error("Air Code requires Node.js 20.6.0 or newer; detected ${detectedNodeVersion}.")
+                error("Air Code requires Node.js 22.19.0 or newer; detected ${detectedNodeVersion}.")
             }
             refreshModels()
             _status.value = AgentRuntimeStatus.READY
@@ -210,7 +210,7 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         val match = Regex("""v?(\d+)\.(\d+)\.(\d+)""").find(version) ?: return false
         val major = match.groupValues[1].toIntOrNull() ?: return false
         val minor = match.groupValues[2].toIntOrNull() ?: return false
-        return major > 20 || (major == 20 && minor >= 6)
+        return major > 22 || (major == 22 && minor >= 19)
     }
 
     private suspend fun extractRuntimeBundleIfNeeded() = withContext(Dispatchers.IO) {
@@ -221,13 +221,13 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
         val bundledHash = sha256Asset("aircode-runtime.zip")
         val installedHash = if (installedHashFile.exists()) installedHashFile.readText().trim() else ""
         val hostFile = File(runtimeDir, "aircode-host.mjs")
-        val mcpExtFile = File(runtimeDir, "aircode-mcp-extension.mjs")
+        val mcpBridgeFile = File(runtimeDir, "aircode-mcp-bridge.mjs")
         if (
             installedVersion == bundledVersion &&
             installedHash == bundledHash &&
             hostFile.exists() &&
-            mcpExtFile.exists() &&
-            runCatching { hostFile.readText().contains("sync_mcp_secrets") }.getOrDefault(false)
+            mcpBridgeFile.exists() &&
+            runCatching { hostFile.readText().contains("sync_mcp_oauth_states") }.getOrDefault(false)
         ) {
             return@withContext
         }
@@ -391,6 +391,9 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                         put("env", buildJsonObject {
                             bundle.env.forEach { (k, v) -> put(k, v) }
                         })
+                        if (!bundle.oauthClientSecret.isNullOrBlank()) {
+                            put("oauthClientSecret", bundle.oauthClientSecret)
+                        }
                     })
                 }
             }
@@ -402,6 +405,135 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
             )
             requireSuccess(response, "Failed to sync MCP secrets")
         }.onFailure { Log.e(TAG, "MCP secret sync failed", it) }
+    }
+
+    override suspend fun syncMcpOAuthStates(states: JsonObject): Result<JsonObject> = runCatching {
+        if (_status.value != AgentRuntimeStatus.READY) return@runCatching buildJsonObject {}
+        val response = sendCommand(
+            buildJsonObject {
+                put("type", "sync_mcp_oauth_states")
+                put("states", states)
+            }
+        )
+        requireSuccess(response, "Failed to sync MCP OAuth states")
+        response["data"]?.jsonObject ?: buildJsonObject {}
+    }
+
+    override suspend fun getMcpStatus(): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(buildJsonObject { put("type", "get_mcp_status") })
+        requireSuccess(response, "Failed to read MCP status")
+        response["data"]?.jsonObject ?: buildJsonObject {}
+    }
+
+    override suspend fun mcpDiscoverServer(server: JsonObject, secrets: JsonObject?): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(
+            buildJsonObject {
+                put("type", "mcp_discover_server")
+                put("server", server)
+                if (secrets != null) put("secrets", secrets)
+            }
+        )
+        requireSuccess(response, "MCP server discovery failed")
+        response["data"]?.jsonObject ?: error("Pi returned no MCP discovery result")
+    }
+
+    override suspend fun mcpReconnectServer(
+        serverId: String?,
+        server: JsonObject?,
+        secrets: JsonObject?
+    ): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(
+            buildJsonObject {
+                put("type", "mcp_reconnect_server")
+                if (!serverId.isNullOrBlank()) put("serverId", serverId)
+                if (server != null) put("server", server)
+                if (secrets != null) put("secrets", secrets)
+            }
+        )
+        requireSuccess(response, "MCP server reconnect failed")
+        response["data"]?.jsonObject ?: error("Pi returned no MCP reconnect result")
+    }
+
+    override suspend fun mcpOAuthPreflight(
+        serverId: String?,
+        serverName: String?,
+        serverUrl: String,
+        clientId: String?,
+        scope: String?,
+        authServerMetadataUrl: String?
+    ): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(
+            buildJsonObject {
+                put("type", "mcp_oauth_preflight")
+                if (!serverId.isNullOrBlank()) put("serverId", serverId)
+                if (!serverName.isNullOrBlank()) put("serverName", serverName)
+                put("serverUrl", serverUrl)
+                if (!clientId.isNullOrBlank()) put("clientId", clientId)
+                if (!scope.isNullOrBlank()) put("scope", scope)
+                if (!authServerMetadataUrl.isNullOrBlank()) put("authServerMetadataUrl", authServerMetadataUrl)
+            }
+        )
+        requireSuccess(response, "MCP OAuth preflight failed")
+        response["data"]?.jsonObject ?: error("Pi returned no OAuth preflight result")
+    }
+
+    override suspend fun mcpOAuthStart(
+        serverId: String?,
+        serverName: String?,
+        serverUrl: String,
+        clientId: String?,
+        clientSecret: String?,
+        scope: String?,
+        authServerMetadataUrl: String?
+    ): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(
+            buildJsonObject {
+                put("type", "mcp_oauth_start")
+                if (!serverId.isNullOrBlank()) put("serverId", serverId)
+                if (!serverName.isNullOrBlank()) put("serverName", serverName)
+                put("serverUrl", serverUrl)
+                if (!clientId.isNullOrBlank()) put("clientId", clientId)
+                if (!clientSecret.isNullOrBlank()) put("clientSecret", clientSecret)
+                if (!scope.isNullOrBlank()) put("scope", scope)
+                if (!authServerMetadataUrl.isNullOrBlank()) put("authServerMetadataUrl", authServerMetadataUrl)
+            }
+        )
+        requireSuccess(response, "Could not start MCP OAuth sign-in")
+        response["data"]?.jsonObject ?: error("Pi returned no OAuth start result")
+    }
+
+    override suspend fun mcpOAuthComplete(payload: JsonObject): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(JsonObject(payload + ("type" to JsonPrimitive("mcp_oauth_complete"))))
+        requireSuccess(response, "Could not complete MCP OAuth sign-in")
+        response["data"]?.jsonObject ?: error("Pi returned no OAuth completion result")
+    }
+
+    override suspend fun mcpOAuthLogout(
+        serverId: String?,
+        serverName: String?,
+        serverUrl: String?,
+        clientId: String?,
+        clientSecret: String?
+    ): Result<JsonObject> = runCatching {
+        ensureStarted().getOrThrow()
+        val response = sendCommand(
+            buildJsonObject {
+                put("type", "mcp_oauth_logout")
+                if (!serverId.isNullOrBlank()) put("serverId", serverId)
+                if (!serverName.isNullOrBlank()) put("serverName", serverName)
+                if (!serverUrl.isNullOrBlank()) put("serverUrl", serverUrl)
+                if (!clientId.isNullOrBlank()) put("clientId", clientId)
+                if (!clientSecret.isNullOrBlank()) put("clientSecret", clientSecret)
+            }
+        )
+        requireSuccess(response, "Could not disconnect MCP OAuth session")
+        response["data"]?.jsonObject ?: buildJsonObject {}
     }
 
     override suspend fun reloadAgentResources(): Result<Unit> = runCatching {
@@ -959,6 +1091,14 @@ class EmbeddedAgentRuntime(private val context: Context) : AgentRuntime {
                         _events.tryEmit(AgentStreamEvent.ExtensionUiRequest(taskId, reqId, method, obj))
                     }
                 }
+            }
+            "mcp_oauth_state_changed" -> {
+                val states = obj["states"]?.jsonObject ?: buildJsonObject {}
+                _events.tryEmit(AgentStreamEvent.McpOAuthStateChanged(states))
+            }
+            "mcp_servers_status" -> {
+                val servers = obj["servers"]?.jsonArray ?: JsonArray(emptyList())
+                _events.tryEmit(AgentStreamEvent.McpServersStatus(servers))
             }
             "extension_error", "aircode_error" -> {
                 val err = obj["error"]?.jsonPrimitive?.contentOrNull ?: "Air Code runtime error"

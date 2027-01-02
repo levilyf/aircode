@@ -191,16 +191,46 @@ test("Real aircode-host Extension UI bridge, slash commands, conflicts, failure 
         },
       });
 
+      pi.registerCommand("ui-bridged-editor-theme", {
+        description: "Exercise bridged editor text, paste, editor dialog, and theme APIs",
+        handler: async (_args, ctx) => {
+          const initialText = ctx.ui.getEditorText();
+          ctx.ui.pasteToEditor("WORLD");
+          const afterPaste = ctx.ui.getEditorText();
+          const edited = await ctx.ui.editor("Edit Snippet", afterPaste);
+          ctx.ui.setEditorText("final:" + (edited ?? ""));
+          const afterSet = ctx.ui.getEditorText();
+          const themes = ctx.ui.getAllThemes().map((t) => t.name);
+          const setOk = ctx.ui.setTheme("dark");
+          const activeTheme = ctx.ui.getTheme();
+          ctx.ui.notify(
+            JSON.stringify({
+              initialText,
+              afterPaste,
+              edited,
+              afterSet,
+              themesCount: themes.length,
+              setOk,
+              activeTheme,
+            }),
+            "info"
+          );
+        },
+      });
+
+      pi.registerShortcut("alt+k", {
+        description: "Extension shortcut smoke test",
+        handler: async (ctx) => {
+          ctx.ui.notify("shortcut:alt+k", "info");
+        },
+      });
+
       pi.registerCommand("ui-unsupported", {
         description: "Verify terminal-only UI methods fail explicitly",
         handler: async (_args, ctx) => {
           const errors = [];
           const checks = [
             () => ctx.ui.custom(() => {}),
-            () => ctx.ui.editor("t", "p"),
-            () => ctx.ui.pasteToEditor("abc"),
-            () => ctx.ui.setEditorText("abc"),
-            () => ctx.ui.getEditorText(),
             () => ctx.ui.addAutocompleteProvider({}),
             () => ctx.ui.setEditorComponent(() => {}),
             () => ctx.ui.getEditorComponent(),
@@ -214,7 +244,7 @@ test("Real aircode-host Extension UI bridge, slash commands, conflicts, failure 
               errors.push(String(e.message || e));
             }
           }
-          const themeRes = ctx.ui.setTheme("dark");
+          const themeRes = ctx.ui.setTheme("nonexistent-terminal-theme");
           ctx.ui.notify("unsupported=" + errors.length + ",theme=" + JSON.stringify(themeRes) + ",allErrors=" + errors.every((x) => /not supported/i.test(x)), "info");
         },
       });
@@ -304,11 +334,41 @@ test("Real aircode-host Extension UI bridge, slash commands, conflicts, failure 
     const timeoutNotify = await client.waitForEvent((e) => e.type === "extension_ui_request" && e.method === "notify");
     assert.equal(timeoutNotify.message, "timedOut=false,canceled=false");
 
+    // 2.5 Verify bridged editor & theme UI methods + shortcuts
+    client.events.length = 0;
+    await client.send({ type: "update_editor_state", text: "Hello  End", selectionStart: 6, selectionEnd: 6 });
+    await client.send({ type: "prompt", taskId: "task-ext-1", message: "/ui-bridged-editor-theme" });
+    const pasteEvent = await client.waitForEvent((e) => e.type === "extension_ui_request" && e.method === "pasteToEditor");
+    assert.equal(pasteEvent.resultText, "Hello WORLD End");
+    const editorDialog = await client.waitForEvent((e) => e.type === "extension_ui_request" && e.method === "editor");
+    assert.equal(editorDialog.prefill, "Hello WORLD End");
+    client.sendRaw({ type: "extension_ui_response", id: editorDialog.id, value: "Edited Text", cancelled: false });
+    const themeEvent = await client.waitForEvent((e) => e.type === "extension_ui_request" && e.method === "setTheme");
+    assert.equal(themeEvent.theme, "air-dark");
+    const editorNotify = await client.waitForEvent((e) => e.type === "extension_ui_request" && e.method === "notify");
+    const bridgedSummary = JSON.parse(editorNotify.message);
+    assert.equal(bridgedSummary.initialText, "Hello  End");
+    assert.equal(bridgedSummary.afterPaste, "Hello WORLD End");
+    assert.equal(bridgedSummary.afterSet, "final:Edited Text");
+    assert.equal(bridgedSummary.setOk.success, true);
+    assert.equal(bridgedSummary.activeTheme.name, "air-dark");
+    await client.waitForEvent((e) => e.type === "prompt_completed" && e.taskId === "task-ext-1");
+
+    // Trigger extension shortcut via IPC
+    client.events.length = 0;
+    const cmdsWithShortcuts = await client.send({ type: "get_extension_commands" });
+    assert.ok(cmdsWithShortcuts.shortcuts.some((s) => s.key === "alt+k"));
+    assert.ok(Array.isArray(cmdsWithShortcuts.builtinCommands) && cmdsWithShortcuts.builtinCommands.length === 24);
+    const shortcutRes = await client.send({ type: "trigger_shortcut", key: "alt+k" });
+    assert.equal(shortcutRes.handled, true);
+    const shortcutNotify = await client.waitForEvent((e) => e.type === "extension_ui_request" && e.method === "notify");
+    assert.equal(shortcutNotify.message, "shortcut:alt+k");
+
     // 3. Verify terminal-only UI methods fail explicitly rather than faking success
     client.events.length = 0;
     await client.send({ type: "prompt", taskId: "task-ext-1", message: "/ui-unsupported" });
     const unsupportedNotify = await client.waitForEvent((e) => e.type === "extension_ui_request" && e.method === "notify");
-    assert.match(unsupportedNotify.message, /unsupported=9/);
+    assert.match(unsupportedNotify.message, /unsupported=5/);
     assert.match(unsupportedNotify.message, /"success":false/);
     assert.match(unsupportedNotify.message, /allErrors=true/);
 

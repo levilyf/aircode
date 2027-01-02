@@ -1,4 +1,12 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.security.MessageDigest
+import java.time.Duration
+import java.util.zip.ZipInputStream
 
 plugins {
   alias(libs.plugins.android.application)
@@ -128,6 +136,7 @@ dependencies {
   // implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.browser)
   // implementation(libs.androidx.camera.camera2)
   // implementation(libs.androidx.camera.core)
   // implementation(libs.androidx.camera.lifecycle)
@@ -197,4 +206,157 @@ val syncPreviewDebugApk by tasks.registering(CopyPreviewApkTask::class) {
 
 tasks.matching { it.name == "assembleDebug" }.configureEach {
   finalizedBy(syncPreviewDebugApk)
+}
+
+abstract class EnsureNodeNativeLibsTask : DefaultTask() {
+  @get:Internal abstract val jniLibsDir: DirectoryProperty
+  @get:Internal abstract val nodeIncludeDir: DirectoryProperty
+  @get:Internal abstract val cacheArchiveFile: RegularFileProperty
+
+  @TaskAction
+  fun ensureNativeLibs() {
+    val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+    val jniRoot = jniLibsDir.get().asFile
+    val includeRoot = nodeIncludeDir.get().asFile
+    val hasAllLibs = abis.all { abi ->
+      val lib = File(jniRoot, "$abi/libnode.so")
+      lib.isFile && lib.length() > 0L
+    }
+    val versionHeader = File(includeRoot, "node_version.h")
+    val versionHeaderText = if (versionHeader.isFile) versionHeader.readText() else ""
+    val hasHeaders = versionHeader.isFile &&
+      versionHeader.length() > 0L &&
+      versionHeaderText.contains("NODE_MAJOR_VERSION 24") &&
+      versionHeaderText.contains("NODE_MINOR_VERSION 22") &&
+      versionHeaderText.contains("NODE_PATCH_VERSION 1")
+    if (hasAllLibs && hasHeaders) return
+
+    if (!hasHeaders && includeRoot.exists()) {
+      includeRoot.deleteRecursively()
+    }
+
+    val expectedSha256 = "d6fd9f610fe5d81fede8f0d400c5a62723247725a19831835f15abf4f0604250"
+    val archiveUrl = "https://github.com/fogtape/nodejs-mobile/releases/download/v24.22.1-0/nodejs-mobile-android-24.22.1-0.zip"
+    val archiveFile = cacheArchiveFile.get().asFile
+    archiveFile.parentFile?.mkdirs()
+
+    fun sha256Hex(file: File): String {
+      val digest = MessageDigest.getInstance("SHA-256")
+      file.inputStream().use { input ->
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+          val read = input.read(buf)
+          if (read <= 0) break
+          digest.update(buf, 0, read)
+        }
+      }
+      return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    if (!archiveFile.isFile || sha256Hex(archiveFile) != expectedSha256) {
+      val tmpDownload = File(archiveFile.parentFile, "${archiveFile.name}.part")
+      tmpDownload.delete()
+      logger.lifecycle("Downloading pinned Node.js 24.22.1-0 Android runtime...")
+      val client = HttpClient.newBuilder()
+        .followRedirects(HttpClient.Redirect.NORMAL)
+        .connectTimeout(Duration.ofSeconds(30))
+        .build()
+      val request = HttpRequest.newBuilder(URI.create(archiveUrl))
+        .timeout(Duration.ofMinutes(5))
+        .GET()
+        .build()
+      val response = client.send(request, HttpResponse.BodyHandlers.ofFile(tmpDownload.toPath()))
+      if (response.statusCode() !in 200..299) {
+        tmpDownload.delete()
+        error("Failed to download Node.js Android runtime (HTTP ${response.statusCode()}): $archiveUrl")
+      }
+      val actualSha256 = sha256Hex(tmpDownload)
+      if (actualSha256 != expectedSha256) {
+        tmpDownload.delete()
+        error("SHA-256 mismatch for nodejs-mobile-android-24.22.1-0.zip: expected $expectedSha256, got $actualSha256")
+      }
+      if (!tmpDownload.renameTo(archiveFile)) {
+        tmpDownload.copyTo(archiveFile, overwrite = true)
+        tmpDownload.delete()
+      }
+    }
+
+    val buffer = ByteArray(64 * 1024)
+    val extractedAbis = mutableSetOf<String>()
+    ZipInputStream(archiveFile.inputStream().buffered()).use { zis ->
+      var entry = zis.nextEntry
+      while (entry != null) {
+        if (!entry.isDirectory) {
+          val normalized = entry.name.replace('\\', '/')
+          val matchedAbi = abis.firstOrNull { abi ->
+            normalized == "$abi/libnode.so" || normalized.endsWith("/$abi/libnode.so")
+          }
+          if (matchedAbi != null) {
+            val outFile = File(jniRoot, "$matchedAbi/libnode.so")
+            if (!outFile.isFile || outFile.length() == 0L) {
+              outFile.parentFile?.mkdirs()
+              val tmpOut = File(outFile.parentFile, "libnode.so.part")
+              tmpOut.outputStream().use { fos ->
+                var len = zis.read(buffer)
+                while (len > 0) {
+                  fos.write(buffer, 0, len)
+                  len = zis.read(buffer)
+                }
+              }
+              if (!tmpOut.renameTo(outFile)) {
+                tmpOut.copyTo(outFile, overwrite = true)
+                tmpOut.delete()
+              }
+            }
+            extractedAbis += matchedAbi
+          } else if (!hasHeaders) {
+            val marker = "/include/node/"
+            val idx = normalized.indexOf(marker)
+            val relHeader = when {
+              idx >= 0 -> normalized.substring(idx + marker.length)
+              normalized.startsWith("include/node/") -> normalized.removePrefix("include/node/")
+              else -> null
+            }
+            if (!relHeader.isNullOrBlank() && !relHeader.contains("..")) {
+              val headerOut = File(includeRoot, relHeader)
+              headerOut.parentFile?.mkdirs()
+              headerOut.outputStream().use { fos ->
+                var len = zis.read(buffer)
+                while (len > 0) {
+                  fos.write(buffer, 0, len)
+                  len = zis.read(buffer)
+                }
+              }
+            }
+          }
+        }
+        zis.closeEntry()
+        entry = zis.nextEntry
+      }
+    }
+
+    val missing = abis.filterNot { abi -> File(jniRoot, "$abi/libnode.so").isFile }
+    if (missing.isNotEmpty()) {
+      error("Missing libnode.so for ABIs $missing after extracting $archiveFile (found $extractedAbis)")
+    }
+    val updatedVersionHeader = File(includeRoot, "node_version.h").let { if (it.isFile) it.readText() else "" }
+    if (!updatedVersionHeader.contains("NODE_MAJOR_VERSION 24") || !updatedVersionHeader.contains("NODE_MINOR_VERSION 22")) {
+      error("Bundled Node.js headers do not match Node 24.22.1 after extraction.")
+    }
+  }
+}
+
+val ensureNodeNativeLibs by tasks.registering(EnsureNodeNativeLibsTask::class) {
+  jniLibsDir.set(layout.projectDirectory.dir("src/main/jniLibs"))
+  nodeIncludeDir.set(layout.projectDirectory.dir("src/main/cpp/include/node"))
+  cacheArchiveFile.set(layout.buildDirectory.file("tmp/nodejs-mobile-android-24.22.1-0.zip"))
+}
+
+tasks.matching {
+  it.name == "preBuild" ||
+    it.name.startsWith("configureCMake") ||
+    it.name.startsWith("buildCMake") ||
+    (it.name.startsWith("merge") && it.name.contains("JniLib"))
+}.configureEach {
+  dependsOn(ensureNodeNativeLibs)
 }

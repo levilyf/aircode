@@ -91,14 +91,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.launchOAuthCustomTab
+import com.example.marketplace.MCP_OAUTH_REDIRECT_URI
 import com.example.marketplace.McpConnectionStatus
+import com.example.marketplace.McpJsonConfigParser
+import com.example.marketplace.McpOAuthClient
+import com.example.marketplace.McpOAuthMetadata
+import com.example.marketplace.McpOAuthNotRequiredException
 import com.example.marketplace.McpOAuthUiState
+import com.example.marketplace.McpOAuthUnsupportedException
 import com.example.marketplace.McpServerConfig
 import com.example.marketplace.McpTransport
 import com.example.marketplace.RemoteMcpListing
 import com.example.marketplace.RemoteSkillListing
 import com.example.marketplace.RemoteSkillPreview
+import com.example.marketplace.SkillDiffLineType
 import com.example.marketplace.SkillItemConfig
+import com.example.marketplace.SkillUpdatePreview
 import com.example.ui.components.AirButton
 import com.example.ui.components.AirButtonStyle
 import com.example.ui.components.AirDivider
@@ -200,8 +209,17 @@ internal fun McpServerDetailSheet(
     server: McpServerConfig?,
     isBusy: Boolean,
     oauthState: McpOAuthUiState = McpOAuthUiState.Idle,
-    onStartOAuth: (server: McpServerConfig, customClientId: String) -> Unit = { _, _ -> },
+    onStartOAuth: (
+        server: McpServerConfig,
+        customClientId: String,
+        customClientSecret: String,
+        preferDeviceFlow: Boolean,
+        useLoopbackRedirect: Boolean,
+        customScope: String
+    ) -> Unit = { _, _, _, _, _, _ -> },
+    onSubmitOAuthRedirect: (String) -> Unit = {},
     onClearOAuthState: () -> Unit = {},
+    onLogoutOAuth: (String) -> Unit = {},
     onDismiss: () -> Unit,
     onSaveAndTest: (
         url: String,
@@ -222,13 +240,24 @@ internal fun McpServerDetailSheet(
     var selectedTab by remember(server.id) { mutableIntStateOf(0) }
     var overflowOpen by remember(server.id) { mutableStateOf(false) }
     var showAdvancedHeader by remember(server.id) { mutableStateOf(false) }
-    var customClientId by remember(server.id) { mutableStateOf("") }
+    var customClientId by remember(server.id) {
+        mutableStateOf(server.oauthClientId ?: server.oauthSecret?.clientId.orEmpty())
+    }
+    var customClientSecret by remember(server.id) { mutableStateOf("") }
+    var customScope by remember(server.id) {
+        mutableStateOf(server.oauthScope ?: server.oauthSecret?.scope.orEmpty())
+    }
     var showCustomClientId by remember(server.id) { mutableStateOf(false) }
+    var oauthUrlError by remember(server.id) { mutableStateOf<String?>(null) }
+    var oauthPreflight by remember(server.id) { mutableStateOf<OAuthPreflightState>(OAuthPreflightState.Idle) }
+
+    val oauthProbeClient = remember(server.id) { McpOAuthClient() }
 
     val serverOAuthState = remember(oauthState, server.id) {
         when (oauthState) {
             is McpOAuthUiState.Discovering -> if (oauthState.targetKey == server.id) oauthState else McpOAuthUiState.Idle
             is McpOAuthUiState.AwaitingBrowser -> if (oauthState.targetKey == server.id) oauthState else McpOAuthUiState.Idle
+            is McpOAuthUiState.AwaitingDeviceCode -> if (oauthState.targetKey == server.id) oauthState else McpOAuthUiState.Idle
             is McpOAuthUiState.Exchanging -> if (oauthState.targetKey == server.id) oauthState else McpOAuthUiState.Idle
             is McpOAuthUiState.Error -> if (oauthState.targetKey == server.id) oauthState else McpOAuthUiState.Idle
             McpOAuthUiState.Idle -> McpOAuthUiState.Idle
@@ -243,6 +272,41 @@ internal fun McpServerDetailSheet(
 
     var transport by remember(server.id) { mutableStateOf(server.transport) }
     var url by remember(server.id) { mutableStateOf(server.url) }
+
+    LaunchedEffect(server.id, url, transport) {
+        if (transport != McpTransport.STDIO && url.startsWith("https://", ignoreCase = true)) {
+            oauthPreflight = OAuthPreflightState.Checking
+            val outcome = oauthProbeClient.discoverOAuth(url)
+            val resolved = outcome.fold(
+                onSuccess = { meta ->
+                    if (meta.supportsAutoRegistration) {
+                        OAuthPreflightState.AutoRegistrationReady(meta)
+                    } else {
+                        OAuthPreflightState.ManualClientIdRequired(meta)
+                    }
+                },
+                onFailure = { err ->
+                    when (err) {
+                        is McpOAuthNotRequiredException -> OAuthPreflightState.NoAuthRequired(err.endpointHost)
+                        is McpOAuthUnsupportedException -> OAuthPreflightState.Unsupported(
+                            reason = err.message ?: "This server does not advertise OAuth 2.1 metadata.",
+                            requiresCredentials = err.requiresCredentials
+                        )
+                        else -> OAuthPreflightState.Unsupported(
+                            reason = err.message ?: "This server does not advertise OAuth 2.1 metadata.",
+                            requiresCredentials = server.requiresAuth
+                        )
+                    }
+                }
+            )
+            oauthPreflight = resolved
+            if (resolved is OAuthPreflightState.ManualClientIdRequired && customClientId.isBlank()) {
+                showCustomClientId = true
+            }
+        } else {
+            oauthPreflight = OAuthPreflightState.Idle
+        }
+    }
     var command by remember(server.id) { mutableStateOf(server.command) }
     var argsText by remember(server.id) { mutableStateOf(server.args.joinToString(" ")) }
     var headerName by remember(server.id) {
@@ -259,12 +323,14 @@ internal fun McpServerDetailSheet(
 
     val statusLabel = when {
         isBusy || server.lastStatus == McpConnectionStatus.CONNECTING -> "Connecting"
+        server.needsReauth -> "Session expired"
         server.lastStatus == McpConnectionStatus.CONNECTED -> "Connected"
         server.lastStatus == McpConnectionStatus.ERROR -> "Failed"
         else -> "Not connected"
     }
     val statusColor = when {
         isBusy || server.lastStatus == McpConnectionStatus.CONNECTING -> colors.accentBlue
+        server.needsReauth -> colors.statusDanger
         server.lastStatus == McpConnectionStatus.CONNECTED -> colors.statusSuccess
         server.lastStatus == McpConnectionStatus.ERROR -> colors.statusDanger
         else -> colors.textSecondary
@@ -275,10 +341,11 @@ internal fun McpServerDetailSheet(
     val primaryPublisherUrl = remember(server.repoUrl, server.docsUrl) {
         listOf(server.repoUrl, server.docsUrl).firstOrNull { isSafeExternalLink(it) }
     }
-    val metadataItems = remember(server.transport, server.requiresAuth, server.version, server.lastLatencyMs) {
+    val metadataItems = remember(server.transport, server.requiresAuth, server.hasResources, server.version, server.lastLatencyMs) {
         buildList {
             add(server.transport.label)
             if (server.requiresAuth) add("Auth required")
+            if (server.hasResources) add("Resources")
             if (server.version.isNotBlank()) add("v${server.version}")
             server.lastLatencyMs?.let { add("${it}ms") }
         }
@@ -348,8 +415,19 @@ internal fun McpServerDetailSheet(
                 AirButton(
                     label = if (isBusy) "Connecting…" else if (transport == McpTransport.STDIO) "Save & Enable" else "Connect & Save",
                     onClick = {
-                        val headers = if (headerName.isNotBlank() && headerValue.isNotBlank()) {
-                            mapOf(headerName.trim() to headerValue.trim())
+                        val cleanName = headerName.trim()
+                        val cleanVal = headerValue.trim()
+                        val normalizedVal = if (
+                            cleanName.equals("Authorization", ignoreCase = true) &&
+                            cleanVal.isNotBlank() &&
+                            !cleanVal.contains(' ')
+                        ) {
+                            "Bearer $cleanVal"
+                        } else {
+                            cleanVal
+                        }
+                        val headers = if (cleanName.isNotBlank() && normalizedVal.isNotBlank()) {
+                            mapOf(cleanName to normalizedVal)
                         } else emptyMap()
                         val parsedArgs = argsText.split(Regex("\\s+")).map { it.trim() }.filter { it.isNotBlank() }
                         onSaveAndTest(url, transport, command, parsedArgs, headers, enabled)
@@ -410,6 +488,36 @@ internal fun McpServerDetailSheet(
             ) {
                 when (selectedTab) {
                     0 -> {
+                        if (server.needsReauth) {
+                            ProfileInlineNotice(
+                                icon = Icons.Outlined.WarningAmber,
+                                tint = colors.statusDanger,
+                                text = "OAuth session expired or was revoked. Please sign in again to reconnect."
+                            )
+                            AirButton(
+                                label = if (oauthBusy) "Signing in…" else "Sign in again",
+                                onClick = {
+                                    selectedTab = 2
+                                    onStartOAuth(
+                                        server,
+                                        customClientId,
+                                        customClientSecret,
+                                        false,
+                                        false,
+                                        customScope
+                                    )
+                                },
+                                enabled = !isBusy && !oauthBusy,
+                                modifier = Modifier.fillMaxWidth().testTag("mcp_sheet_reauth_button")
+                            )
+                        }
+                        server.legacySseWarning?.takeIf { it.isNotBlank() }?.let { warn ->
+                            ProfileInlineNotice(
+                                icon = Icons.Outlined.WarningAmber,
+                                tint = colors.statusWarning,
+                                text = warn
+                            )
+                        }
                         server.lastError?.takeIf { it.isNotBlank() }?.let { err ->
                             ProfileInlineNotice(
                                 icon = Icons.Outlined.WarningAmber,
@@ -562,14 +670,49 @@ internal fun McpServerDetailSheet(
                                 if (url.startsWith("https://", ignoreCase = true)) {
                                     McpOAuthActionBlock(
                                         oauthState = serverOAuthState,
+                                        preflight = oauthPreflight,
                                         customClientId = customClientId,
                                         onCustomClientIdChange = { customClientId = it },
+                                        customClientSecret = customClientSecret,
+                                        onCustomClientSecretChange = { customClientSecret = it },
+                                        customScope = customScope,
+                                        onCustomScopeChange = { customScope = it },
                                         showClientId = showCustomClientId,
                                         onToggleClientId = { showCustomClientId = !showCustomClientId },
-                                        onStartOAuth = { onStartOAuth(server, customClientId) },
-                                        onDismissError = onClearOAuthState,
-                                        enabled = !isBusy && !oauthBusy
+                                        onStartOAuth = {
+                                            if (serverOAuthState is McpOAuthUiState.AwaitingBrowser && serverOAuthState.authorizationUrl.isNotBlank()) {
+                                                launchOAuthCustomTab(context, serverOAuthState.authorizationUrl) { err ->
+                                                    oauthUrlError = err
+                                                }
+                                            } else {
+                                                oauthUrlError = null
+                                                onStartOAuth(
+                                                    server,
+                                                    customClientId,
+                                                    customClientSecret,
+                                                    false,
+                                                    false,
+                                                    customScope
+                                                )
+                                            }
+                                        },
+                                        onSubmitRedirectUrl = onSubmitOAuthRedirect,
+                                        onDismissError = {
+                                            oauthUrlError = null
+                                            onClearOAuthState()
+                                        },
+                                        enabled = !isBusy && !oauthBusy,
+                                        needsReauth = server.needsReauth,
+                                        hasActiveOAuthSession = server.hasOAuthTokens || server.oauthSecret != null,
+                                        onLogoutOAuth = { onLogoutOAuth(server.id) }
                                     )
+                                    oauthUrlError?.let { err ->
+                                        ProfileInlineNotice(
+                                            icon = Icons.Outlined.WarningAmber,
+                                            tint = colors.statusDanger,
+                                            text = err
+                                        )
+                                    }
                                 }
 
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -665,13 +808,31 @@ internal fun McpServerDetailSheet(
     }
 }
 
+private sealed interface OAuthPreflightState {
+    data object Idle : OAuthPreflightState
+    data object Checking : OAuthPreflightState
+    data class NoAuthRequired(val host: String) : OAuthPreflightState
+    data class AutoRegistrationReady(val metadata: McpOAuthMetadata) : OAuthPreflightState
+    data class ManualClientIdRequired(val metadata: McpOAuthMetadata) : OAuthPreflightState
+    data class Unsupported(val reason: String, val requiresCredentials: Boolean = true) : OAuthPreflightState
+}
+
 @Composable
 internal fun RemoteMcpPreviewSheet(
     listing: RemoteMcpListing?,
     isBusy: Boolean,
     errorMessage: String?,
     oauthState: McpOAuthUiState = McpOAuthUiState.Idle,
-    onStartOAuth: (listing: RemoteMcpListing, customClientId: String, trusted: Boolean) -> Unit = { _, _, _ -> },
+    onStartOAuth: (
+        listing: RemoteMcpListing,
+        customClientId: String,
+        customClientSecret: String,
+        trusted: Boolean,
+        preferDeviceFlow: Boolean,
+        useLoopbackRedirect: Boolean,
+        customScope: String
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    onSubmitOAuthRedirect: (String) -> Unit = {},
     onClearOAuthState: () -> Unit = {},
     onDismiss: () -> Unit,
     onInstall: (listing: RemoteMcpListing, headerName: String, headerValue: String, trusted: Boolean) -> Unit
@@ -682,20 +843,77 @@ internal fun RemoteMcpPreviewSheet(
     val uriHandler = LocalUriHandler.current
 
     var showInstallSheet by remember(listing.id) { mutableStateOf(false) }
-    var useOAuth by remember(listing.id) { mutableStateOf(listing.requiresAuth && listing.endpoint.startsWith("https://", ignoreCase = true)) }
+    var useOAuth by remember(listing.id) { mutableStateOf(false) }
+    var userTouchedAuthMode by remember(listing.id) { mutableStateOf(false) }
+    var oauthUrlError by remember(listing.id) { mutableStateOf<String?>(null) }
+    var oauthPreflight by remember(listing.id) { mutableStateOf<OAuthPreflightState>(OAuthPreflightState.Idle) }
     var headerName by remember(listing.id) { mutableStateOf(listing.authHeaderName.ifBlank { "Authorization" }) }
     var headerValue by remember(listing.id) { mutableStateOf("") }
     var customClientId by remember(listing.id) { mutableStateOf("") }
+    var customClientSecret by remember(listing.id) { mutableStateOf("") }
+    var customScope by remember(listing.id) { mutableStateOf("") }
+    var pastedRedirectUrl by remember(listing.id) { mutableStateOf("") }
+    var showCustomClientSecret by remember(listing.id) { mutableStateOf(false) }
     var showCustomClientId by remember(listing.id) { mutableStateOf(false) }
     var showSecret by remember(listing.id) { mutableStateOf(false) }
     var showAdvancedHeader by remember(listing.id) { mutableStateOf(false) }
     var trusted by remember(listing.id) { mutableStateOf(false) }
     var overflowOpen by remember(listing.id) { mutableStateOf(false) }
 
+    var showOptionalCredentialForOpenServer by remember(listing.id) { mutableStateOf(false) }
+
+    val oauthProbeClient = remember(listing.id) { McpOAuthClient() }
+    LaunchedEffect(listing.id) {
+        if (listing.endpoint.startsWith("https://", ignoreCase = true)) {
+            oauthPreflight = OAuthPreflightState.Checking
+            val outcome = oauthProbeClient.discoverOAuth(listing.endpoint)
+            val resolved = outcome.fold(
+                onSuccess = { meta ->
+                    if (meta.supportsAutoRegistration) {
+                        OAuthPreflightState.AutoRegistrationReady(meta)
+                    } else {
+                        OAuthPreflightState.ManualClientIdRequired(meta)
+                    }
+                },
+                onFailure = { err ->
+                    when (err) {
+                        is McpOAuthNotRequiredException -> OAuthPreflightState.NoAuthRequired(err.endpointHost)
+                        is McpOAuthUnsupportedException -> OAuthPreflightState.Unsupported(
+                            reason = err.message ?: "This server does not advertise OAuth 2.1 metadata.",
+                            requiresCredentials = err.requiresCredentials
+                        )
+                        else -> OAuthPreflightState.Unsupported(
+                            reason = err.message ?: "This server does not advertise OAuth 2.1 metadata.",
+                            requiresCredentials = listing.requiresAuth
+                        )
+                    }
+                }
+            )
+            oauthPreflight = resolved
+            if (!userTouchedAuthMode) {
+                when (resolved) {
+                    is OAuthPreflightState.AutoRegistrationReady -> useOAuth = true
+                    is OAuthPreflightState.ManualClientIdRequired -> {
+                        useOAuth = false
+                        showCustomClientId = true
+                    }
+                    is OAuthPreflightState.NoAuthRequired,
+                    is OAuthPreflightState.Unsupported -> {
+                        useOAuth = false
+                    }
+                    else -> Unit
+                }
+            } else if (resolved is OAuthPreflightState.ManualClientIdRequired) {
+                showCustomClientId = true
+            }
+        }
+    }
+
     val listingOAuthState = remember(oauthState, listing.id) {
         when (oauthState) {
             is McpOAuthUiState.Discovering -> if (oauthState.targetKey == listing.id) oauthState else McpOAuthUiState.Idle
             is McpOAuthUiState.AwaitingBrowser -> if (oauthState.targetKey == listing.id) oauthState else McpOAuthUiState.Idle
+            is McpOAuthUiState.AwaitingDeviceCode -> if (oauthState.targetKey == listing.id) oauthState else McpOAuthUiState.Idle
             is McpOAuthUiState.Exchanging -> if (oauthState.targetKey == listing.id) oauthState else McpOAuthUiState.Idle
             is McpOAuthUiState.Error -> if (oauthState.targetKey == listing.id) oauthState else McpOAuthUiState.Idle
             McpOAuthUiState.Idle -> McpOAuthUiState.Idle
@@ -714,6 +932,13 @@ internal fun RemoteMcpPreviewSheet(
             if (listingOAuthState is McpOAuthUiState.Error && listingOAuthState.needsClientId) {
                 showCustomClientId = true
             }
+            if (listingOAuthState is McpOAuthUiState.Error && listingOAuthState.noAuthRequired) {
+                val host = listing.endpoint.substringAfter("://", "").substringBefore('/').substringBefore(':')
+                    .ifBlank { listing.name }
+                oauthPreflight = OAuthPreflightState.NoAuthRequired(host)
+                useOAuth = false
+                onClearOAuthState()
+            }
         }
     }
 
@@ -723,14 +948,40 @@ internal fun RemoteMcpPreviewSheet(
     val primaryPublisherUrl = remember(listing.repoUrl, listing.docsUrl) {
         listOf(listing.repoUrl, listing.docsUrl).firstOrNull { isSafeExternalLink(it) }
     }
-    val metadataItems = remember(listing.transport, listing.requiresAuth, listing.version) {
+    val preflightMeta = when (val pre = oauthPreflight) {
+        is OAuthPreflightState.AutoRegistrationReady -> pre.metadata
+        is OAuthPreflightState.ManualClientIdRequired -> pre.metadata
+        else -> null
+    }
+    val observedRequiresAuth = when (val pre = oauthPreflight) {
+        is OAuthPreflightState.AutoRegistrationReady,
+        is OAuthPreflightState.ManualClientIdRequired -> true
+        is OAuthPreflightState.NoAuthRequired -> false
+        is OAuthPreflightState.Unsupported -> pre.requiresCredentials || listing.requiresAuth
+        else -> listing.requiresAuth
+    }
+    val metadataItems = remember(listing.transport, observedRequiresAuth, oauthPreflight, listing.version) {
         buildList {
             add(listing.transport.label)
-            add(if (listing.requiresAuth) "Auth required" else "No auth")
+            add(
+                when (oauthPreflight) {
+                    is OAuthPreflightState.AutoRegistrationReady,
+                    is OAuthPreflightState.ManualClientIdRequired -> "OAuth 2.1"
+                    is OAuthPreflightState.NoAuthRequired -> "No auth"
+                    else -> if (observedRequiresAuth) "Auth required" else "No auth"
+                }
+            )
             if (listing.version.isNotBlank()) add("v${listing.version}")
         }
     }
-    val missingRequiredCred = listing.requiresAuth && headerValue.isBlank()
+    val missingRequiredCred = observedRequiresAuth && headerValue.isBlank()
+    val needsManualClientId = oauthPreflight is OAuthPreflightState.ManualClientIdRequired ||
+        (listingOAuthState is McpOAuthUiState.Error && listingOAuthState.needsClientId)
+    val oauthBlockedMissingClientId = needsManualClientId && customClientId.isBlank()
+    val oauthBlockedNoAuth = oauthPreflight is OAuthPreflightState.NoAuthRequired ||
+        (listingOAuthState is McpOAuthUiState.Error && listingOAuthState.noAuthRequired)
+    val oauthBlockedUnsupported = oauthPreflight is OAuthPreflightState.Unsupported ||
+        (listingOAuthState is McpOAuthUiState.Error && !listingOAuthState.needsClientId && !listingOAuthState.noAuthRequired)
 
     MarketplaceProfileDialog(
         visible = true,
@@ -767,29 +1018,92 @@ internal fun RemoteMcpPreviewSheet(
                 onDismiss = { if (!anyBusy) showInstallSheet = false },
                 bottomBar = {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val isAwaitingUserAction = listingOAuthState is McpOAuthUiState.AwaitingBrowser ||
+                            listingOAuthState is McpOAuthUiState.AwaitingDeviceCode
                         AirButton(
-                            "Cancel",
-                            onClick = { if (!anyBusy) showInstallSheet = false },
+                            label = if (isAwaitingUserAction) "Cancel Sign-In" else "Cancel",
+                            onClick = {
+                                if (isAwaitingUserAction) {
+                                    onClearOAuthState()
+                                } else if (!anyBusy) {
+                                    showInstallSheet = false
+                                }
+                            },
                             style = AirButtonStyle.QUIET,
                             modifier = Modifier.weight(1f)
                         )
-                        if (useOAuth) {
+                        if (useOAuth && !oauthBlockedNoAuth) {
+                            val switchToToken = oauthBlockedUnsupported
                             val oauthLabel = when (listingOAuthState) {
                                 is McpOAuthUiState.Discovering -> "Checking…"
                                 is McpOAuthUiState.Exchanging -> "Connecting…"
+                                is McpOAuthUiState.AwaitingDeviceCode -> "Copy Code & Open"
                                 is McpOAuthUiState.AwaitingBrowser -> "Reopen Browser"
-                                else -> "Sign in with OAuth"
+                                else -> when {
+                                    switchToToken -> if (observedRequiresAuth) "Use Token" else "Connect Directly"
+                                    oauthBlockedMissingClientId -> "Enter Client ID"
+                                    else -> "Sign in with OAuth"
+                                }
                             }
                             AirButton(
                                 label = oauthLabel,
-                                onClick = { onStartOAuth(listing, customClientId, trusted) },
-                                enabled = !anyBusy && trusted,
+                                onClick = {
+                                    when (listingOAuthState) {
+                                        is McpOAuthUiState.AwaitingDeviceCode -> {
+                                            copyTextToClipboard(context, "Device Code", listingOAuthState.userCode)
+                                            val targetUri = listingOAuthState.verificationUriComplete ?: listingOAuthState.verificationUri
+                                            launchOAuthCustomTab(context, targetUri) { err -> oauthUrlError = err }
+                                        }
+                                        is McpOAuthUiState.AwaitingBrowser -> {
+                                            if (listingOAuthState.authorizationUrl.isNotBlank()) {
+                                                launchOAuthCustomTab(context, listingOAuthState.authorizationUrl) { err -> oauthUrlError = err }
+                                            }
+                                        }
+                                        else -> {
+                                            if (switchToToken) {
+                                                userTouchedAuthMode = true
+                                                useOAuth = false
+                                                oauthUrlError = null
+                                                onClearOAuthState()
+                                            } else {
+                                                oauthUrlError = null
+                                                onStartOAuth(
+                                                    listing,
+                                                    customClientId,
+                                                    customClientSecret,
+                                                    trusted,
+                                                    false,
+                                                    false,
+                                                    customScope
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !anyBusy && (
+                                    listingOAuthState is McpOAuthUiState.AwaitingDeviceCode ||
+                                        listingOAuthState is McpOAuthUiState.AwaitingBrowser ||
+                                        switchToToken ||
+                                        (trusted && !oauthBlockedMissingClientId)
+                                    ),
                                 modifier = Modifier.weight(1.4f).testTag("mcp_preview_oauth_button")
                             )
                         } else {
                             AirButton(
                                 label = if (isBusy) "Connecting…" else if (missingRequiredCred) "Enter Token" else "Connect & Add",
-                                onClick = { onInstall(listing, headerName, headerValue, trusted) },
+                                onClick = {
+                                    val trimmedCred = headerValue.trim()
+                                    val effectiveHeaderValue = if (
+                                        headerName.trim().equals("Authorization", ignoreCase = true) &&
+                                        trimmedCred.isNotBlank() &&
+                                        !trimmedCred.contains(' ')
+                                    ) {
+                                        "Bearer $trimmedCred"
+                                    } else {
+                                        trimmedCred
+                                    }
+                                    onInstall(listing, headerName, effectiveHeaderValue, trusted)
+                                },
                                 enabled = !isBusy && trusted && !missingRequiredCred,
                                 modifier = Modifier.weight(1.4f).testTag("mcp_preview_confirm_install")
                             )
@@ -798,53 +1112,233 @@ internal fun RemoteMcpPreviewSheet(
                 }
             ) {
                 if (listing.endpoint.startsWith("https://", ignoreCase = true)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuietSheetChip(
-                            label = "OAuth",
-                            selected = useOAuth,
-                            onClick = {
-                                useOAuth = true
-                                onClearOAuthState()
-                            }
-                        )
-                        QuietSheetChip(
-                            label = "Token",
-                            selected = !useOAuth,
-                            onClick = {
-                                useOAuth = false
-                                onClearOAuthState()
-                            }
-                        )
+                    when (oauthPreflight) {
+                        is OAuthPreflightState.NoAuthRequired -> Unit
+                        is OAuthPreflightState.Checking -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AirLoadingIndicator(color = colors.accentBlue, size = 14.dp, strokeWidth = 2.dp)
+                            AirText(
+                                "Checking server authentication…",
+                                style = AirCodeType.secondary,
+                                color = colors.textSecondary
+                            )
+                        }
+                        else -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            QuietSheetChip(
+                                label = "OAuth",
+                                selected = useOAuth,
+                                onClick = {
+                                    userTouchedAuthMode = true
+                                    useOAuth = true
+                                    onClearOAuthState()
+                                }
+                            )
+                            QuietSheetChip(
+                                label = "Token",
+                                selected = !useOAuth,
+                                onClick = {
+                                    userTouchedAuthMode = true
+                                    useOAuth = false
+                                    onClearOAuthState()
+                                }
+                            )
+                        }
                     }
                 }
 
                 if (useOAuth) {
-                    AirText(
-                        "Authorize in your browser using OAuth 2.1 + PKCE. The access token is saved encrypted in Android Keystore.",
-                        style = AirCodeType.secondary,
-                        color = colors.textSecondary
-                    )
+                    val copyableRedirectUri = when (listingOAuthState) {
+                        is McpOAuthUiState.AwaitingBrowser -> listingOAuthState.redirectUri
+                        else -> MCP_OAUTH_REDIRECT_URI
+                    }
+
+                    when (val preflight = oauthPreflight) {
+                        is OAuthPreflightState.ManualClientIdRequired -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val meta = preflight.metadata
+                                val desc = buildString {
+                                    append("${meta.authorizationHost} disables automatic registration.")
+                                    when {
+                                        meta.supportsCimd ->
+                                            append(" Enter a Client ID or https:// Client ID Metadata Document URL (callback: $MCP_OAUTH_REDIRECT_URI), or paste a Bearer token.")
+                                        else ->
+                                            append(" Register $MCP_OAUTH_REDIRECT_URI on your OAuth App, or paste a Bearer token.")
+                                    }
+                                }
+                                ProfileInlineNotice(
+                                    icon = Icons.Outlined.Lock,
+                                    tint = colors.accentBlue,
+                                    text = desc
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AirButton(
+                                        label = "Copy Redirect URI",
+                                        onClick = { copyTextToClipboard(context, "OAuth Redirect URI", copyableRedirectUri) },
+                                        style = AirButtonStyle.QUIET,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    AirButton(
+                                        label = "Use Token instead",
+                                        onClick = {
+                                            userTouchedAuthMode = true
+                                            useOAuth = false
+                                            onClearOAuthState()
+                                        },
+                                        style = AirButtonStyle.QUIET,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                        is OAuthPreflightState.Unsupported -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ProfileInlineNotice(
+                                    icon = Icons.Outlined.WarningAmber,
+                                    tint = colors.statusWarning,
+                                    text = preflight.reason
+                                )
+                                AirButton(
+                                    label = "Use Token instead",
+                                    onClick = {
+                                        userTouchedAuthMode = true
+                                        useOAuth = false
+                                        onClearOAuthState()
+                                    },
+                                    style = AirButtonStyle.QUIET
+                                )
+                            }
+                        }
+                        else -> {
+                            AirText(
+                                "Authorize via Android Custom Tab using OAuth 2.1 + PKCE ($copyableRedirectUri). Access and refresh tokens are saved encrypted in Android Keystore.",
+                                style = AirCodeType.secondary,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+                    oauthUrlError?.let { err ->
+                        ProfileInlineNotice(
+                            icon = Icons.Outlined.WarningAmber,
+                            tint = colors.statusDanger,
+                            text = err
+                        )
+                    }
+
                     when (val state = listingOAuthState) {
                         is McpOAuthUiState.Discovering -> ProfileInlineNotice(
                             icon = Icons.Outlined.Lock,
                             tint = colors.accentBlue,
                             text = "Checking server OAuth metadata…"
                         )
-                        is McpOAuthUiState.AwaitingBrowser -> ProfileInlineNotice(
-                            icon = Icons.Outlined.Lock,
-                            tint = colors.accentBlue,
-                            text = "Waiting for sign-in on ${state.authorizationHost}…"
-                        )
+                        is McpOAuthUiState.AwaitingDeviceCode -> AirSurface(inset = true, modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AirText(
+                                    "Enter this verification code on ${state.authorizationHost}:",
+                                    style = AirCodeType.secondary,
+                                    color = colors.textSecondary
+                                )
+                                BasicText(
+                                    text = state.userCode,
+                                    style = TextStyle(
+                                        fontFamily = CodeFontFamily,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.accentBlue,
+                                        letterSpacing = 2.sp
+                                    )
+                                )
+                                AirText(
+                                    state.verificationUri,
+                                    style = AirCodeType.secondary,
+                                    color = colors.textSecondary
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AirButton(
+                                        label = "Copy & Open",
+                                        onClick = {
+                                            copyTextToClipboard(context, "Device Code", state.userCode)
+                                            runCatching { uriHandler.openUri(state.verificationUriComplete ?: state.verificationUri) }
+                                        },
+                                        style = AirButtonStyle.QUIET,
+                                        modifier = Modifier.weight(1f).testTag("oauth_copy_device_code_button")
+                                    )
+                                    AirButton(
+                                        label = "Cancel",
+                                        onClick = onClearOAuthState,
+                                        style = AirButtonStyle.QUIET,
+                                        modifier = Modifier.weight(0.8f)
+                                    )
+                                }
+                            }
+                        }
+                        is McpOAuthUiState.AwaitingBrowser -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ProfileInlineNotice(
+                                icon = Icons.Outlined.Lock,
+                                tint = colors.accentBlue,
+                                text = "Waiting for sign-in on ${state.authorizationHost} (listening on ${state.redirectUri})."
+                            )
+                            MarketplaceField(
+                                label = "If the browser didn't redirect back, paste the callback URL",
+                                value = pastedRedirectUrl,
+                                onValueChange = { pastedRedirectUrl = it },
+                                placeholder = "${state.redirectUri}?code=...&state=...",
+                                monospace = true
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AirButton(
+                                    label = "Complete Sign-In",
+                                    onClick = {
+                                        onSubmitOAuthRedirect(pastedRedirectUrl)
+                                        pastedRedirectUrl = ""
+                                    },
+                                    enabled = pastedRedirectUrl.isNotBlank(),
+                                    style = AirButtonStyle.QUIET,
+                                    modifier = Modifier.weight(1f).testTag("oauth_paste_redirect_submit")
+                                )
+                                AirButton(
+                                    label = "Cancel",
+                                    onClick = onClearOAuthState,
+                                    style = AirButtonStyle.QUIET
+                                )
+                            }
+                        }
                         is McpOAuthUiState.Exchanging -> ProfileInlineNotice(
                             icon = Icons.Outlined.Lock,
                             tint = colors.accentBlue,
                             text = "Completing OAuth sign-in and connecting…"
                         )
-                        is McpOAuthUiState.Error -> ProfileInlineNotice(
-                            icon = Icons.Outlined.WarningAmber,
-                            tint = colors.statusDanger,
-                            text = state.message
-                        )
+                        is McpOAuthUiState.Error -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ProfileInlineNotice(
+                                icon = Icons.Outlined.WarningAmber,
+                                tint = colors.statusDanger,
+                                text = state.message
+                            )
+                            if (state.needsClientId && oauthPreflight !is OAuthPreflightState.ManualClientIdRequired) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AirButton(
+                                        label = "Copy Redirect URI",
+                                        onClick = { copyTextToClipboard(context, "OAuth Redirect URI", copyableRedirectUri) },
+                                        style = AirButtonStyle.QUIET,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    AirButton(
+                                        label = "Use Token instead",
+                                        onClick = {
+                                            userTouchedAuthMode = true
+                                            useOAuth = false
+                                            onClearOAuthState()
+                                        },
+                                        style = AirButtonStyle.QUIET,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
                         McpOAuthUiState.Idle -> Unit
                     }
 
@@ -856,9 +1350,15 @@ internal fun RemoteMcpPreviewSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AirText(
-                            if (customClientId.isNotBlank()) "Client ID: $customClientId" else "Custom Client ID (optional)",
-                            style = AirCodeType.secondary,
-                            color = colors.textSecondary,
+                            when {
+                                customClientId.isNotBlank() -> "Client ID: $customClientId"
+                                needsManualClientId -> "OAuth App Client ID (required for OAuth)"
+                                else -> "Custom Client ID & Scope (optional)"
+                            },
+                            style = AirCodeType.secondary.copy(
+                                fontWeight = if (needsManualClientId) FontWeight.Medium else FontWeight.Normal
+                            ),
+                            color = if (needsManualClientId) colors.textPrimary else colors.textSecondary,
                             modifier = Modifier.weight(1f)
                         )
                         Image(
@@ -870,16 +1370,118 @@ internal fun RemoteMcpPreviewSheet(
                             colorFilter = ColorFilter.tint(colors.textSecondary)
                         )
                     }
-                    AnimatedVisibility(visible = showCustomClientId) {
-                        MarketplaceField(
-                            label = "OAuth Client ID",
-                            value = customClientId,
-                            onValueChange = { customClientId = it },
-                            placeholder = "Only needed if server disables auto-registration",
-                            monospace = true
+                    AnimatedVisibility(visible = showCustomClientId || needsManualClientId) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MarketplaceField(
+                                label = if (needsManualClientId) "OAuth Client ID (required)" else "OAuth Client ID",
+                                value = customClientId,
+                                onValueChange = { customClientId = it },
+                                placeholder = if (preflightMeta?.supportsCimd == true) {
+                                    "Client ID or https://... client metadata URL"
+                                } else if (needsManualClientId) {
+                                    "Paste your OAuth App Client ID"
+                                } else {
+                                    "Only needed if server disables auto-registration"
+                                },
+                                monospace = true
+                            )
+                            MarketplaceField(
+                                label = "OAuth Scopes (optional)",
+                                value = customScope,
+                                onValueChange = { customScope = it },
+                                placeholder = "Space-separated scopes (blank = server default)",
+                                monospace = true
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AirText(
+                                    "OAuth Client Secret (optional — not needed for PKCE/Device public clients)",
+                                    style = AirCodeType.secondary.copy(fontWeight = FontWeight.Medium),
+                                    color = colors.textSecondary
+                                )
+                                SecretHeaderInput(
+                                    value = customClientSecret,
+                                    onValueChange = { customClientSecret = it },
+                                    placeholder = "Optional client_secret",
+                                    showSecret = showCustomClientSecret,
+                                    onToggleShow = { showCustomClientSecret = !showCustomClientSecret },
+                                    onPaste = {
+                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        val clip = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                        if (clip.isNotBlank()) customClientSecret = clip
+                                    }
+                                )
+                            }
+                        }
+                    }
+                } else if (oauthPreflight is OAuthPreflightState.NoAuthRequired) {
+                    val host = (oauthPreflight as OAuthPreflightState.NoAuthRequired).host
+                    ProfileInlineNotice(
+                        icon = Icons.Outlined.Check,
+                        tint = colors.statusSuccess,
+                        text = "No authentication required — $host accepts direct connections."
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) {
+                                showOptionalCredentialForOpenServer = !showOptionalCredentialForOpenServer
+                            },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AirText(
+                            "Optional API key / custom header",
+                            style = AirCodeType.secondary,
+                            color = colors.textSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Image(
+                            painter = rememberVectorPainter(
+                                if (showOptionalCredentialForOpenServer) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            colorFilter = ColorFilter.tint(colors.textSecondary)
                         )
                     }
+                    AnimatedVisibility(visible = showOptionalCredentialForOpenServer) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SecretHeaderInput(
+                                value = headerValue,
+                                onValueChange = { headerValue = it },
+                                placeholder = listing.authHint,
+                                showSecret = showSecret,
+                                onToggleShow = { showSecret = !showSecret },
+                                onPaste = {
+                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    val clip = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                    if (clip.isNotBlank()) headerValue = clip
+                                }
+                            )
+                            MarketplaceField(
+                                label = "Header Name",
+                                value = headerName,
+                                onValueChange = { headerName = it },
+                                placeholder = listing.authHeaderName.ifBlank { "Authorization" },
+                                monospace = true
+                            )
+                        }
+                    }
                 } else {
+                    if (oauthPreflight is OAuthPreflightState.ManualClientIdRequired) {
+                        val host = (oauthPreflight as OAuthPreflightState.ManualClientIdRequired).metadata.authorizationHost
+                        ProfileInlineNotice(
+                            icon = Icons.Outlined.Lock,
+                            tint = colors.accentBlue,
+                            text = "$host doesn't offer automatic OAuth app registration. Paste a Personal Access Token / Bearer token below (Bearer prefix is added automatically), or switch to OAuth if you have a Client ID."
+                        )
+                    } else if (oauthPreflight is OAuthPreflightState.Unsupported && observedRequiresAuth) {
+                        ProfileInlineNotice(
+                            icon = Icons.Outlined.Lock,
+                            tint = colors.textSecondary,
+                            text = "This endpoint uses API key or Bearer token authentication."
+                        )
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Image(
@@ -889,7 +1491,7 @@ internal fun RemoteMcpPreviewSheet(
                                 colorFilter = ColorFilter.tint(colors.textSecondary)
                             )
                             AirText(
-                                if (listing.requiresAuth) "${listing.authHeaderName.ifBlank { "Authorization" }} token (required, Keystore-encrypted)"
+                                if (observedRequiresAuth) "${listing.authHeaderName.ifBlank { "Authorization" }} token (required, Keystore-encrypted)"
                                 else "API token or credential (optional, Keystore-encrypted)",
                                 style = AirCodeType.secondary.copy(fontWeight = FontWeight.Medium),
                                 color = colors.textSecondary
@@ -1000,11 +1602,15 @@ internal fun RemoteMcpPreviewSheet(
                     }
                 }
 
-                if (listing.requiresAuth) {
+                if (observedRequiresAuth) {
                     ProfileInlineNotice(
                         icon = Icons.Outlined.Lock,
                         tint = colors.statusWarning,
-                        text = "Requires a ${listing.authHeaderName.ifBlank { "Authorization" }} credential. Stored encrypted in Android Keystore."
+                        text = if (preflightMeta != null) {
+                            "Requires authentication (OAuth 2.1 or ${listing.authHeaderName.ifBlank { "Authorization" }} token). Stored encrypted in Android Keystore."
+                        } else {
+                            "Requires a ${listing.authHeaderName.ifBlank { "Authorization" }} credential. Stored encrypted in Android Keystore."
+                        }
                     )
                 }
 
@@ -1601,22 +2207,77 @@ private fun TrustConfirmationBanner(
 @Composable
 private fun McpOAuthActionBlock(
     oauthState: McpOAuthUiState,
+    preflight: OAuthPreflightState = OAuthPreflightState.Idle,
     customClientId: String,
     onCustomClientIdChange: (String) -> Unit,
+    customClientSecret: String = "",
+    onCustomClientSecretChange: (String) -> Unit = {},
+    customScope: String = "",
+    onCustomScopeChange: (String) -> Unit = {},
     showClientId: Boolean,
     onToggleClientId: () -> Unit,
     onStartOAuth: () -> Unit,
+    onSubmitRedirectUrl: (String) -> Unit = {},
     onDismissError: () -> Unit,
-    enabled: Boolean
+    enabled: Boolean,
+    needsReauth: Boolean = false,
+    hasActiveOAuthSession: Boolean = false,
+    onLogoutOAuth: () -> Unit = {}
 ) {
     val colors = LocalAirCodeColors.current
+    val context = LocalContext.current
+    var showSecret by remember { mutableStateOf(false) }
+    var pastedRedirect by remember { mutableStateOf("") }
+
+    val preflightMeta = when (preflight) {
+        is OAuthPreflightState.AutoRegistrationReady -> preflight.metadata
+        is OAuthPreflightState.ManualClientIdRequired -> preflight.metadata
+        else -> null
+    }
+    val needsClientId = preflight is OAuthPreflightState.ManualClientIdRequired ||
+        (oauthState is McpOAuthUiState.Error && oauthState.needsClientId)
+    val blockedMissingClientId = needsClientId && customClientId.isBlank()
     val buttonLabel = when (oauthState) {
         is McpOAuthUiState.Discovering -> "Checking OAuth…"
         is McpOAuthUiState.Exchanging -> "Connecting…"
+        is McpOAuthUiState.AwaitingDeviceCode -> "Copy Code & Open"
         is McpOAuthUiState.AwaitingBrowser -> "Reopen Browser"
-        else -> "Sign in with OAuth"
+        else -> when {
+            blockedMissingClientId -> "Enter Client ID"
+            needsReauth -> "Sign in again"
+            else -> "Sign in with OAuth"
+        }
     }
+    val activeRedirectHint = when (oauthState) {
+        is McpOAuthUiState.AwaitingBrowser -> oauthState.redirectUri
+        else -> MCP_OAUTH_REDIRECT_URI
+    }
+
+    if (preflight is OAuthPreflightState.NoAuthRequired && !needsReauth && !hasActiveOAuthSession && oauthState is McpOAuthUiState.Idle) {
+        ProfileInlineNotice(
+            icon = Icons.Outlined.Check,
+            tint = colors.statusSuccess,
+            text = "No authentication required — ${preflight.host} accepts direct connections."
+        )
+        return
+    }
+    if (preflight is OAuthPreflightState.Unsupported && !needsReauth && !hasActiveOAuthSession && oauthState is McpOAuthUiState.Idle) {
+        ProfileInlineNotice(
+            icon = Icons.Outlined.Lock,
+            tint = colors.textSecondary,
+            text = "This endpoint uses Bearer token or custom header auth rather than OAuth 2.1."
+        )
+        return
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (needsReauth && oauthState is McpOAuthUiState.Idle) {
+            ProfileInlineNotice(
+                icon = Icons.Outlined.WarningAmber,
+                tint = colors.statusDanger,
+                text = "OAuth session expired. Please sign in again to refresh credentials."
+            )
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1628,29 +2289,102 @@ private fun McpOAuthActionBlock(
                 colorFilter = ColorFilter.tint(colors.accentBlue)
             )
             AirText(
-                "OAuth 2.1 + PKCE",
+                "OAuth 2.1 + PKCE ($MCP_OAUTH_REDIRECT_URI)",
                 style = AirCodeType.secondary.copy(fontWeight = FontWeight.Medium),
                 color = colors.textPrimary
             )
         }
         AirButton(
             label = buttonLabel,
-            onClick = onStartOAuth,
-            enabled = enabled,
+            onClick = {
+                if (oauthState is McpOAuthUiState.AwaitingDeviceCode) {
+                    copyTextToClipboard(context, "Device Code", oauthState.userCode)
+                    launchOAuthCustomTab(context, oauthState.verificationUriComplete ?: oauthState.verificationUri) {}
+                } else {
+                    onStartOAuth()
+                }
+            },
+            enabled = (oauthState is McpOAuthUiState.AwaitingDeviceCode ||
+                oauthState is McpOAuthUiState.AwaitingBrowser ||
+                (enabled && !blockedMissingClientId)),
             style = AirButtonStyle.PRIMARY,
             modifier = Modifier.fillMaxWidth().testTag("mcp_sheet_oauth_button")
         )
+        if (hasActiveOAuthSession && oauthState is McpOAuthUiState.Idle) {
+            AirButton(
+                label = "Sign out & disconnect OAuth",
+                onClick = onLogoutOAuth,
+                enabled = enabled,
+                style = AirButtonStyle.QUIET,
+                modifier = Modifier.fillMaxWidth().testTag("mcp_sheet_oauth_logout")
+            )
+        }
         when (oauthState) {
             is McpOAuthUiState.Discovering -> ProfileInlineNotice(
                 icon = Icons.Outlined.Lock,
                 tint = colors.accentBlue,
                 text = "Checking server OAuth metadata…"
             )
-            is McpOAuthUiState.AwaitingBrowser -> ProfileInlineNotice(
-                icon = Icons.Outlined.Lock,
-                tint = colors.accentBlue,
-                text = "Waiting for sign-in on ${oauthState.authorizationHost}…"
-            )
+            is McpOAuthUiState.AwaitingDeviceCode -> AirSurface(inset = true, modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AirText(
+                        "Enter this code on ${oauthState.authorizationHost}:",
+                        style = AirCodeType.secondary,
+                        color = colors.textSecondary
+                    )
+                    BasicText(
+                        text = oauthState.userCode,
+                        style = TextStyle(
+                            fontFamily = CodeFontFamily,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.accentBlue,
+                            letterSpacing = 2.sp
+                        )
+                    )
+                    AirText(
+                        oauthState.verificationUri,
+                        style = AirCodeType.secondary,
+                        color = colors.textSecondary
+                    )
+                    AirButton(
+                        label = "Cancel",
+                        onClick = onDismissError,
+                        style = AirButtonStyle.QUIET
+                    )
+                }
+            }
+            is McpOAuthUiState.AwaitingBrowser -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProfileInlineNotice(
+                    icon = Icons.Outlined.Lock,
+                    tint = colors.accentBlue,
+                    text = "Waiting for sign-in on ${oauthState.authorizationHost} (${oauthState.redirectUri})…"
+                )
+                MarketplaceField(
+                    label = "Manual Redirect URL fallback",
+                    value = pastedRedirect,
+                    onValueChange = { pastedRedirect = it },
+                    placeholder = "${oauthState.redirectUri}?code=...&state=...",
+                    monospace = true
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AirButton(
+                        label = "Complete Sign-In",
+                        onClick = {
+                            onSubmitRedirectUrl(pastedRedirect)
+                            pastedRedirect = ""
+                        },
+                        enabled = pastedRedirect.isNotBlank(),
+                        style = AirButtonStyle.QUIET,
+                        modifier = Modifier.weight(1f)
+                    )
+                    AirButton(
+                        label = "Cancel",
+                        onClick = onDismissError,
+                        style = AirButtonStyle.QUIET
+                    )
+                }
+            }
             is McpOAuthUiState.Exchanging -> ProfileInlineNotice(
                 icon = Icons.Outlined.Lock,
                 tint = colors.accentBlue,
@@ -1662,11 +2396,20 @@ private fun McpOAuthActionBlock(
                     tint = colors.statusDanger,
                     text = oauthState.message
                 )
-                AirButton(
-                    label = "Dismiss",
-                    onClick = onDismissError,
-                    style = AirButtonStyle.QUIET
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (oauthState.needsClientId) {
+                        AirButton(
+                            label = "Copy Redirect URI",
+                            onClick = { copyTextToClipboard(context, "OAuth Redirect URI", activeRedirectHint) },
+                            style = AirButtonStyle.QUIET
+                        )
+                    }
+                    AirButton(
+                        label = "Dismiss",
+                        onClick = onDismissError,
+                        style = AirButtonStyle.QUIET
+                    )
+                }
             }
             McpOAuthUiState.Idle -> Unit
         }
@@ -1678,9 +2421,13 @@ private fun McpOAuthActionBlock(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AirText(
-                if (customClientId.isNotBlank()) "Client ID: $customClientId" else "Custom Client ID (optional)",
+                when {
+                    customClientId.isNotBlank() -> "Client ID: $customClientId"
+                    needsClientId -> "OAuth App Client ID (required)"
+                    else -> "Custom Client ID & Scope (optional)"
+                },
                 style = AirCodeType.secondary,
-                color = colors.textSecondary,
+                color = if (needsClientId) colors.textPrimary else colors.textSecondary,
                 modifier = Modifier.weight(1f)
             )
             Image(
@@ -1692,14 +2439,48 @@ private fun McpOAuthActionBlock(
                 colorFilter = ColorFilter.tint(colors.textSecondary)
             )
         }
-        AnimatedVisibility(visible = showClientId) {
-            MarketplaceField(
-                label = "OAuth Client ID",
-                value = customClientId,
-                onValueChange = onCustomClientIdChange,
-                placeholder = "Only needed if server disables auto-registration",
-                monospace = true
-            )
+        AnimatedVisibility(visible = showClientId || needsClientId) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MarketplaceField(
+                    label = if (needsClientId) "OAuth Client ID (required)" else "OAuth Client ID",
+                    value = customClientId,
+                    onValueChange = onCustomClientIdChange,
+                    placeholder = if (preflightMeta?.supportsCimd == true) {
+                        "Client ID or https://... client metadata URL"
+                    } else if (needsClientId) {
+                        "Paste your OAuth App Client ID"
+                    } else {
+                        "Only needed if server disables auto-registration"
+                    },
+                    monospace = true
+                )
+                MarketplaceField(
+                    label = "OAuth Scopes (optional)",
+                    value = customScope,
+                    onValueChange = onCustomScopeChange,
+                    placeholder = "Space-separated scopes (blank = server default)",
+                    monospace = true
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AirText(
+                        "OAuth Client Secret (optional)",
+                        style = AirCodeType.secondary.copy(fontWeight = FontWeight.Medium),
+                        color = colors.textSecondary
+                    )
+                    SecretHeaderInput(
+                        value = customClientSecret,
+                        onValueChange = onCustomClientSecretChange,
+                        placeholder = "Optional client_secret",
+                        showSecret = showSecret,
+                        onToggleShow = { showSecret = !showSecret },
+                        onPaste = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            val clip = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            if (clip.isNotBlank()) onCustomClientSecretChange(clip)
+                        }
+                    )
+                }
+            }
         }
     }
 }
@@ -1776,7 +2557,9 @@ internal fun AddCustomMarketplaceSheet(
         command: String,
         argsText: String,
         authHeaderName: String,
-        authHeaderValue: String
+        authHeaderValue: String,
+        extraHeaders: Map<String, String>,
+        extraEnv: Map<String, String>
     ) -> Unit,
     onImportSkillUrl: (String) -> Unit,
     onCreateSkill: (name: String, summary: String, body: String) -> Unit
@@ -1793,6 +2576,11 @@ internal fun AddCustomMarketplaceSheet(
         var mcpArgs by remember(visible) { mutableStateOf("") }
         var mcpHeaderName by remember(visible) { mutableStateOf("Authorization") }
         var mcpHeaderVal by remember(visible) { mutableStateOf("") }
+        var mcpExtraHeaders by remember(visible) { mutableStateOf<Map<String, String>>(emptyMap()) }
+        var mcpExtraEnv by remember(visible) { mutableStateOf<Map<String, String>>(emptyMap()) }
+        var showMcpJsonImport by remember(visible) { mutableStateOf(false) }
+        var mcpJsonSnippet by remember(visible) { mutableStateOf("") }
+        var mcpJsonError by remember(visible) { mutableStateOf<String?>(null) }
         var showCustomSecret by remember(visible) { mutableStateOf(false) }
 
         var skillUrl by remember(visible) { mutableStateOf("") }
@@ -1825,6 +2613,79 @@ internal fun AddCustomMarketplaceSheet(
         ) {
             when (mode) {
                 CustomCreateMode.MCP -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) { showMcpJsonImport = !showMcpJsonImport }
+                            .testTag("custom_mcp_import_json_toggle"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AirText(
+                            "Paste Pi / mcp.json snippet (optional)",
+                            style = AirCodeType.secondary.copy(fontWeight = FontWeight.Medium),
+                            color = colors.accentBlue,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Image(
+                            painter = rememberVectorPainter(
+                                if (showMcpJsonImport) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            colorFilter = ColorFilter.tint(colors.accentBlue)
+                        )
+                    }
+                    AnimatedVisibility(visible = showMcpJsonImport) {
+                        AirSurface(inset = true, modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MarketplaceField(
+                                    label = "mcp.json / mcpServers JSON",
+                                    value = mcpJsonSnippet,
+                                    onValueChange = {
+                                        mcpJsonSnippet = it
+                                        mcpJsonError = null
+                                    },
+                                    placeholder = """{"mcpServers":{"github":{"url":"https://api.githubcopilot.com/mcp/"}}}""",
+                                    monospace = true,
+                                    singleLine = false,
+                                    minHeightDp = 96
+                                )
+                                mcpJsonError?.let { err ->
+                                    AirText(err, style = AirCodeType.secondary, color = colors.statusDanger)
+                                }
+                                AirButton(
+                                    label = "Fill from mcp.json",
+                                    onClick = {
+                                        McpJsonConfigParser.parse(mcpJsonSnippet).onSuccess { entry ->
+                                            mcpName = entry.name
+                                            mcpTransport = entry.transport
+                                            mcpUrl = entry.url
+                                            mcpCommand = entry.command
+                                            mcpArgs = entry.args.joinToString(" ")
+                                            val firstHeader = entry.headers.entries.firstOrNull()
+                                            if (firstHeader != null) {
+                                                mcpHeaderName = firstHeader.key
+                                                mcpHeaderVal = firstHeader.value
+                                                mcpExtraHeaders = entry.headers.filterKeys { it != firstHeader.key }
+                                            } else {
+                                                mcpExtraHeaders = emptyMap()
+                                            }
+                                            mcpExtraEnv = entry.env
+                                            mcpJsonError = null
+                                            showMcpJsonImport = false
+                                        }.onFailure { err ->
+                                            mcpJsonError = err.message ?: "Invalid mcp.json snippet."
+                                        }
+                                    },
+                                    enabled = mcpJsonSnippet.isNotBlank(),
+                                    style = AirButtonStyle.QUIET,
+                                    modifier = Modifier.testTag("custom_mcp_parse_json_button")
+                                )
+                            }
+                        }
+                    }
+
                     MarketplaceField("Server Name", mcpName, { mcpName = it }, "e.g. Internal Docs MCP")
                     MarketplaceField("Description (optional)", mcpSummary, { mcpSummary = it }, "What tools does this server expose?")
                     Row(
@@ -1842,6 +2703,13 @@ internal fun AddCustomMarketplaceSheet(
                     if (mcpTransport == McpTransport.STDIO) {
                         MarketplaceField("Command", mcpCommand, { mcpCommand = it }, "node", monospace = true)
                         MarketplaceField("Arguments", mcpArgs, { mcpArgs = it }, "/path/to/server.js", monospace = true)
+                        if (mcpExtraEnv.isNotEmpty()) {
+                            AirText(
+                                "${mcpExtraEnv.size} env variable(s) from mcp.json will be saved encrypted in Keystore.",
+                                style = AirCodeType.secondary,
+                                color = colors.textSecondary
+                            )
+                        }
                     } else {
                         MarketplaceField("MCP Endpoint URL", mcpUrl, { mcpUrl = it }, "https://your-server.example.com/mcp", monospace = true)
                         MarketplaceField("Auth Header Name (optional)", mcpHeaderName, { mcpHeaderName = it }, "Authorization", monospace = true)
@@ -1859,6 +2727,13 @@ internal fun AddCustomMarketplaceSheet(
                                     val clip = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
                                     if (clip.isNotBlank()) mcpHeaderVal = clip
                                 }
+                            )
+                        }
+                        if (mcpExtraHeaders.isNotEmpty()) {
+                            AirText(
+                                "+${mcpExtraHeaders.size} additional header(s) from mcp.json will be saved encrypted in Keystore.",
+                                style = AirCodeType.secondary,
+                                color = colors.textSecondary
                             )
                         }
                     }
@@ -1901,7 +2776,18 @@ internal fun AddCustomMarketplaceSheet(
                 CustomCreateMode.MCP -> AirButton(
                     label = "Add & Connect",
                     onClick = {
-                        onAddCustomMcp(mcpName, mcpSummary, mcpTransport, mcpUrl, mcpCommand, mcpArgs, mcpHeaderName, mcpHeaderVal)
+                        onAddCustomMcp(
+                            mcpName,
+                            mcpSummary,
+                            mcpTransport,
+                            mcpUrl,
+                            mcpCommand,
+                            mcpArgs,
+                            mcpHeaderName,
+                            mcpHeaderVal,
+                            mcpExtraHeaders,
+                            mcpExtraEnv
+                        )
                     },
                     enabled = mcpName.isNotBlank() && (if (mcpTransport == McpTransport.STDIO) mcpCommand.isNotBlank() else mcpUrl.isNotBlank()),
                     modifier = Modifier.weight(1.3f).testTag("custom_mcp_submit")
@@ -1929,7 +2815,8 @@ internal fun AddCustomMarketplaceSheet(
 private fun QuietSheetChip(
     label: String,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = LocalAirCodeColors.current
     val reducedMotion = rememberReducedMotion()
@@ -1940,7 +2827,7 @@ private fun QuietSheetChip(
         label = "sheet-chip-bg"
     )
     Box(
-        modifier = Modifier
+        modifier = modifier
             .airPressScale(interaction, pressedScale = 0.96f)
             .heightIn(min = 48.dp)
             .clip(CircleShape)
@@ -2004,6 +2891,147 @@ internal fun MarketplaceField(
                 cursorBrush = SolidColor(colors.accentBlue),
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+    }
+}
+
+@Composable
+internal fun SkillUpdateReviewDialog(
+    preview: SkillUpdatePreview?,
+    onApprove: () -> Unit,
+    onDecline: () -> Unit
+) {
+    if (preview == null) return
+    val colors = LocalAirCodeColors.current
+    BackHandler(onBack = onDecline)
+
+    Dialog(
+        onDismissRequest = onDecline,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.42f))
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 580.dp)
+                    .fillMaxHeight(0.86f)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(colors.raisedSurface)
+                    .border(1.dp, colors.hairlineBorder, RoundedCornerShape(24.dp))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AirText(
+                    "Review Skill Update",
+                    style = AirCodeType.title,
+                    color = colors.textPrimary
+                )
+                val versionLine = when {
+                    preview.oldVersion.isNotBlank() && preview.newVersion.isNotBlank() && preview.oldVersion != preview.newVersion ->
+                        "${preview.skillName} (v${preview.oldVersion} -> v${preview.newVersion})"
+                    preview.newVersion.isNotBlank() ->
+                        "${preview.skillName} (v${preview.newVersion})"
+                    else -> preview.skillName
+                }
+                AirText(
+                    versionLine,
+                    style = AirCodeType.rowTitle.copy(fontWeight = FontWeight.Medium),
+                    color = colors.textPrimary
+                )
+                ProfileInlineNotice(
+                    icon = Icons.Outlined.WarningAmber,
+                    tint = colors.statusWarning,
+                    text = "Approve changes before replacing this skill. If you decline or dismiss, the existing version is kept and the skill will remain disabled."
+                )
+
+                if (preview.oldSummary != preview.newSummary && preview.newSummary.isNotBlank()) {
+                    AirSurface(inset = true, modifier = Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AirText("Summary changed", style = AirCodeType.secondary.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary)
+                            if (preview.oldSummary.isNotBlank()) {
+                                AirText("- ${preview.oldSummary}", style = AirCodeType.secondary, color = colors.statusDanger)
+                            }
+                            AirText("+ ${preview.newSummary}", style = AirCodeType.secondary, color = colors.statusSuccess)
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.insetSurface)
+                        .border(1.dp, colors.hairlineBorder, RoundedCornerShape(14.dp))
+                        .verticalScroll(rememberScrollState())
+                        .horizontalScroll(rememberScrollState())
+                        .padding(10.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        preview.diffLines.forEach { line ->
+                            val (prefix, textColor, bgColor) = when (line.type) {
+                                SkillDiffLineType.ADDED -> Triple(
+                                    "+ ",
+                                    colors.statusSuccess,
+                                    colors.statusSuccess.copy(alpha = 0.12f)
+                                )
+                                SkillDiffLineType.REMOVED -> Triple(
+                                    "- ",
+                                    colors.statusDanger,
+                                    colors.statusDanger.copy(alpha = 0.12f)
+                                )
+                                SkillDiffLineType.CONTEXT -> Triple(
+                                    "  ",
+                                    colors.textSecondary,
+                                    Color.Transparent
+                                )
+                            }
+                            BasicText(
+                                text = prefix + line.text,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(bgColor)
+                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                                style = TextStyle(
+                                    fontFamily = CodeFontFamily,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                    color = textColor
+                                )
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AirButton(
+                        label = "Keep Disabled",
+                        onClick = onDecline,
+                        style = AirButtonStyle.QUIET,
+                        modifier = Modifier.weight(1f).testTag("skill_update_decline_button")
+                    )
+                    AirButton(
+                        label = "Approve Update",
+                        onClick = onApprove,
+                        style = AirButtonStyle.PRIMARY,
+                        modifier = Modifier.weight(1.2f).testTag("skill_update_approve_button")
+                    )
+                }
+            }
         }
     }
 }

@@ -3,8 +3,10 @@ package com.example.marketplace
 import kotlinx.serialization.Serializable
 
 enum class MarketplaceTab(val routeValue: String, val label: String) {
-    MCP("mcp", "MCP Servers"),
-    SKILLS("skills", "Skills")
+    DISCOVER("discover", "Discover"),
+    MCP("mcp", "MCP"),
+    SKILLS("skills", "Skills"),
+    INSTALLED("installed", "Installed")
 }
 
 enum class MarketplaceCategory(val label: String) {
@@ -40,6 +42,18 @@ data class McpToolInfo(
 )
 
 @Serializable
+data class McpOAuthSecretState(
+    val refreshToken: String? = null,
+    val expiresAtEpochMs: Long? = null,
+    val tokenEndpoint: String = "",
+    val clientId: String = "",
+    val clientSecret: String? = null,
+    val resourceUrl: String = "",
+    val scope: String? = null,
+    val tokenEndpointAuthMethods: List<String> = emptyList()
+)
+
+@Serializable
 data class McpServerConfig(
     val id: String,
     val slug: String,
@@ -70,17 +84,27 @@ data class McpServerConfig(
     val lastStatus: McpConnectionStatus = McpConnectionStatus.DISCONNECTED,
     val lastError: String? = null,
     val lastLatencyMs: Long? = null,
-    val lastSyncedAt: Long? = null
+    val lastSyncedAt: Long? = null,
+    val needsReauth: Boolean = false,
+    val oauthClientId: String? = null,
+    val oauthScope: String? = null,
+    val oauthAuthServerMetadataUrl: String? = null,
+    val hasOAuthTokens: Boolean = false,
+    val hasResources: Boolean = false,
+    val legacySseWarning: String? = null,
+    @kotlinx.serialization.Transient
+    val oauthSecret: McpOAuthSecretState? = null
 ) {
     fun hasRequiredAuth(): Boolean {
         if (!requiresAuth) return true
-        return headers.values.any { it.isNotBlank() } || env.values.any { it.isNotBlank() }
+        return hasOAuthTokens || headers.values.any { it.isNotBlank() } || env.values.any { it.isNotBlank() }
     }
 
     fun hasAnyConfiguredSecrets(): Boolean =
-        headers.values.any { it.isNotBlank() } || env.values.any { it.isNotBlank() }
+        headers.values.any { it.isNotBlank() } || env.values.any { it.isNotBlank() } || !oauthSecret?.clientSecret.isNullOrBlank()
 
-    fun redactedForPersistence(): McpServerConfig = copy(headers = emptyMap(), env = emptyMap())
+    fun redactedForPersistence(): McpServerConfig =
+        copy(headers = emptyMap(), env = emptyMap(), oauthSecret = null)
 }
 
 @Serializable
@@ -105,6 +129,32 @@ data class SkillItemConfig(
     val enabled: Boolean = false,
     val isBuiltInCatalog: Boolean = true,
     val updatedAt: Long = System.currentTimeMillis()
+)
+
+enum class SkillDiffLineType {
+    CONTEXT,
+    ADDED,
+    REMOVED
+}
+
+data class SkillDiffLine(
+    val type: SkillDiffLineType,
+    val text: String
+)
+
+data class SkillUpdatePreview(
+    val skillId: String,
+    val skillName: String,
+    val skillSlug: String,
+    val oldVersion: String,
+    val newVersion: String,
+    val oldSummary: String,
+    val newSummary: String,
+    val oldMarkdown: String,
+    val newMarkdown: String,
+    val newLicense: String,
+    val diffLines: List<SkillDiffLine>,
+    val hasChanges: Boolean
 )
 
 @Serializable

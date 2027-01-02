@@ -56,7 +56,8 @@ class AirCodeApplication : Application() {
             keystoreVault = keystoreVault,
             agentRuntime = agentRuntime,
             diffEngine = gitDiffEngine,
-            mcpSecretsProvider = { marketplaceRepository.getRuntimeSecretsSnapshot() }
+            mcpSecretsProvider = { marketplaceRepository.getFreshRuntimeSecretsSnapshot() },
+            mcpOAuthStatesProvider = { marketplaceRepository.getPiOAuthStatesSnapshot() }
         )
     }
 }

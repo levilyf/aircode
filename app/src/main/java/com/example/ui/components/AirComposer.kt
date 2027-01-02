@@ -91,8 +91,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
@@ -164,6 +166,108 @@ fun AirComposer(
     queueFollowUpMode: Boolean = false,
     onToggleQueueFollowUpMode: (Boolean) -> Unit = {}
 ) {
+    var internalValue by remember { mutableStateOf(TextFieldValue(value)) }
+    val syncedValue = if (internalValue.text == value) {
+        internalValue
+    } else {
+        TextFieldValue(text = value, selection = TextRange(value.length))
+    }
+    AirComposer(
+        value = syncedValue,
+        onValueChange = { updated ->
+            internalValue = updated
+            if (updated.text != value) {
+                onValueChange(updated.text)
+            }
+        },
+        modelLabel = modelLabel,
+        mode = mode,
+        onModeChange = onModeChange,
+        onApprovePlan = onApprovePlan,
+        onModelClick = onModelClick,
+        onAction = onAction,
+        onSend = onSend,
+        onStop = onStop,
+        modifier = modifier,
+        placeholder = placeholder,
+        running = running,
+        statusText = statusText,
+        attachmentLabels = attachmentLabels,
+        onRemoveAttachment = onRemoveAttachment,
+        suggestions = suggestions,
+        onSuggestionClick = onSuggestionClick,
+        queuedMessages = queuedMessages,
+        onEditQueued = onEditQueued,
+        onDeleteQueued = onDeleteQueued,
+        projectLabel = projectLabel,
+        onProjectClick = onProjectClick,
+        projectOptions = projectOptions,
+        projectNoneLabel = projectNoneLabel,
+        selectedProjectId = selectedProjectId,
+        onSelectProject = onSelectProject,
+        onCreateProject = onCreateProject,
+        onCloneProject = onCloneProject,
+        modelOptions = modelOptions,
+        selectedProviderId = selectedProviderId,
+        selectedModelId = selectedModelId,
+        onSelectModel = onSelectModel,
+        onOpenModelSettings = onOpenModelSettings,
+        autoFocus = autoFocus,
+        modelNeedsSetup = modelNeedsSetup,
+        supportsThinking = supportsThinking,
+        thinkingLevel = thinkingLevel,
+        availableThinkingLevels = availableThinkingLevels,
+        onSelectThinkingLevel = onSelectThinkingLevel,
+        queueFollowUpMode = queueFollowUpMode,
+        onToggleQueueFollowUpMode = onToggleQueueFollowUpMode
+    )
+}
+
+@Composable
+fun AirComposer(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    modelLabel: String,
+    mode: ComposerMode,
+    onModeChange: (ComposerMode) -> Unit,
+    onApprovePlan: () -> Unit = {},
+    onModelClick: () -> Unit,
+    onAction: (AirComposerAction) -> Unit,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "Ask anything…",
+    running: Boolean = false,
+    statusText: String = "Working",
+    attachmentLabels: List<String> = emptyList(),
+    onRemoveAttachment: (Int) -> Unit = {},
+    suggestions: List<AirComposerSuggestion> = emptyList(),
+    onSuggestionClick: (AirComposerSuggestion) -> Unit = {},
+    queuedMessages: List<AirComposerQueueItem> = emptyList(),
+    onEditQueued: (AirComposerQueueItem) -> Unit = {},
+    onDeleteQueued: (AirComposerQueueItem) -> Unit = {},
+    projectLabel: String = "No project",
+    onProjectClick: (() -> Unit)? = null,
+    projectOptions: List<AirComposerProjectOption> = emptyList(),
+    projectNoneLabel: String = "No project",
+    selectedProjectId: String? = null,
+    onSelectProject: (String?) -> Unit = {},
+    onCreateProject: () -> Unit = {},
+    onCloneProject: () -> Unit = {},
+    modelOptions: List<AirComposerModelOption> = emptyList(),
+    selectedProviderId: String = "",
+    selectedModelId: String = "",
+    onSelectModel: (String, String) -> Unit = { _, _ -> },
+    onOpenModelSettings: () -> Unit = onModelClick,
+    autoFocus: Boolean = false,
+    modelNeedsSetup: Boolean = false,
+    supportsThinking: Boolean = false,
+    thinkingLevel: String = "off",
+    availableThinkingLevels: List<String> = emptyList(),
+    onSelectThinkingLevel: (String) -> Unit = {},
+    queueFollowUpMode: Boolean = false,
+    onToggleQueueFollowUpMode: (Boolean) -> Unit = {}
+) {
     val colors = LocalAirCodeColors.current
     val haptic = LocalHapticFeedback.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -177,7 +281,7 @@ fun AirComposer(
     var isFocused by remember { mutableStateOf(false) }
     var modelQuery by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
-    val canSend = value.isNotBlank() || attachmentLabels.isNotEmpty()
+    val canSend = value.text.isNotBlank() || attachmentLabels.isNotEmpty()
     val sizeSpec = if (reducedMotion) {
         snap<IntSize>()
     } else {
@@ -622,7 +726,7 @@ fun AirComposer(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
-                            if (value.isEmpty()) {
+                            if (value.text.isEmpty()) {
                                 BasicText(
                                     placeholder,
                                     style = AirCodeType.body.copy(color = colors.textSecondary),

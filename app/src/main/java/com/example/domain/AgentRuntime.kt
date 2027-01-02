@@ -31,6 +31,47 @@ interface AgentRuntime {
     suspend fun syncCredentials(credentials: Map<String, ProviderCredential>)
     suspend fun syncSingleCredential(credential: ProviderCredential)
     suspend fun syncMcpSecrets(secretsByServerId: Map<String, McpServerSecrets>) {}
+    suspend fun syncMcpOAuthStates(states: JsonObject): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("MCP OAuth state sync is not supported by this runtime"))
+    suspend fun getMcpStatus(): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("MCP status is not supported by this runtime"))
+    suspend fun mcpDiscoverServer(server: JsonObject, secrets: JsonObject? = null): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("MCP discovery is not supported by this runtime"))
+    suspend fun mcpReconnectServer(
+        serverId: String? = null,
+        server: JsonObject? = null,
+        secrets: JsonObject? = null
+    ): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("MCP reconnect is not supported by this runtime"))
+    suspend fun mcpOAuthPreflight(
+        serverId: String?,
+        serverName: String?,
+        serverUrl: String,
+        clientId: String? = null,
+        scope: String? = null,
+        authServerMetadataUrl: String? = null
+    ): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("MCP OAuth preflight is not supported by this runtime"))
+    suspend fun mcpOAuthStart(
+        serverId: String?,
+        serverName: String?,
+        serverUrl: String,
+        clientId: String? = null,
+        clientSecret: String? = null,
+        scope: String? = null,
+        authServerMetadataUrl: String? = null
+    ): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("MCP OAuth sign-in is not supported by this runtime"))
+    suspend fun mcpOAuthComplete(payload: JsonObject): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("MCP OAuth completion is not supported by this runtime"))
+    suspend fun mcpOAuthLogout(
+        serverId: String?,
+        serverName: String?,
+        serverUrl: String?,
+        clientId: String? = null,
+        clientSecret: String? = null
+    ): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("MCP OAuth logout is not supported by this runtime"))
     suspend fun reloadAgentResources(): Result<Unit> = Result.success(Unit)
     suspend fun setApprovalPolicy(policy: ApprovalPolicy)
     suspend fun setPlanMode(enabled: Boolean)
@@ -111,6 +152,19 @@ interface AgentRuntime {
     suspend fun getThinkingLevels(): Result<JsonObject> =
         Result.failure(UnsupportedOperationException("Thinking-level information is not available from this runtime"))
     suspend fun abortRun(): Result<Unit>
+    suspend fun stopRuntime(): Result<Unit> = Result.success(Unit)
+    suspend fun getDiagnostics(): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Diagnostics are not available from this runtime"))
+    suspend fun getPiSettings(): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Pi settings are not available from this runtime"))
+    suspend fun updatePiSettings(patch: JsonObject): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Pi settings updates are not supported by this runtime"))
+    suspend fun setExtensionEnabled(path: String, enabled: Boolean): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Extension toggling is not supported by this runtime"))
+    suspend fun syncEditorState(text: String, selectionStart: Int, selectionEnd: Int): Result<Unit> =
+        Result.success(Unit)
+    suspend fun triggerShortcut(key: String): Result<JsonObject> =
+        Result.failure(UnsupportedOperationException("Extension shortcuts are not supported by this runtime"))
     suspend fun respondToExtensionUi(requestId: String, response: JsonObject): Result<Unit> =
         Result.failure(UnsupportedOperationException("Extension UI responses are not supported by this runtime"))
     suspend fun respondToApproval(requestId: String, approved: Boolean)

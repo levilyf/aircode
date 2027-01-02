@@ -14,25 +14,36 @@ import com.example.data.security.ApprovalPolicy
 import com.example.data.security.ComposerMode
 import com.example.data.security.ProviderCredential
 import com.example.data.security.ThemeMode
+import com.example.marketplace.MCP_OAUTH_REDIRECT_URI
 import com.example.marketplace.MarketplaceCategory
 import com.example.marketplace.McpOAuthClient
 import com.example.marketplace.McpOAuthClientIdRequiredException
 import com.example.marketplace.McpOAuthUiState
 import com.example.marketplace.McpServerConfig
 import com.example.marketplace.McpTransport
-import com.example.marketplace.PendingMcpOAuthSession
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import com.example.marketplace.RemoteMcpListing
 import com.example.marketplace.RemoteSkillPreview
 import com.example.marketplace.SkillItemConfig
+import com.example.marketplace.SkillUpdatePreview
+import kotlinx.coroutines.Job
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.provider.OpenableColumns
 import android.util.Base64
 import com.example.runtime.AgentApprovalRequest
 import com.example.runtime.AgentImageInput
+import com.example.runtime.AgentMessageUsage
 import com.example.runtime.AgentModelInfo
 import com.example.runtime.AgentRuntimeStatus
+import com.example.runtime.EditorBridgeUpdate
 import com.example.runtime.ExtensionUiPrompt
 import com.example.runtime.ExtensionWorkspaceUiState
+import com.example.runtime.PiCompactionSettings
+import com.example.runtime.PiExtensionShortcut
+import com.example.runtime.PiRuntimeDiagnostics
 import com.example.runtime.PiSlashCommand
 import com.example.runtime.SessionTreeNode
 import com.example.runtime.ThinkingState
@@ -43,6 +54,7 @@ import com.example.workspace.TerminalState
 import com.example.workspace.WorkspaceDiffReport
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -95,9 +107,29 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     val mcpServers: StateFlow<List<McpServerConfig>> = marketplaceRepo.mcpServers
     val skills: StateFlow<List<SkillItemConfig>> = marketplaceRepo.skills
     val marketplaceBusyIds: StateFlow<Set<String>> = marketplaceRepo.busyIds
+    val marketplaceSecretsError: StateFlow<String?> = marketplaceRepo.secretsDecryptionError
+    val credentialsDecryptionError: StateFlow<String?> = vault.decryptionError
 
-    private val mcpOAuthClient = McpOAuthClient()
-    private var pendingOAuthSession: PendingMcpOAuthSession? = null
+    private val _pendingSkillUpdate = MutableStateFlow<SkillUpdatePreview?>(null)
+    val pendingSkillUpdate: StateFlow<SkillUpdatePreview?> = _pendingSkillUpdate.asStateFlow()
+
+    private data class PendingPiOAuthSession(
+        val targetKey: String,
+        val serverId: String?,
+        val serverName: String,
+        val serverUrl: String,
+        val clientId: String?,
+        val clientSecret: String?,
+        val scope: String?,
+        val authServerMetadataUrl: String?,
+        val expectedState: String,
+        val expectedScope: String?,
+        val expectedRedirectUrl: String,
+        val listing: RemoteMcpListing?
+    )
+
+    private var pendingOAuthSession: PendingPiOAuthSession? = null
+    private var activeOAuthJob: Job? = null
     private val _mcpOAuthState = MutableStateFlow<McpOAuthUiState>(McpOAuthUiState.Idle)
     val mcpOAuthState: StateFlow<McpOAuthUiState> = _mcpOAuthState.asStateFlow()
 
@@ -155,8 +187,21 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     val extensionUiState: StateFlow<ExtensionWorkspaceUiState> = coordinator.extensionUiState
     val thinkingState: StateFlow<ThinkingState> = coordinator.thinkingState
     val runtimeCommands: StateFlow<List<PiSlashCommand>> = coordinator.runtimeCommands
+    val runtimeShortcuts: StateFlow<List<PiExtensionShortcut>> = coordinator.runtimeShortcuts
+    val editorBridgeUpdates: SharedFlow<EditorBridgeUpdate> = coordinator.editorBridgeUpdates
+    val taskUsageTotals: StateFlow<Map<String, AgentMessageUsage>> = coordinator.taskUsageTotals
+    val lastTurnUsage: StateFlow<Map<String, AgentMessageUsage>> = coordinator.lastTurnUsage
     val workspaceDiffs: StateFlow<Map<String, WorkspaceDiffReport>> = coordinator.workspaceDiffs
     val terminalState: StateFlow<TerminalState> = terminalManager.state
+
+    private val _piDiagnostics = MutableStateFlow<PiRuntimeDiagnostics?>(null)
+    val piDiagnostics: StateFlow<PiRuntimeDiagnostics?> = _piDiagnostics.asStateFlow()
+
+    private val _diagnosticsLoading = MutableStateFlow(false)
+    val diagnosticsLoading: StateFlow<Boolean> = _diagnosticsLoading.asStateFlow()
+
+    private val _compactionSettings = MutableStateFlow<PiCompactionSettings?>(null)
+    val compactionSettings: StateFlow<PiCompactionSettings?> = _compactionSettings.asStateFlow()
 
     private val _sessionTreeNodes = MutableStateFlow<List<SessionTreeNode>>(emptyList())
     val sessionTreeNodes: StateFlow<List<SessionTreeNode>> = _sessionTreeNodes.asStateFlow()
@@ -218,6 +263,11 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                 _uiNotice.value = message
             }
         }
+        viewModelScope.launch {
+            marketplaceRepo.reauthNotices.collect { message ->
+                _uiNotice.value = message
+            }
+        }
     }
 
     private fun loadCredentials() {
@@ -234,6 +284,25 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                         error = it.message ?: "Could not load saved providers."
                     )
                 }
+        }
+    }
+
+    fun retryLoadCredentials() {
+        loadCredentials()
+    }
+
+    fun retryMarketplaceSecrets() {
+        viewModelScope.launch {
+            marketplaceRepo.retryDecryptSecrets()
+                .onSuccess { _uiNotice.value = "Marketplace secrets decrypted" }
+                .onFailure { _uiNotice.value = it.message ?: "Still unable to decrypt marketplace secrets" }
+        }
+    }
+
+    fun resetMarketplaceSecrets() {
+        viewModelScope.launch {
+            marketplaceRepo.resetCorruptedSecretsFile()
+            _uiNotice.value = "Cleared unreadable marketplace secrets file. Re-enter MCP credentials."
         }
     }
 
@@ -604,11 +673,87 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
             val res = agentRuntime.ensureStarted()
             if (res.isSuccess) {
                 agentRuntime.syncCredentials(vault.getAllCredentials())
-                agentRuntime.syncMcpSecrets(marketplaceRepo.getRuntimeSecretsSnapshot())
+                marketplaceRepo.syncRuntimeMcpState()
                 agentRuntime.setApprovalPolicy(settings.value.approvalPolicy)
+                loadRuntimeDiagnostics()
+                loadCompactionSettings()
             } else {
                 _uiNotice.value = res.exceptionOrNull()?.message ?: "Agent initialization error"
             }
+        }
+    }
+
+    fun stopAgentRuntime() {
+        viewModelScope.launch {
+            coordinator.stopRuntime()
+                .onSuccess { _uiNotice.value = "Agent runtime stopped" }
+                .onFailure { _uiNotice.value = it.message ?: "Could not stop agent runtime" }
+        }
+    }
+
+    fun loadRuntimeDiagnostics() {
+        viewModelScope.launch {
+            _diagnosticsLoading.value = true
+            coordinator.loadDiagnostics()
+                .onSuccess { _piDiagnostics.value = it }
+                .onFailure { _uiNotice.value = it.message ?: "Could not load Pi diagnostics" }
+            _diagnosticsLoading.value = false
+        }
+    }
+
+    fun loadCompactionSettings() {
+        viewModelScope.launch {
+            coordinator.loadCompactionSettings()
+                .onSuccess { _compactionSettings.value = it }
+        }
+    }
+
+    fun updateCompactionSettings(updated: PiCompactionSettings) {
+        viewModelScope.launch {
+            coordinator.updateCompactionSettings(updated)
+                .onSuccess {
+                    _compactionSettings.value = it
+                    _uiNotice.value = "Saved Pi compaction settings"
+                }
+                .onFailure { _uiNotice.value = it.message ?: "Could not update compaction settings" }
+        }
+    }
+
+    fun setExtensionEnabled(path: String, enabled: Boolean) {
+        viewModelScope.launch {
+            coordinator.setExtensionEnabled(path, enabled)
+                .onSuccess {
+                    _uiNotice.value = if (enabled) "Extension enabled" else "Extension disabled"
+                    loadRuntimeDiagnostics()
+                }
+                .onFailure { _uiNotice.value = it.message ?: "Could not update extension state" }
+        }
+    }
+
+    fun cycleModel(taskId: String?) {
+        viewModelScope.launch {
+            coordinator.cycleModel(taskId)
+                .onSuccess { pair ->
+                    _uiNotice.value = if (pair != null) {
+                        "Model: ${pair.first}/${pair.second}"
+                    } else {
+                        "No other configured model available"
+                    }
+                }
+                .onFailure { _uiNotice.value = it.message ?: "Could not cycle model" }
+        }
+    }
+
+    fun syncEditorState(text: String, selectionStart: Int, selectionEnd: Int) {
+        viewModelScope.launch {
+            coordinator.syncEditorState(text, selectionStart, selectionEnd)
+        }
+    }
+
+    fun triggerShortcut(key: String) {
+        viewModelScope.launch {
+            coordinator.triggerShortcut(key)
+                .onFailure { _uiNotice.value = it.message ?: "Could not trigger shortcut" }
         }
     }
 
@@ -809,10 +954,15 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveProviderCredential(credential: ProviderCredential) {
         viewModelScope.launch {
-            vault.saveCredential(credential)
-            _credentials.value = vault.getAllCredentials()
-            agentRuntime.syncSingleCredential(credential)
-            _uiNotice.value = "Saved ${credential.providerId} credentials to Keystore"
+            runCatching {
+                vault.saveCredential(credential)
+                _credentials.value = vault.getAllCredentials()
+                agentRuntime.syncSingleCredential(credential)
+            }.onSuccess {
+                _uiNotice.value = "Saved ${credential.providerId} credentials to Keystore"
+            }.onFailure { err ->
+                _uiNotice.value = err.message ?: "Could not save credentials"
+            }
         }
     }
 
@@ -826,12 +976,17 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
 
     fun removeProviderCredential(providerId: String) {
         viewModelScope.launch {
-            val existing = _credentials.value[providerId]
-            val removed = existing?.copy(apiKey = "") ?: ProviderCredential(providerId = providerId)
-            vault.saveCredential(removed)
-            _credentials.value = vault.getAllCredentials()
-            agentRuntime.syncSingleCredential(removed)
-            _uiNotice.value = "Removed ${providerId} API key"
+            runCatching {
+                val existing = _credentials.value[providerId]
+                val removed = existing?.copy(apiKey = "") ?: ProviderCredential(providerId = providerId)
+                vault.saveCredential(removed)
+                _credentials.value = vault.getAllCredentials()
+                agentRuntime.syncSingleCredential(removed)
+            }.onSuccess {
+                _uiNotice.value = "Removed ${providerId} API key"
+            }.onFailure { err ->
+                _uiNotice.value = err.message ?: "Could not update credentials"
+            }
         }
     }
 
@@ -854,17 +1009,32 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                             "mistral" -> "https://api.mistral.ai"
                             "xai" -> "https://api.x.ai"
                             "deepseek" -> "https://api.deepseek.com"
+                            "cerebras" -> "https://api.cerebras.ai"
+                            "fireworks" -> "https://api.fireworks.ai/inference"
+                            "huggingface" -> "https://router.huggingface.co/v1"
+                            "moonshotai" -> "https://api.moonshot.ai"
+                            "kimi-coding" -> "https://api.kimi.com/coding"
+                            "minimax" -> "https://api.minimax.io"
+                            "zai" -> "https://api.z.ai/api/paas/v4"
+                            "xiaomi" -> "https://api.xiaomimimo.com"
+                            "opencode" -> "https://opencode.ai/zen"
+                            "vercel-ai-gateway" -> "https://ai-gateway.vercel.sh/v1"
+                            "cloudflare-ai-gateway" -> error("Enter your Cloudflare AI Gateway base URL first")
                             else -> error("A base URL is required for this provider")
                         }
                     }
                     if (custom && credential.baseUrl.isBlank()) error("Enter a base URL first")
                     if (credential.apiKey.isBlank() && !custom) error("Add an API key before testing this provider")
                     val endpoint = when (providerId) {
-                        "anthropic", "openai", "groq", "mistral", "xai", "deepseek" -> "${base}/v1/models".replace("/v1/v1/", "/v1/")
+                        "anthropic", "openai", "groq", "mistral", "xai", "deepseek",
+                        "cerebras", "fireworks", "moonshotai", "kimi-coding", "minimax",
+                        "xiaomi", "opencode" -> "${base}/v1/models".replace("/v1/v1/", "/v1/")
                         "google" -> "${base}/v1beta/models"
                         "openrouter" -> "${base}/api/v1/models"
-                        "openai-compatible" -> if (base.endsWith("/models")) base else "${base}/models"
-                        else -> error("Unsupported provider")
+                        "huggingface", "zai", "vercel-ai-gateway",
+                        "cloudflare-ai-gateway", "openai-compatible" ->
+                            if (base.endsWith("/models")) base else "${base}/models"
+                        else -> if (base.endsWith("/models")) base else "${base}/v1/models".replace("/v1/v1/", "/v1/")
                     }
                     val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"
@@ -873,12 +1043,22 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                         setRequestProperty("Accept", "application/json")
                         if (credential.apiKey.isNotBlank()) {
                             when (providerId) {
-                                "anthropic" -> {
+                                "anthropic", "kimi-coding" -> {
                                     setRequestProperty("x-api-key", credential.apiKey)
                                     setRequestProperty("anthropic-version", "2023-06-01")
                                 }
                                 "google" -> setRequestProperty("x-goog-api-key", credential.apiKey)
+                                "cloudflare-ai-gateway" -> {
+                                    setRequestProperty("cf-aig-authorization", "Bearer ${credential.apiKey}")
+                                    setRequestProperty("Authorization", "Bearer ${credential.apiKey}")
+                                }
                                 else -> setRequestProperty("Authorization", "Bearer ${credential.apiKey}")
+                            }
+                        }
+                        credential.customHeaders.forEach { (headerName, headerVal) ->
+                            val cleanName = headerName.trim()
+                            if (cleanName.isNotEmpty() && !cleanName.contains('\r') && !cleanName.contains('\n')) {
+                                setRequestProperty(cleanName, headerVal.replace("\r", "").replace("\n", ""))
                             }
                         }
                     }
@@ -893,10 +1073,13 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                                     ?.takeIf { it.isNotBlank() }
                                     ?: json.optString("message").takeIf { it.isNotBlank() }
                             }.getOrNull() ?: body.take(500).ifBlank { "HTTP $code" }
-                            val safeMessage = if (credential.apiKey.isBlank()) {
+                            var safeMessage = if (credential.apiKey.isBlank()) {
                                 message
                             } else {
                                 message.replace(credential.apiKey, "[hidden]")
+                            }
+                            credential.customHeaders.values.filter { it.length >= 6 }.forEach { secret ->
+                                safeMessage = safeMessage.replace(secret, "[hidden]")
                             }
                             error("HTTP $code: $safeMessage")
                         }
@@ -996,6 +1179,8 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         argsText: String,
         authHeaderName: String,
         authHeaderValue: String,
+        extraHeaders: Map<String, String> = emptyMap(),
+        extraEnv: Map<String, String> = emptyMap(),
         onComplete: (Result<McpServerConfig>) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -1007,7 +1192,9 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
                 command = command,
                 argsText = argsText,
                 authHeaderName = authHeaderName,
-                authHeaderValue = authHeaderValue
+                authHeaderValue = authHeaderValue,
+                extraHeaders = extraHeaders,
+                extraEnv = extraEnv
             )
             result.onSuccess { server ->
                 _uiNotice.value = "${server.name} added (${server.discoveredTools.size} tools)"
@@ -1088,7 +1275,28 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun logoutMcpOAuth(serverId: String) {
+        viewModelScope.launch {
+            marketplaceRepo.logoutMcpOAuth(serverId)
+                .onSuccess { _uiNotice.value = "Signed out and revoked OAuth session" }
+                .onFailure { err -> _uiNotice.value = err.message ?: "Could not sign out" }
+        }
+    }
+
+    private fun cancelActiveOAuthJob() {
+        activeOAuthJob?.cancel()
+        activeOAuthJob = null
+    }
+
+    override fun onCleared() {
+        cancelActiveOAuthJob()
+        pendingOAuthSession = null
+        super.onCleared()
+    }
+
     fun clearMcpOAuthState() {
+        cancelActiveOAuthJob()
+        pendingOAuthSession = null
         _mcpOAuthState.value = McpOAuthUiState.Idle
     }
 
@@ -1096,6 +1304,10 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         listing: RemoteMcpListing,
         customClientId: String,
         trustedByUser: Boolean,
+        customClientSecret: String = "",
+        preferDeviceFlow: Boolean = false,
+        useLoopbackRedirect: Boolean = false,
+        customScope: String = "",
         onOpenBrowser: (String) -> Unit
     ) {
         if (!trustedByUser) {
@@ -1112,6 +1324,8 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
             listing = listing,
             existingServerId = null,
             customClientId = customClientId,
+            customClientSecret = customClientSecret,
+            customScope = customScope,
             onOpenBrowser = onOpenBrowser
         )
     }
@@ -1119,6 +1333,10 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
     fun startMcpOAuthForServer(
         server: McpServerConfig,
         customClientId: String,
+        customClientSecret: String = "",
+        preferDeviceFlow: Boolean = false,
+        useLoopbackRedirect: Boolean = false,
+        customScope: String = "",
         onOpenBrowser: (String) -> Unit
     ) {
         startMcpOAuthInternal(
@@ -1127,7 +1345,10 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
             serverName = server.name,
             listing = null,
             existingServerId = server.id,
-            customClientId = customClientId,
+            customClientId = customClientId.ifBlank { server.oauthClientId.orEmpty() },
+            customClientSecret = customClientSecret.ifBlank { server.oauthSecret?.clientSecret.orEmpty() },
+            customScope = customScope.ifBlank { server.oauthScope.orEmpty() },
+            authServerMetadataUrl = server.oauthAuthServerMetadataUrl,
             onOpenBrowser = onOpenBrowser
         )
     }
@@ -1139,27 +1360,106 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         listing: RemoteMcpListing?,
         existingServerId: String?,
         customClientId: String,
+        customClientSecret: String = "",
+        customScope: String = "",
+        authServerMetadataUrl: String? = null,
         onOpenBrowser: (String) -> Unit
     ) {
-        viewModelScope.launch {
+        cancelActiveOAuthJob()
+        pendingOAuthSession = null
+        val cleanClientId = customClientId.trim().ifBlank { null }
+        val cleanClientSecret = customClientSecret.trim().ifBlank { null }
+        val cleanScope = customScope.trim().ifBlank { null }
+
+        activeOAuthJob = viewModelScope.launch {
             _mcpOAuthState.value = McpOAuthUiState.Discovering(targetKey)
-            val result = mcpOAuthClient.prepareAuthorization(
-                endpointUrl = endpointUrl,
-                serverName = serverName,
-                listing = listing,
-                existingServerId = existingServerId,
-                customClientId = customClientId.ifBlank { null }
-            )
-            result.onSuccess { start ->
-                pendingOAuthSession = start.session
-                val host = start.session.metadata.authorizationEndpoint.toHttpUrlOrNull()?.host ?: "browser"
-                _mcpOAuthState.value = McpOAuthUiState.AwaitingBrowser(targetKey, host)
-                onOpenBrowser(start.authorizationUrl)
-            }.onFailure { err ->
+            val started = agentRuntime.ensureStarted()
+            if (started.isFailure) {
                 _mcpOAuthState.value = McpOAuthUiState.Error(
                     targetKey = targetKey,
-                    message = err.message ?: "Could not start OAuth authorization.",
-                    needsClientId = err is McpOAuthClientIdRequiredException
+                    message = started.exceptionOrNull()?.message ?: "Could not start the embedded agent runtime for OAuth."
+                )
+                return@launch
+            }
+            marketplaceRepo.syncRuntimeMcpState()
+
+            val result = agentRuntime.mcpOAuthStart(
+                serverId = existingServerId,
+                serverName = serverName,
+                serverUrl = endpointUrl,
+                clientId = cleanClientId,
+                clientSecret = cleanClientSecret,
+                scope = cleanScope,
+                authServerMetadataUrl = authServerMetadataUrl
+            )
+            result.onSuccess { data ->
+                val kind = data["kind"]?.jsonPrimitive?.contentOrNull
+                if (kind == "authorized") {
+                    _mcpOAuthState.value = McpOAuthUiState.Exchanging(targetKey)
+                    val resolvedClientId = data["clientId"]?.jsonPrimitive?.contentOrNull ?: cleanClientId
+                    val resolvedScope = data["scope"]?.jsonPrimitive?.contentOrNull ?: cleanScope
+                    marketplaceRepo.savePiOAuthConnection(
+                        listing = listing,
+                        existingServerId = existingServerId,
+                        clientId = resolvedClientId,
+                        clientSecret = cleanClientSecret,
+                        scope = resolvedScope,
+                        authServerMetadataUrl = authServerMetadataUrl
+                    ).onSuccess { server ->
+                        _mcpOAuthState.value = McpOAuthUiState.Idle
+                        _uiNotice.value = "${server.name} authorized and connected (${server.discoveredTools.size} tools)"
+                    }.onFailure { err ->
+                        val msg = err.message ?: "Authorized, but could not connect to MCP server."
+                        _mcpOAuthState.value = McpOAuthUiState.Error(targetKey, msg)
+                        _uiNotice.value = msg
+                    }
+                    return@onSuccess
+                }
+
+                val authUrl = data["authorizationUrl"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val redirectUrl = data["redirectUrl"]?.jsonPrimitive?.contentOrNull ?: MCP_OAUTH_REDIRECT_URI
+                val state = data["state"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val scope = data["scope"]?.jsonPrimitive?.contentOrNull ?: cleanScope
+                if (authUrl.isBlank() || state.isBlank()) {
+                    _mcpOAuthState.value = McpOAuthUiState.Error(
+                        targetKey = targetKey,
+                        message = "OAuth server did not return a valid authorization URL."
+                    )
+                    return@onSuccess
+                }
+
+                pendingOAuthSession = PendingPiOAuthSession(
+                    targetKey = targetKey,
+                    serverId = existingServerId,
+                    serverName = serverName,
+                    serverUrl = endpointUrl,
+                    clientId = cleanClientId,
+                    clientSecret = cleanClientSecret,
+                    scope = scope,
+                    authServerMetadataUrl = authServerMetadataUrl,
+                    expectedState = state,
+                    expectedScope = scope,
+                    expectedRedirectUrl = redirectUrl,
+                    listing = listing
+                )
+                val host = authUrl.toHttpUrlOrNull()?.host ?: "browser"
+                _mcpOAuthState.value = McpOAuthUiState.AwaitingBrowser(
+                    targetKey = targetKey,
+                    authorizationHost = host,
+                    redirectUri = redirectUrl,
+                    authorizationUrl = authUrl
+                )
+                onOpenBrowser(authUrl)
+            }.onFailure { err ->
+                val rawMessage = err.message ?: "Could not start OAuth authorization."
+                val needsClientId = rawMessage.contains("[NEEDS_CLIENT_ID]") ||
+                    err is McpOAuthClientIdRequiredException ||
+                    rawMessage.contains("dynamic client registration", ignoreCase = true)
+                val cleanMessage = rawMessage.replace("[NEEDS_CLIENT_ID]", "").trim()
+                _mcpOAuthState.value = McpOAuthUiState.Error(
+                    targetKey = targetKey,
+                    message = cleanMessage,
+                    needsClientId = needsClientId
                 )
             }
         }
@@ -1167,55 +1467,74 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
 
     fun handleMcpOAuthCallback(uriString: String) {
         if (!McpOAuthClient.isOAuthCallbackUri(uriString)) return
+        completeOAuthWithCallback(uriString)
+    }
+
+    fun submitManualMcpOAuthRedirect(pastedInput: String) {
+        val trimmed = pastedInput.trim()
+        if (trimmed.isEmpty()) return
         val session = pendingOAuthSession ?: run {
             _uiNotice.value = "OAuth session expired. Please try signing in again."
             return
         }
-        val targetKey = session.listing?.id ?: session.existingServerId ?: session.endpoint
+        val normalized = when {
+            McpOAuthClient.isOAuthCallbackUri(trimmed) -> trimmed
+            trimmed.startsWith("?") -> "${session.expectedRedirectUrl}$trimmed"
+            trimmed.contains("code=") && trimmed.contains("state=") -> "${session.expectedRedirectUrl}?${trimmed.trimStart('?')}"
+            else -> {
+                _mcpOAuthState.value = McpOAuthUiState.Error(
+                    targetKey = session.targetKey,
+                    message = "Paste the full redirect URL containing code= and state=."
+                )
+                return
+            }
+        }
+        completeOAuthWithCallback(normalized)
+    }
+
+    private fun completeOAuthWithCallback(uriString: String) {
+        val session = pendingOAuthSession ?: run {
+            _uiNotice.value = "OAuth session expired. Please try signing in again."
+            return
+        }
         pendingOAuthSession = null
 
         viewModelScope.launch {
-            _mcpOAuthState.value = McpOAuthUiState.Exchanging(targetKey)
-            val tokenResult = mcpOAuthClient.exchangeAuthorizationCode(session, uriString)
-            tokenResult.onSuccess { token ->
-                val authValue = token.toAuthorizationHeaderValue()
-                val connectResult = when {
-                    session.listing != null -> marketplaceRepo.installDiscoveredMcpServer(
-                        listing = session.listing,
-                        authHeaderName = "Authorization",
-                        authHeaderValue = authValue,
-                        trustedByUser = true
-                    )
-                    session.existingServerId != null -> {
-                        val existing = mcpServers.value.firstOrNull { it.id == session.existingServerId }
-                        if (existing != null) {
-                            val updatedHeaders = existing.headers + ("Authorization" to authValue)
-                            marketplaceRepo.updateMcpServerConfig(
-                                serverId = existing.id,
-                                url = existing.url,
-                                transport = existing.transport,
-                                command = existing.command,
-                                args = existing.args,
-                                headers = updatedHeaders,
-                                enabled = true
-                            )
-                        } else {
-                            Result.failure(IllegalStateException("MCP server was removed before OAuth completed."))
-                        }
-                    }
-                    else -> Result.failure(IllegalStateException("Missing MCP server target."))
-                }
-                connectResult.onSuccess { server ->
+            _mcpOAuthState.value = McpOAuthUiState.Exchanging(session.targetKey)
+            val completePayload = buildJsonObject {
+                session.serverId?.let { put("serverId", it) }
+                put("serverName", session.serverName)
+                put("serverUrl", session.serverUrl)
+                session.clientId?.let { put("clientId", it) }
+                session.clientSecret?.let { put("clientSecret", it) }
+                session.scope?.let { put("scope", it) }
+                session.authServerMetadataUrl?.let { put("authServerMetadataUrl", it) }
+                put("callbackUrl", uriString)
+                put("expectedState", session.expectedState)
+                session.expectedScope?.let { put("expectedScope", it) }
+                put("expectedRedirectUrl", session.expectedRedirectUrl)
+            }
+            agentRuntime.mcpOAuthComplete(completePayload).onSuccess { data ->
+                val resolvedClientId = data["clientId"]?.jsonPrimitive?.contentOrNull ?: session.clientId
+                val resolvedScope = data["scope"]?.jsonPrimitive?.contentOrNull ?: session.scope
+                marketplaceRepo.savePiOAuthConnection(
+                    listing = session.listing,
+                    existingServerId = session.serverId,
+                    clientId = resolvedClientId,
+                    clientSecret = session.clientSecret,
+                    scope = resolvedScope,
+                    authServerMetadataUrl = session.authServerMetadataUrl
+                ).onSuccess { server ->
                     _mcpOAuthState.value = McpOAuthUiState.Idle
                     _uiNotice.value = "${server.name} authorized and connected (${server.discoveredTools.size} tools)"
                 }.onFailure { err ->
                     val msg = err.message ?: "Authorized, but could not connect to MCP server."
-                    _mcpOAuthState.value = McpOAuthUiState.Error(targetKey, msg)
+                    _mcpOAuthState.value = McpOAuthUiState.Error(session.targetKey, msg)
                     _uiNotice.value = msg
                 }
             }.onFailure { err ->
                 val msg = err.message ?: "OAuth authorization failed."
-                _mcpOAuthState.value = McpOAuthUiState.Error(targetKey, msg)
+                _mcpOAuthState.value = McpOAuthUiState.Error(session.targetKey, msg)
                 _uiNotice.value = msg
             }
         }
@@ -1237,18 +1556,40 @@ class AirCodeViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun updateExternalSkill(
+    fun requestSkillUpdatePreview(
         skillId: String,
-        onComplete: (Result<SkillItemConfig>) -> Unit = {}
+        onComplete: (Result<SkillUpdatePreview>) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val result = marketplaceRepo.updateExternalSkillFromSource(skillId)
-            result.onSuccess { skill ->
-                _uiNotice.value = "Updated \"${skill.name}\" from source"
+            val result = marketplaceRepo.previewExternalSkillUpdate(skillId)
+            result.onSuccess { preview ->
+                if (preview.hasChanges) {
+                    _pendingSkillUpdate.value = preview
+                } else {
+                    _uiNotice.value = "\"${preview.skillName}\" is already up to date"
+                }
             }.onFailure { err ->
-                _uiNotice.value = err.message ?: "Could not update skill"
+                _uiNotice.value = err.message ?: "Could not check for skill updates"
             }
             onComplete(result)
+        }
+    }
+
+    fun resolvePendingSkillUpdate(approved: Boolean) {
+        val preview = _pendingSkillUpdate.value ?: return
+        _pendingSkillUpdate.value = null
+        viewModelScope.launch {
+            marketplaceRepo.applySkillUpdateDecision(preview, approved)
+                .onSuccess { skill ->
+                    _uiNotice.value = if (approved) {
+                        "Updated \"${skill.name}\" from source"
+                    } else {
+                        "Kept existing \"${skill.name}\" and left it disabled"
+                    }
+                }
+                .onFailure { err ->
+                    _uiNotice.value = err.message ?: "Could not apply skill update"
+                }
         }
     }
 

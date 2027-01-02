@@ -95,6 +95,75 @@ object ModelProvidersCatalog {
             )
         ),
         ModelProviderDescriptor(
+            id = "cerebras",
+            displayName = "Cerebras",
+            keyHint = "csk-...",
+            defaultModels = listOf("llama-3.3-70b", "qwen-3-32b")
+        ),
+        ModelProviderDescriptor(
+            id = "fireworks",
+            displayName = "Fireworks AI",
+            keyHint = "fw_...",
+            defaultModels = listOf("accounts/fireworks/models/deepseek-r1")
+        ),
+        ModelProviderDescriptor(
+            id = "huggingface",
+            displayName = "Hugging Face",
+            keyHint = "hf_...",
+            supportsCustomBaseUrl = true,
+            defaultModels = listOf("Qwen/Qwen2.5-Coder-32B-Instruct")
+        ),
+        ModelProviderDescriptor(
+            id = "moonshotai",
+            displayName = "Moonshot AI",
+            keyHint = "sk-...",
+            defaultModels = listOf("kimi-k2-0711-preview")
+        ),
+        ModelProviderDescriptor(
+            id = "kimi-coding",
+            displayName = "Kimi For Coding",
+            keyHint = "sk-kimi-...",
+            defaultModels = listOf("k2p5")
+        ),
+        ModelProviderDescriptor(
+            id = "minimax",
+            displayName = "MiniMax",
+            keyHint = "MiniMax API Key",
+            defaultModels = listOf("MiniMax-M1")
+        ),
+        ModelProviderDescriptor(
+            id = "zai",
+            displayName = "ZAI",
+            keyHint = "ZAI API Key",
+            defaultModels = listOf("glm-4.5")
+        ),
+        ModelProviderDescriptor(
+            id = "xiaomi",
+            displayName = "Xiaomi MiMo",
+            keyHint = "Xiaomi API Key",
+            defaultModels = listOf("mimo-v2-flash")
+        ),
+        ModelProviderDescriptor(
+            id = "opencode",
+            displayName = "OpenCode Zen",
+            keyHint = "OpenCode API Key",
+            defaultModels = listOf("claude-sonnet-4")
+        ),
+        ModelProviderDescriptor(
+            id = "cloudflare-ai-gateway",
+            displayName = "Cloudflare AI Gateway",
+            keyHint = "CF Gateway Token",
+            supportsCustomBaseUrl = true,
+            defaultModels = listOf("anthropic/claude-sonnet-4")
+        ),
+        ModelProviderDescriptor(
+            id = "vercel-ai-gateway",
+            displayName = "Vercel AI Gateway",
+            keyHint = "Vercel AI Key",
+            supportsCustomBaseUrl = true,
+            defaultModels = listOf("anthropic/claude-sonnet-4")
+        ),
+        ModelProviderDescriptor(
             id = "openai-compatible",
             displayName = "Custom / OpenAI-Compatible",
             keyHint = "API key (optional for local)",
@@ -113,6 +182,8 @@ enum class AgentRuntimeStatus {
     STARTING_NODE,
     CONNECTING_IPC,
     READY,
+    STOPPING,
+    STOPPED,
     ERROR
 }
 
@@ -130,6 +201,19 @@ data class AgentModelInfo(
 )
 
 /**
+ * Reported token usage and USD cost from a completed turn.
+ * Values remain null when a provider omits usage or cost metadata instead of fabricating zero.
+ */
+data class AgentMessageUsage(
+    val inputTokens: Int? = null,
+    val outputTokens: Int? = null,
+    val cacheReadTokens: Int? = null,
+    val cacheWriteTokens: Int? = null,
+    val totalTokens: Int? = null,
+    val totalCostUsd: Double? = null
+)
+
+/**
  * Image content accepted by Pi's prompt, steering, and follow-up APIs.
  * [data] is base64-encoded image bytes and [mimeType] is the original MIME type.
  */
@@ -140,7 +224,8 @@ data class AgentImageInput(
 
 data class McpServerSecrets(
     val headers: Map<String, String> = emptyMap(),
-    val env: Map<String, String> = emptyMap()
+    val env: Map<String, String> = emptyMap(),
+    val oauthClientSecret: String? = null
 )
 
 data class AgentApprovalRequest(
@@ -157,7 +242,16 @@ data class ExtensionUiPrompt(
     val method: String,
     val title: String,
     val options: List<String> = emptyList(),
-    val placeholder: String = ""
+    val placeholder: String = "",
+    val prefill: String = ""
+)
+
+data class EditorBridgeUpdate(
+    val taskId: String,
+    val method: String,
+    val text: String,
+    val selectionStart: Int? = null,
+    val selectionEnd: Int? = null
 )
 
 data class ExtensionWorkspaceUiState(
@@ -177,13 +271,50 @@ data class ExtensionWorkspaceUiState(
 data class PiSlashCommand(
     val name: String,
     val description: String,
-    val source: String
+    val source: String,
+    val support: String = "supported"
+)
+
+data class PiExtensionShortcut(
+    val key: String,
+    val description: String,
+    val extensionPath: String? = null
 )
 
 data class ThinkingState(
     val currentLevel: String = "off",
     val availableLevels: List<String> = emptyList(),
     val supportsThinking: Boolean = false
+)
+
+data class PiCompactionSettings(
+    val enabled: Boolean = true,
+    val reserveTokens: Int = 16384,
+    val keepRecentTokens: Int = 20000
+)
+
+data class PiLoadedExtensionInfo(
+    val path: String,
+    val resolvedPath: String,
+    val toolCount: Int = 0,
+    val commandCount: Int = 0,
+    val shortcutCount: Int = 0,
+    val internal: Boolean = false
+)
+
+data class PiRuntimeDiagnostics(
+    val protocolVersion: Int = 1,
+    val piVersion: String = "1.12.0",
+    val nodeVersion: String = "",
+    val pid: Int = 0,
+    val isStreaming: Boolean = false,
+    val loadedExtensions: List<PiLoadedExtensionInfo> = emptyList(),
+    val disabledExtensions: List<String> = emptyList(),
+    val extensionErrors: List<String> = emptyList(),
+    val extensionCompatibilityWarnings: List<String> = emptyList(),
+    val skillDiagnostics: List<String> = emptyList(),
+    val mcpDiagnostics: List<String> = emptyList(),
+    val settingsErrors: List<String> = emptyList()
 )
 
 data class SessionTreeNode(
@@ -211,7 +342,8 @@ sealed interface AgentStreamEvent {
         val role: String,
         val fullText: String,
         val errorMessage: String?,
-        val rawMessage: JsonObject? = null
+        val rawMessage: JsonObject? = null,
+        val usage: AgentMessageUsage? = null
     ) : AgentStreamEvent
     data class ToolExecutionStart(
         val taskId: String,
@@ -243,6 +375,15 @@ sealed interface AgentStreamEvent {
         val payload: JsonObject
     ) : AgentStreamEvent
     data class ExtensionNotify(val message: String, val notifyType: String?) : AgentStreamEvent
+    data class ExtensionError(
+        val taskId: String?,
+        val error: String,
+        val extensionPath: String? = null,
+        val eventName: String? = null,
+        val rawEvent: JsonObject? = null
+    ) : AgentStreamEvent
     data class RuntimeError(val taskId: String?, val error: String, val rawEvent: JsonObject? = null) : AgentStreamEvent
     data class SessionOpened(val taskId: String, val sessionId: String?, val sessionFile: String?) : AgentStreamEvent
+    data class McpOAuthStateChanged(val states: JsonObject) : AgentStreamEvent
+    data class McpServersStatus(val servers: kotlinx.serialization.json.JsonArray) : AgentStreamEvent
 }

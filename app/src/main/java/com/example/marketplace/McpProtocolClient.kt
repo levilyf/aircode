@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -117,8 +118,15 @@ object MarketplaceSecurity {
                     throw SecurityException("Blocked insecure HTTPS-to-HTTP redirect.")
                 }
                 validateRemoteUrl(resolved.toString(), requireHttps = requireHttps)
+                val sameOrigin = isSameOrigin(currentReq.url, resolved)
+                val isPostOrHasBody = currentReq.method.equals("POST", ignoreCase = true) || currentReq.body != null
+                if ((resp.code == 307 || resp.code == 308) && isPostOrHasBody && !sameOrigin) {
+                    throw SecurityException(
+                        "Blocked cross-origin HTTP ${resp.code} redirect that would resend a POST body."
+                    )
+                }
                 val nextBuilder = currentReq.newBuilder().url(resolved)
-                if (resolved.scheme != currentReq.url.scheme || resolved.host != currentReq.url.host || resolved.port != currentReq.url.port) {
+                if (!sameOrigin) {
                     // Another origin gets only the basic headers, never credentials.
                     currentReq.headers.names()
                         .filterNot { it.equals("Accept", true) || it.equals("Content-Type", true) }
@@ -131,6 +139,11 @@ object MarketplaceSecurity {
             return resp
         }
     }
+
+    private fun isSameOrigin(a: HttpUrl, b: HttpUrl): Boolean =
+        a.scheme.equals(b.scheme, ignoreCase = true) &&
+            a.host.equals(b.host, ignoreCase = true) &&
+            a.port == b.port
 
     fun readLimitedBody(response: Response, maxBytes: Long = MAX_JSON_RPC_BYTES): String {
         val body = response.body ?: return ""

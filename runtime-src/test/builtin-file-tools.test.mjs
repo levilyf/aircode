@@ -3,16 +3,21 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createReadToolDefinition } from "../node_modules/@mariozechner/pi-coding-agent/dist/core/tools/read.js";
-import { createWriteToolDefinition } from "../node_modules/@mariozechner/pi-coding-agent/dist/core/tools/write.js";
-import { createEditToolDefinition } from "../node_modules/@mariozechner/pi-coding-agent/dist/core/tools/edit.js";
-import { createLsToolDefinition } from "../node_modules/@mariozechner/pi-coding-agent/dist/core/tools/ls.js";
-import { createBashToolDefinition } from "../node_modules/@mariozechner/pi-coding-agent/dist/core/tools/bash.js";
+import { createReadToolDefinition } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/read.js";
+import { createWriteToolDefinition } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/write.js";
+import { createEditToolDefinition } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/edit.js";
+import { createLsToolDefinition } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/ls.js";
+import { createBashToolDefinition } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/bash.js";
 import { createAirCodeExtension } from "../aircode-approval-extension.mjs";
 
 const signal = new AbortController().signal;
 const execute = (tool, args, customSignal = signal, onUpdate = () => {}) =>
-  tool.execute("test-call", args, customSignal, onUpdate, {});
+  tool.execute("test-call", args, customSignal, onUpdate, {
+    sessionManager: {
+      getSessionId: () => "test-session",
+      getSessionFile: () => undefined,
+    },
+  });
 
 test("Pi write creates parent directories and writes exact UTF-8 contents", async () => {
   const cwd = mkdtempSync(path.join(os.tmpdir(), "aircode-write-"));
@@ -122,10 +127,10 @@ test("Pi bash executes in cwd, streams stdout/stderr, preserves non-zero exit er
     assert.match(okText, /err-line/);
     assert.ok(updates.length >= 1, "Expected streaming bash partial updates");
 
-    await assert.rejects(
-      () => execute(tool, { command: "echo fail-msg >&2 && exit 7" }),
-      /Command exited with code 7/
-    );
+    const failed = await execute(tool, { command: "echo fail-msg >&2 && exit 7" });
+    assert.equal(failed.isError, true);
+    assert.equal(failed.structuredContent?.exit_code, 7);
+    assert.match(failed.content.map((p) => p.text ?? "").join(""), /Command exited with code 7/);
 
     const abortController = new AbortController();
     const pending = execute(tool, { command: "sleep 15" }, abortController.signal);

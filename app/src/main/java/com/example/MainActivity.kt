@@ -1,10 +1,13 @@
 package com.example
 
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -95,6 +98,34 @@ class MainActivity : ComponentActivity() {
         val data = intent.data?.toString()
         if (com.example.marketplace.McpOAuthClient.isOAuthCallbackUri(data)) {
             pendingOAuthCallbackUri = data
+        }
+    }
+}
+
+internal fun launchOAuthCustomTab(context: Context, rawUrl: String, onError: (String) -> Unit) {
+    val uri = runCatching { Uri.parse(rawUrl.trim()) }.getOrNull()
+    val scheme = uri?.scheme?.lowercase()
+    val host = uri?.host?.lowercase().orEmpty()
+    val isLoopback = host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]"
+    val hasEmbeddedCreds = !uri?.userInfo.isNullOrEmpty()
+    if (uri == null || hasEmbeddedCreds || (scheme != "https" && !(scheme == "http" && isLoopback))) {
+        onError("Blocked unsafe OAuth authorization URL. Only https:// URLs are allowed.")
+        return
+    }
+    val customTabsResult = runCatching {
+        val intent = CustomTabsIntent.Builder()
+            .setShowTitle(true)
+            .build()
+        intent.launchUrl(context, uri)
+    }
+    if (customTabsResult.isFailure) {
+        runCatching {
+            val fallback = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(fallback)
+        }.onFailure {
+            onError("Could not open Custom Tab or browser for OAuth sign-in.")
         }
     }
 }
@@ -253,7 +284,7 @@ fun AirCodeAppRoot(
                             }
                         },
                         onOpenMarketplace = {
-                            navController.navigate(AirCodeRoute.Marketplace(MarketplaceTab.MCP.routeValue)) {
+                            navController.navigate(AirCodeRoute.Marketplace(MarketplaceTab.DISCOVER.routeValue)) {
                                 launchSingleTop = true
                             }
                         },
@@ -333,10 +364,14 @@ fun AirCodeAppRoot(
 
                 composable<AirCodeRoute.Settings> {
                     val credentials by vm.credentials.collectAsStateWithLifecycle()
+                    val credentialsError by vm.credentialsDecryptionError.collectAsStateWithLifecycle()
                     val runtimeStatus by vm.runtimeStatus.collectAsStateWithLifecycle()
                     val runtimeStatusMsg by vm.runtimeStatusMessage.collectAsStateWithLifecycle()
                     val runtimeNodeVer by vm.runtimeNodeVersion.collectAsStateWithLifecycle()
                     val availableModels by vm.availableModels.collectAsStateWithLifecycle()
+                    val piDiagnostics by vm.piDiagnostics.collectAsStateWithLifecycle()
+                    val diagnosticsLoading by vm.diagnosticsLoading.collectAsStateWithLifecycle()
+                    val compactionSettings by vm.compactionSettings.collectAsStateWithLifecycle()
                     SettingsScreen(
                         settings = settings,
                         credentials = credentials,
@@ -357,11 +392,22 @@ fun AirCodeAppRoot(
                         onTestConnection = vm::testProviderConnection,
                         onInitializeAgentRuntime = vm::initializeAgentRuntime,
                         onOpenMarketplace = {
-                            navController.navigate(AirCodeRoute.Marketplace(MarketplaceTab.MCP.routeValue)) {
+                            navController.navigate(AirCodeRoute.Marketplace(MarketplaceTab.DISCOVER.routeValue)) {
                                 launchSingleTop = true
                             }
                         },
-                        marketplaceSummary = marketplaceSummary
+                        marketplaceSummary = marketplaceSummary,
+                        credentialsError = credentialsError,
+                        onRetryCredentials = vm::retryLoadCredentials,
+                        onResetCredentials = vm::clearAllCredentials,
+                        piDiagnostics = piDiagnostics,
+                        diagnosticsLoading = diagnosticsLoading,
+                        compactionSettings = compactionSettings,
+                        onStopAgentRuntime = vm::stopAgentRuntime,
+                        onRefreshDiagnostics = vm::loadRuntimeDiagnostics,
+                        onRefreshCompactionSettings = vm::loadCompactionSettings,
+                        onUpdateCompactionSettings = vm::updateCompactionSettings,
+                        onSetExtensionEnabled = vm::setExtensionEnabled
                     )
                 }
 
@@ -369,7 +415,9 @@ fun AirCodeAppRoot(
                     val route = entry.toRoute<AirCodeRoute.Marketplace>()
                     val busyIds by vm.marketplaceBusyIds.collectAsStateWithLifecycle()
                     val oauthState by vm.mcpOAuthState.collectAsStateWithLifecycle()
-                    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                    val secretsError by vm.marketplaceSecretsError.collectAsStateWithLifecycle()
+                    val pendingSkillUpdate by vm.pendingSkillUpdate.collectAsStateWithLifecycle()
+                    val context = androidx.compose.ui.platform.LocalContext.current
                     MarketplaceScreen(
                         initialTab = route.initialTab,
                         mcpServers = mcpServers,
@@ -377,16 +425,35 @@ fun AirCodeAppRoot(
                         busyIds = busyIds,
                         oauthState = oauthState,
                         onClearOAuthState = vm::clearMcpOAuthState,
-                        onStartOAuthForListing = { listing, clientId, trusted ->
-                            vm.startMcpOAuthForListing(listing, clientId, trusted) { url ->
-                                runCatching { uriHandler.openUri(url) }
-                                    .onFailure { vm.showUiNotice("Could not open browser for OAuth sign-in.") }
+                        onSubmitOAuthRedirect = vm::submitManualMcpOAuthRedirect,
+                        onLogoutMcpOAuth = vm::logoutMcpOAuth,
+                        onStartOAuthForListing = { listing, clientId, clientSecret, trusted, preferDeviceFlow, useLoopback, scope ->
+                            vm.startMcpOAuthForListing(
+                                listing = listing,
+                                customClientId = clientId,
+                                trustedByUser = trusted,
+                                customClientSecret = clientSecret,
+                                preferDeviceFlow = preferDeviceFlow,
+                                useLoopbackRedirect = false,
+                                customScope = scope
+                            ) { url ->
+                                launchOAuthCustomTab(context, url) { errMsg ->
+                                    vm.showUiNotice(errMsg)
+                                }
                             }
                         },
-                        onStartOAuthForServer = { server, clientId ->
-                            vm.startMcpOAuthForServer(server, clientId) { url ->
-                                runCatching { uriHandler.openUri(url) }
-                                    .onFailure { vm.showUiNotice("Could not open browser for OAuth sign-in.") }
+                        onStartOAuthForServer = { server, clientId, clientSecret, preferDeviceFlow, useLoopback, scope ->
+                            vm.startMcpOAuthForServer(
+                                server = server,
+                                customClientId = clientId,
+                                customClientSecret = clientSecret,
+                                preferDeviceFlow = preferDeviceFlow,
+                                useLoopbackRedirect = false,
+                                customScope = scope
+                            ) { url ->
+                                launchOAuthCustomTab(context, url) { errMsg ->
+                                    vm.showUiNotice(errMsg)
+                                }
                             }
                         },
                         onBack = { navController.popBackStack() },
@@ -395,11 +462,31 @@ fun AirCodeAppRoot(
                         onToggleMcp = vm::toggleMcpServer,
                         onTestMcp = vm::testMcpServer,
                         onUpdateMcpConfig = vm::updateMcpServerConfig,
-                        onAddCustomMcp = vm::addCustomMcpServer,
+                        onAddCustomMcp = { name, summary, transport, url, command, argsText, authName, authVal, extraHeaders, extraEnv, onComplete ->
+                            vm.addCustomMcpServer(
+                                name = name,
+                                summary = summary,
+                                transport = transport,
+                                url = url,
+                                command = command,
+                                argsText = argsText,
+                                authHeaderName = authName,
+                                authHeaderValue = authVal,
+                                extraHeaders = extraHeaders,
+                                extraEnv = extraEnv,
+                                onComplete = onComplete
+                            )
+                        },
                         onUninstallMcp = vm::uninstallMcpServer,
                         onInstallSkill = vm::installSkill,
                         onInstallExternalSkill = vm::installExternalSkill,
-                        onUpdateSkill = vm::updateExternalSkill,
+                        onUpdateSkill = vm::requestSkillUpdatePreview,
+                        secretsError = secretsError,
+                        onRetrySecrets = vm::retryMarketplaceSecrets,
+                        onResetSecrets = vm::resetMarketplaceSecrets,
+                        pendingSkillUpdate = pendingSkillUpdate,
+                        onApproveSkillUpdate = { vm.resolvePendingSkillUpdate(approved = true) },
+                        onDeclineSkillUpdate = { vm.resolvePendingSkillUpdate(approved = false) },
                         onToggleSkill = vm::toggleSkill,
                         onUninstallSkill = vm::uninstallSkill,
                         onSaveCustomSkill = { existingId, name, summary, body, onComplete ->
@@ -466,6 +553,9 @@ fun AirCodeAppRoot(
                     val extensionUiState by vm.extensionUiState.collectAsStateWithLifecycle()
                     val thinkingState by vm.thinkingState.collectAsStateWithLifecycle()
                     val runtimeCommands by vm.runtimeCommands.collectAsStateWithLifecycle()
+                    val runtimeShortcuts by vm.runtimeShortcuts.collectAsStateWithLifecycle()
+                    val taskUsageTotals by vm.taskUsageTotals.collectAsStateWithLifecycle()
+                    val lastTurnUsageMap by vm.lastTurnUsage.collectAsStateWithLifecycle()
                     val sessionTreeNodes by vm.sessionTreeNodes.collectAsStateWithLifecycle()
                     val availableModels by vm.availableModels.collectAsStateWithLifecycle()
                     val credentials by vm.credentials.collectAsStateWithLifecycle()
@@ -487,6 +577,10 @@ fun AirCodeAppRoot(
                         extensionUiState = extensionUiState,
                         thinkingState = thinkingState,
                         runtimeCommands = runtimeCommands,
+                        runtimeShortcuts = runtimeShortcuts,
+                        editorBridgeUpdates = vm.editorBridgeUpdates,
+                        taskUsage = taskUsageTotals[route.taskId],
+                        lastTurnUsage = lastTurnUsageMap[route.taskId],
                         sessionTreeNodes = sessionTreeNodes,
                         composerMode = settings.composerMode,
                         diffReport = project?.let { workspaceDiffs[it.id] },
@@ -501,7 +595,11 @@ fun AirCodeAppRoot(
                         onRespondExtensionPrompt = vm::respondToExtensionPrompt,
                         onSelectThinkingLevel = { lvl -> vm.setThinkingLevel(route.taskId, lvl) },
                         onCycleThinkingLevel = { vm.cycleThinkingLevel(route.taskId) },
+                        onCycleModel = { vm.cycleModel(route.taskId) },
                         onCompactSession = { vm.compactSession(route.taskId) },
+                        onCompactWithInstructions = { instructions -> vm.compactSession(route.taskId, instructions) },
+                        onSyncEditorState = vm::syncEditorState,
+                        onTriggerShortcut = vm::triggerShortcut,
                         onLoadSessionTree = { vm.loadSessionTree(route.taskId) },
                         onNavigateSessionTree = { targetId -> vm.navigateSessionTree(route.taskId, targetId) },
                         onForkSession = { leafId ->
@@ -533,7 +631,7 @@ fun AirCodeAppRoot(
                         },
                         onOpenSubagents = { navController.navigate(AirCodeRoute.Subagents(route.taskId)) },
                         onOpenMarketplace = {
-                            navController.navigate(AirCodeRoute.Marketplace(MarketplaceTab.MCP.routeValue)) {
+                            navController.navigate(AirCodeRoute.Marketplace(MarketplaceTab.DISCOVER.routeValue)) {
                                 launchSingleTop = true
                             }
                         },

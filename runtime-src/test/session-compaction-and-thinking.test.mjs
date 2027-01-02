@@ -166,7 +166,7 @@ test("Real aircode-host custom OpenAI-compatible capabilities, multi-step tool l
       ? lastMsg.content
       : JSON.stringify(lastMsg?.content || "");
 
-    if (userText.includes("inspect-file")) {
+    if (userText.includes("inspect-file") && !userText.includes("<conversation>") && !userText.includes("summariz")) {
       return sendSse(res, [
         { id: "c-1", choices: [{ index: 0, delta: { role: "assistant", reasoning_content: "Need to read note.txt first." } }] },
         {
@@ -341,6 +341,10 @@ test("Real aircode-host custom OpenAI-compatible capabilities, multi-step tool l
     assert.equal(autoComp.enabled, true);
     const autoRetry = await client.send({ type: "set_auto_retry", enabled: true });
     assert.equal(autoRetry.enabled, true);
+    await client.send({
+      type: "update_settings",
+      compaction: { enabled: true, reserveTokens: 200, keepRecentTokens: 10 },
+    });
     const compactRes = await client.send({ type: "compact", customInstructions: "Keep brief" });
     assert.ok(compactRes.summary);
 

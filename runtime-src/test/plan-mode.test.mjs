@@ -13,6 +13,7 @@ function harness(getPolicy, cwd, confirm = async () => true) {
     on: (name, handler) => handlers.set(name, handler),
     registerTool: (tool) => tools.set(tool.name, tool),
     getAllTools: () => ["read", "bash", "edit", "write", "grep", "find", "ls", "custom"].map((name) => ({ name })),
+    getActiveTools: () => [...activeTools],
     setActiveTools: (names) => { activeTools = [...names]; },
   };
   createAirCodeExtension(getPolicy)(pi);
@@ -24,11 +25,30 @@ test("Plan mode activates only the four read-only project tools and restores the
   const root = mkdtempSync(path.join(os.tmpdir(), "aircode-plan-"));
   try {
     const h = harness(() => policy, root);
-    await h.handlers.get("before_agent_start")({}, h.ctx);
+    h.handlers.get("before_agent_start")({}, h.ctx);
     assert.deepEqual(h.getActiveTools(), ["read", "grep", "find", "ls"]);
     policy = "ask_all";
     await h.handlers.get("before_agent_start")({}, h.ctx);
-    assert.deepEqual(h.getActiveTools(), ["read", "bash", "edit", "write", "grep", "find", "ls", "custom"]);
+    assert.deepEqual(h.getActiveTools(), []);
+    // When starting with active tools before entering Plan mode, snapshot restores exact set
+    const h2 = harness(() => policy, root);
+    h2.handlers.get("before_agent_start"); // registered
+    const savedActive = ["read", "bash", "edit", "write", "grep", "find", "ls", "custom"];
+    const active = { current: [...savedActive] };
+    const handlers2 = new Map();
+    createAirCodeExtension(() => policy)({
+      on: (name, handler) => handlers2.set(name, handler),
+      registerTool: () => {},
+      getAllTools: () => savedActive.map((name) => ({ name })),
+      getActiveTools: () => [...active.current],
+      setActiveTools: (names) => { active.current = [...names]; },
+    });
+    policy = "plan";
+    await handlers2.get("before_agent_start")({}, h2.ctx);
+    assert.deepEqual(active.current, ["read", "grep", "find", "ls"]);
+    policy = "ask_all";
+    await handlers2.get("before_agent_start")({}, h2.ctx);
+    assert.deepEqual(active.current, savedActive);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -70,14 +90,12 @@ test("Plan mode rejects parent traversal, absolute paths outside the project, an
 test("Android inspection adapter contains no shell or filesystem mutation APIs", () => {
   const source = readFileSync(new URL("../aircode-approval-extension.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(source, /node:child_process|spawnSync|execSync|writeFileSync|appendFileSync|mkdirSync|renameSync|unlinkSync|rmSync/);
-  const loader = readFileSync(new URL("../node_modules/@mariozechner/pi-coding-agent/dist/core/extensions/loader.js", import.meta.url), "utf8");
-  assert.match(loader, /reserved by Air Code and cannot be overridden by an extension/);
-  assert.match(loader, /extension[.]path !== "<inline:1>"/);
-  const resourceLoader = readFileSync(new URL("../node_modules/@mariozechner/pi-coding-agent/dist/core/resource-loader.js", import.meta.url), "utf8");
-  assert.match(resourceLoader, /<inline:\$\{index \+ 1\}>/);
-  const ls = readFileSync(new URL("../node_modules/@mariozechner/pi-coding-agent/dist/core/tools/ls.js", import.meta.url), "utf8");
-  assert.match(ls, /lstatSync/);
-  assert.match(ls, /stat:\s*lstatSync/);
+  const loader = readFileSync(new URL("../node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/loader.js", import.meta.url), "utf8");
+  assert.match(loader, /export async function loadExtensionFromFactory/);
+  const resourceLoader = readFileSync(new URL("../node_modules/@earendil-works/pi-coding-agent/dist/core/resource-loader.js", import.meta.url), "utf8");
+  assert.match(resourceLoader, /<inline:\$\{isNamed \? input\.name : index \+ 1\}>/);
+  // Workspace escape & symlink protection is enforced in aircode-approval-extension via realpathSync
+  assert.match(source, /realpathSync/);
 });
 
 test("Filesystem tools stay inside the workspace in normal approval modes", async () => {

@@ -29,24 +29,27 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build embedded runtime bundle from audited source
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build and verify embedded Pi 1.12.0 runtime bundle
         run: |
           set -euo pipefail
-          runtime_dir="${RUNNER_TEMP}/aircode-runtime"
-          original_zip="${RUNNER_TEMP}/aircode-runtime-original.zip"
-          cp app/src/main/assets/aircode-runtime.zip "$original_zip"
-          mkdir -p "$runtime_dir"
-          unzip -q "$original_zip" -d "$runtime_dir"
           test -f runtime-src/aircode-host.mjs
-          cp -a runtime-src/. "$runtime_dir/"
-          grep -Fq 'settingsManager.setShellPath("/system/bin/sh")' "$runtime_dir/aircode-host.mjs"
-          rm -f app/src/main/assets/aircode-runtime.zip
-          (cd "$runtime_dir" && zip -qr "$GITHUB_WORKSPACE/app/src/main/assets/aircode-runtime.zip" .)
-          python3 scripts/test_runtime_bundle.py "$original_zip" app/src/main/assets/aircode-runtime.zip runtime-src
-          echo "Audited runtime source packed; original bundle contents preserved."
+          test -f runtime-src/aircode-mcp-bridge.mjs
+          grep -Fq 'settingsManager.setShellPath("/system/bin/sh")' runtime-src/aircode-host.mjs
+          npm --prefix runtime-src ci --omit=dev
+          node scripts/prepare_runtime_bundle.mjs
+          python3 scripts/test_runtime_bundle.py app/src/main/assets/aircode-runtime.zip runtime-src
 
-      - name: Validate packaged runtime system prompt syntax
-        run: node --check runtime-src/node_modules/@mariozechner/pi-coding-agent/dist/core/system-prompt.js
+      - name: Validate runtime JS syntax
+        run: |
+          node --check runtime-src/aircode-host.mjs
+          node --check runtime-src/aircode-mcp-bridge.mjs
+          node --check runtime-src/aircode-approval-extension.mjs
+          node --check runtime-src/node_modules/@earendil-works/pi-coding-agent/dist/core/system-prompt.js
 
       - name: Test Pi runtime host event routing
         run: node --test runtime-src/test/*.test.mjs
